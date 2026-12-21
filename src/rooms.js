@@ -53,14 +53,14 @@ export function createRooms({ interior, people, player, origin, audio, toast, ba
   const box = (i, x0, y0, z0, x1, y1, z1, col, k = 1) => { const g = new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0).translate((x0 + x1) / 2, interior.Y(i) + (y0 + y1) / 2, (z0 + z1) / 2).toNonIndexed(); g.deleteAttribute('uv'); const m = new THREE.Mesh(paint(g, col, k), mat); m.layers.set(NO_CAST); interior.levels[i].group.add(m); return m; };
   const corkboard = (i, x, z, alongX) => { const a = alongX ? [x - 0.6, z - 0.02, x + 0.6, z + 0.02] : [x - 0.02, z - 0.6, x + 0.02, z + 0.6]; box(i, a[0], 1.05, a[1], a[2], 1.85, a[3], '#b08a5a'); for (let k = 0; k < 4; k++) { const u = -0.42 + k * 0.28, c = ['#f4f3ef', '#f2c40f', '#9db4d1', '#e9a0b0'][k]; if (alongX) box(i, x + u, 1.25 + (k % 2) * 0.22, z - 0.03, x + u + 0.2, 1.52 + (k % 2) * 0.22, z + 0.03, c); else box(i, x - 0.03, 1.25 + (k % 2) * 0.22, z + u, x + 0.03, 1.52 + (k % 2) * 0.22, z + u + 0.2, c); } };
   // ---- people nearby (positions are the building's own)
-  const others = (i, x, z, max = 30) => people.people.filter(p => p.level === i && !p.busy && !p.talking).map(p => [p, Math.hypot(p.g.position.x - x, p.g.position.z - z)]).filter(([, d]) => d < max).sort((a, b) => a[1] - b[1]);
+  const others = (i, x, z, max = 30) => people.people.filter(p => p.level === i && !p.busy && !p.talking && !p.asleep).map(p => [p, Math.hypot(p.g.position.x - x, p.g.position.z - z)]).filter(([, d]) => d < max).sort((a, b) => a[1] - b[1]);
   const react = (lines, max = 14, delay = 0.7) => { const f = feet(), hit = others(level(), f.x, f.z, max)[0]; if (!hit) return null; const p = hit[0], line = typeof lines === 'function' ? lines(p) : pick(lines); tween(delay, () => {}).then(() => bark(p.name, line, p.voice)); return p; };
   // People on the floor walk over to where you are, each by a route given for them (`via(p)`: along the corridor and
   // through the doorway), say something when they get there, and go home by themselves. Professors are never called:
   // they are found in their classrooms and nowhere else. Returns { done: a promise of how many arrived, n: how many so far }.
   const gather = (n, lines, { max = 26, via = () => [] } = {}) => {
     const f = feet(), at = { x: player.pos.x, z: player.pos.z }, g = { n: 0, done: null };
-    const who = others(level(), f.x, f.z, max).map(([p]) => p).filter(p => !p.seated && !p.wheelchair && p.role !== 'prof').slice(0, n);
+    const who = others(level(), f.x, f.z, max).map(([p]) => p).filter(p => !p.seated && !p.wheelchair && p.role !== 'prof' && !p.resident).slice(0, n); // (and nobody is fetched out of their own room)
     g.done = Promise.all(who.map(p => people.approach(p, at, via(p)).then(ok => { if (ok) { g.n++; bark(p.name, pick(lines), p.voice); } }))).then(() => g.n);
     return g;
   };
@@ -71,18 +71,18 @@ export function createRooms({ interior, people, player, origin, audio, toast, ba
   let press = null;
   addEventListener('pointerdown', e => { if (press) { e.preventDefault(); press(); } }, true);
   addEventListener('keydown', e => { if (!press) return; const k = keys(); if (![k.jump, k.use, k.hit, 'Space', 'Enter'].includes(e.code)) return; e.preventDefault(); e.stopImmediatePropagation(); if (!e.repeat) press(); }, true); // (a key held down from before is not a press)
-  async function timing({ title, hint, rounds = 5, tones = [523, 587, 659, 784, 880, 1046] }, script) {
+  async function timing({ title, hint, rounds = 5, tones = [523, 587, 659, 784, 880, 1046], untilMiss = false, onBeat }, script) { // untilMiss: a streak, over at the first miss
     hold(); el('game-title').textContent = title; el('game-hint').textContent = hint; el('game').hidden = false; let hits = 0;
     try {
       for (let k = 0; k < rounds; k++) {
-        const c = 0.3 + Math.random() * 0.5, w = 0.22 - k * 0.015, dur = 1.5 - k * 0.1; let at = null, pos = 0;
+        const c = 0.3 + Math.random() * 0.5, w = Math.max(0.1, 0.22 - k * 0.015), dur = Math.max(0.75, 1.5 - k * 0.1); let at = null, pos = 0;
         el('game-zone').style.left = `${(c - w / 2) * 100}%`; el('game-zone').style.width = `${w * 100}%`; el('game-dot').className = ''; el('game-dot').style.left = '0%';
         await new Promise(res => { // the round ends the moment you press, or when the dot runs out of bar
           press = () => { if (at === null) { at = pos; res(); } };
           tween(dur, t => { if (at !== null) return; pos = t; el('game-dot').style.left = `${t * 100}%`; if (script && script[k] && t >= c) { at = c; res(); } }, false).then(res);
         });
         press = null; const ok = at !== null && Math.abs(at - c) <= w / 2; if (ok) { hits++; audio.tick(tones[k % tones.length]); } else audio.tick(180);
-        el('game-dot').className = ok ? 'hit' : 'miss'; await tween(0.34, () => {});
+        el('game-dot').className = ok ? 'hit' : 'miss'; onBeat?.(ok, k); await tween(0.34, () => {}); if (untilMiss && !ok) break;
       }
     } finally { press = null; el('game').hidden = true; release(); }
     return hits;
@@ -120,21 +120,85 @@ export function createRooms({ interior, people, player, origin, audio, toast, ba
   const basin = (id, lvl, x, z, room) => S(id, lvl, x, z, 1.0, room, 'Wash', 'Wash your hands', async () => { audio.fizz(); document.body.classList.remove('woozy'); toast(from('basin', ['Clean hands. A fresh start.', 'The soap is out. It has been out since September.', 'You wash your hands like someone being watched.', 'The dryer is very loud and does nothing.'])); });
 
   // B3
-  S('pingpong', -3, 1.5, 5.0, 1.3, 'Entertainment room', 'Play', 'Play ping-pong', async script => {
-    const rival = others(-3, 0, 5, 12).map(([p]) => p).find(p => p.role === 'peer'), n = await timing({ title: rival ? `Ping-pong · you against ${rival.name}` : 'Ping-pong · you against the wall', hint: 'Stop the ball in the green' }, script);
-    toast(n >= 4 ? `${n} of 5. ${rival ? 'They want a rematch.' : 'The wall concedes.'}` : n >= 2 ? `${n} of 5. Respectable. The ball is under the couch now.` : `${n} of 5. ${rival ? 'They were not even trying.' : 'You lost to a wall.'}`);
-    if (rival) tween(0.6, () => {}).then(() => bark(rival.name, n >= 4 ? pick(['Okay, okay. Again.', 'Lucky. Best of three.']) : pick(['Too easy.', 'Go back to Antiquity.', 'Do you want me to play left-handed?']), rival.voice));
-    return n;
-  });
+  // ping-pong. On your own: pick up a paddle and keep the ball up for as long as you can. With someone: ask them
+  // (it is a line in the conversation when you are both in this room) and main.js calls match().
+  const paddle = new THREE.Group(); { const red = new THREE.MeshBasicMaterial({ color: '#c0392b' }), wood = new THREE.MeshBasicMaterial({ color: '#b79d77' }), face = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.085, 0.014, 14).rotateZ(Math.PI / 2), red), grip = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.1, 0.026), wood); face.position.set(0, -0.13, 0); grip.position.set(0, -0.02, 0); paddle.add(face, grip); paddle.traverse(o => o.layers.set(NO_CAST)); }
+  const withPaddle = async fn => { player.limbs.hand.add(paddle); try { return await fn(); } finally { paddle.removeFromParent(); } }, swing = () => { player.state.punch = 0.7; };
+  S('pingpong', -3, 1.5, 5.0, 1.3, 'Entertainment room', 'Pick up', 'Pick up a paddle', script => withPaddle(async () => {
+    const best = opts.keepup || 0, n = await timing({ title: 'Ping-pong, on your own', hint: 'Stop on the green to keep the ball in the air', rounds: 40, untilMiss: true, onBeat: swing }, script);
+    if (n > best) { opts.keepup = n; save(); }
+    toast(n === 0 ? 'The ball goes under the couch. It lives there now.' : `${n} in a row${n > best && best ? ', a personal best' : ''}. ${n >= 8 ? 'People have gone pro with less.' : n >= 4 ? 'The ball is under the couch now.' : 'It is harder than it looks.'}`);
+    react(n >= 6 ? ['Okay, show-off.', 'Play someone real!'] : ['Nice try.', 'The wall is undefeated.'], 9); return n;
+  }));
   S('printer', -3, -7.8, -1.7, 1.2, 'Entertainment room', 'Print', 'Print something', async () => {
     if (state.jam) return toast('It is still jammed. It responds to one thing.');
     audio.hum(1.2); hold(); await tween(1.3, () => {}); release();
     if (Math.random() < 0.5) { state.jam = true; audio.clatter(); toast('PAPER JAM. The printer on B3 works about half the time. Hit it.'); }
     else { audio.ding(); toast(from('print', ['It prints your essay. Draft 2. Draft 3 is still due.', 'It prints 40 pages of someone else\'s reading. Yours now.', 'It prints a single page that says "LOW TONER".'])); }
   });
-  S('laundry', -3, 5.3, -13.6, 1.2, 'Laundry room', () => (state.wash > 0 ? 'Wait' : state.washed ? 'Collect' : 'Wash'), () => (state.wash > 0 ? `Your wash: ${Math.ceil(state.wash)} s left` : state.washed ? 'Collect your laundry' : 'Start a wash'), async () => {
+  // ---- the laundry room. A wash you start and come back for; and the doors. The door of a washer (below) or a dryer
+  // (above) can be torn clean off, the way it really happened. It ends up on the floor. Then it is your problem: call
+  // maintenance, or try to put it back yourself.
+  const FRONT = -ZN + 0.9, doors = { w: [true, true, true], d: [true, true, true] }, doorMesh = { w: [], d: [] };
+  for (const [type, y0, y1, col] of [['w', 0.25, 0.8, '#aeb6be'], ['d', 1.2, 1.75, '#9aa2aa']]) for (let k = 0; k < 3; k++) {
+    const g = new THREE.Group(), mk = (w, h, d, c, z) => { const geo = new THREE.BoxGeometry(w, h, d).toNonIndexed(); geo.deleteAttribute('uv'); const m = new THREE.Mesh(paint(geo, c), mat); m.position.z = z; m.layers.set(NO_CAST); g.add(m); };
+    mk(0.66, y1 - y0 + 0.06, 0.05, col, 0); mk(0.5, y1 - y0 - 0.1, 0.02, '#27303a', 0.03); mk(0.05, 0.16, 0.05, '#6f757c', 0.05); g.children[2].position.x = 0.27; // the frame, the dark glass, the handle
+    g.userData.home = new THREE.Vector3(4.7 + k * 1.25 + 0.55, interior.Y(-3) + (y0 + y1) / 2, FRONT + 0.045); g.userData.floor = new THREE.Vector3(4.7 + k * 1.25 + 0.55 + (type === 'd' ? 0.25 : -0.2), interior.Y(-3) + 0.04, FRONT + (type === 'd' ? 1.25 : 0.7));
+    g.position.copy(g.userData.home); interior.levels[-3].group.add(g); doorMesh[type][k] = g;
+  }
+  const puddle = box(-3, 4.6, 0.004, FRONT + 0.05, 8.4, 0.012, FRONT + 1.5, '#7fb2d6'); puddle.visible = false;
+  const anyOff = () => ['w', 'd'].some(t => doors[t].includes(false)), offList = () => ['w', 'd'].flatMap(t => doors[t].map((on, k) => (on ? null : [t, k])).filter(Boolean));
+  const nearestDoor = type => { const f = feet(); let best = -1, bd = 1e9; doors[type].forEach((on, k) => { const d = Math.abs(4.7 + k * 1.25 + 0.55 - f.x); if (on && d < bd) { bd = d; best = k; } }); return best; };
+  const putBack = async (type, k, quick = false) => { const g = doorMesh[type][k], from = g.position.clone(), rx = g.rotation.x; if (!quick) await tween(0.45, t => { g.position.lerpVectors(from, g.userData.home, t); g.rotation.x = rx * (1 - t); }); g.position.copy(g.userData.home); g.rotation.set(0, 0, 0); doors[type][k] = true; if (!quick) audio.thud(); if (!doors.w.includes(false)) puddle.visible = false; };
+  const laundry = {
+    doors, mesh: (type, k) => doorMesh[type][k],
+    // tear one off: three pulls, and it is in your hands, and then on the floor
+    async tear(type, k = nearestDoor(type)) {
+      if (k < 0 || !doors[type][k]) return false; const g = doorMesh[type][k], home = g.userData.home; hold();
+      try {
+        for (let n = 0; n < 3; n++) { player.state.punch = 1; audio.thud(); await tween(0.24, t => { g.rotation.y = Math.sin(t * Math.PI) * 0.16 * (n + 1) / 3; g.position.z = home.z + Math.sin(t * Math.PI) * 0.03 * (n + 1); }, false); }
+        doors[type][k] = false; audio.clatter(); await tween(0.5, t => { g.position.lerpVectors(home, g.userData.floor, t); g.position.y += Math.sin(t * Math.PI) * 0.35; g.rotation.set(t * Math.PI / 2, t * 0.6, 0); }, false); audio.thud();
+      } finally { release(); }
+      if (type === 'w' && state.wash > 0) { state.wash = 0; state.washed = false; state.late = 0; puddle.visible = true; toast('Your wash is now a floor event. Water everywhere. One sock makes a break for it.'); }
+      else toast(from('tear', [`The ${type === 'w' ? 'washer' : 'dryer'} door comes off in your hands. It was not supposed to do that.`, 'It was held on by one screw and a lot of hope.', 'Somewhere, a maintenance ticket writes itself.', `One ${type === 'w' ? 'washer' : 'dryer'} door, liberated. The laundry room will remember this.`]));
+      const f = feet(), saw = heat.muted ? null : others(-3, f.x, f.z, 12).map(([p]) => p).find(p => p.role !== 'peer' && p.role !== 'maker');
+      if (saw) { heat.add(1); bark(saw.name, pick(['Did you just RIP the door off? Write-up.', 'That is a four-hundred-dollar door. Write-up.', 'I watched you do that. Write-up.']), saw.voice); }
+      else react(p => pick(['...Did you just take the door off?', 'I have clothes in there!', 'Okay, that was kind of impressive.']), 10, 0.9);
+      return true;
+    },
+    // try to put one back: line the hinge up twice out of three and it holds
+    async fix(script) {
+      const off = offList()[0]; if (!off) return null;
+      const n = await timing({ title: `Putting the ${off[0] === 'w' ? 'washer' : 'dryer'} door back`, hint: 'Stop on the green to line up the hinge', rounds: 3, tones: [330, 392, 494] }, script);
+      if (n >= 2) { await putBack(off[0], off[1]); toast(from('fixed', ['It holds. Probably. Do not slam it.', 'Good as new, if nobody looks closely.', 'You fixed it with your hands and no tools. Facilities must never know how.'])); return true; }
+      audio.clatter(); toast(from('unfixed', ['It falls off again. It is in two pieces now.', 'Almost. The hinge has other ideas.', 'It stays on for one second, which is not the same as fixed.'])); return false;
+    },
+    // call maintenance: if Facilities is on the floor today they come over and put every door back; if not, it is a ticket
+    async call() {
+      if (!anyOff()) return null;
+      const who = people.people.find(p => p.level === -3 && /^Facilities/.test(p.name) && !p.busy && !p.talking);
+      if (!who) { audio.tick(300); toast('Maintenance ticket #4,812 filed. Estimated time: two to six weeks. The door stays where it is.'); return false; }
+      bark(who.name, pick(['On my way. Do not touch anything.', 'Again? I am coming.', 'Step away from the machine.']), who.voice);
+      await people.approach(who, { x: player.pos.x, z: player.pos.z }, who.g.position.x < 4.2 ? [[3.4, -12.4], [4.9, -12.4]] : []);
+      for (const [t, k] of offList()) await putBack(t, k);
+      bark(who.name, pick(['Third one this month.', 'Who does this? Do not answer.', 'Fixed. It will hold until somebody like you comes along.']), who.voice); return true;
+    },
+  };
+  S('laundry', -3, 5.3, -13.6, 1.3, 'Laundry room', () => (state.wash > 0 ? 'Wait' : state.washed ? 'Collect' : 'Laundry'), () => (state.wash > 0 ? `Your wash: ${Math.ceil(state.wash)} s left` : state.washed ? 'Collect your laundry' : 'Use the laundry room'), async script => {
+    const list = [{ v: 'wash', label: state.wash > 0 ? 'Check the wash' : state.washed ? 'Collect your laundry' : 'Start a wash' }];
+    if (doors.w.includes(true)) list.push({ v: 'tw', label: 'Tear off the washer door' }); if (doors.d.includes(true)) list.push({ v: 'td', label: 'Tear off the dryer door' });
+    if (anyOff()) list.push({ v: 'fix', label: 'Fix it yourself' }, { v: 'call', label: 'Call maintenance' });
+    list.push({ v: 'no', label: 'Leave', topic: 'bye' });
+    const o = script ? list[Math.min(script[0] || 0, list.length - 1)] : await staged(null, () => choose(list), list.length); if (!o || o.v === 'no') return;
+    if (o.v === 'fix') return laundry.fix(script && script.slice(1)); if (o.v === 'call') return laundry.call();
+    if (o.v === 'tw' || o.v === 'td') { // and once it is off: what now?
+      if (!(await laundry.tear(o.v === 'tw' ? 'w' : 'd'))) return; if (script) return;
+      const next = [{ v: 'call', label: 'Call maintenance' }, { v: 'fix', label: 'Fix it yourself' }, { v: 'no', label: 'Walk away', topic: 'bye' }], n = await staged(null, () => choose(next), next.length);
+      return n && n.v === 'fix' ? laundry.fix() : n && n.v === 'call' ? laundry.call() : undefined;
+    }
     if (state.wash > 0) return toast(`${Math.ceil(state.wash)} seconds left. Staring at it does not help.`);
     if (state.washed) { const late = state.late > 60; state.washed = false; state.late = 0; return toast(late ? 'Someone moved your clothes onto the table. One sock is gone. It is always one sock.' : 'Warm, clean, and all there. Savour it.'); }
+    if (!doors.w.includes(true)) return toast('Every washer is missing its door. You know why.');
     state.wash = 60; state.late = 0; audio.hum(2); toast('Wash started. Come back in a minute, before somebody moves it.');
   });
   S('mailroom', -3, -0.6, -8.1, 1.3, 'Mailroom (a.k.a. the condom room)', 'Take', 'Take something from the free shelf', async () => {
@@ -258,17 +322,24 @@ export function createRooms({ interior, people, player, origin, audio, toast, ba
 
   let woozyNo = 0; const woozy = secs => { const no = ++woozyNo; document.body.classList.add('woozy'); tween(secs, () => {}).then(() => { if (no === woozyNo) document.body.classList.remove('woozy'); }); }; // the latest one decides when it wears off
   const running = new Set();
-  const reset = () => { Object.assign(state, { jam: false, wash: 0, washed: false, late: 0, rings: 0, ringAt: 0, booked: false, fort: false, parcel: -1, signed: 0, board: '' }); fort.visible = false; fortWall(false); turn = 0; document.body.classList.remove('woozy'); };
+  const reset = () => { Object.assign(state, { jam: false, wash: 0, washed: false, late: 0, rings: 0, ringAt: 0, booked: false, fort: false, parcel: -1, signed: 0, board: '' }); fort.visible = false; fortWall(false); turn = 0; for (const t of ['w', 'd']) for (let k = 0; k < 3; k++) putBack(t, k, true); puddle.visible = false; document.body.classList.remove('woozy'); };
   showGpa();
   return {
-    spots, state, gpa, reset,
+    spots, state, gpa, reset, laundry,
+    // a game of ping-pong against someone who has just said yes
+    match: (p, script) => withPaddle(async () => {
+      const n = await timing({ title: `Ping-pong · you against ${p.name}`, hint: 'Stop the ball in the green', onBeat: () => { player.state.punch = 0.7; } }, script);
+      toast(n >= 3 ? `You win, ${n} to ${5 - n}. They want a rematch.` : `You lose, ${n} to ${5 - n}. They were barely trying.`);
+      tween(0.6, () => {}).then(() => bark(p.name, n >= 3 ? pick(['Okay, okay. Again.', 'Lucky. Best of three.', 'I let you have that.']) : pick(['Too easy.', 'Go back to Antiquity.', 'Do you want me to play left-handed?']), p.voice)); return n;
+    }),
     // the spot you are standing at, if any: the nearest whose reach you are inside
     near(pos, w) { if (!w.inside) return null; const x = pos.x - ox, z = pos.z - oz; let best = null; for (const s of spots) { if (!s.levels.includes(w.level)) continue; const d = Math.hypot(s.x - x, s.z - z); if (d < s.r && (!best || d < best.d)) best = { spot: s, d }; } return best; },
     // one at a time: a second press on the same thing while it is still going does nothing
     async run(s, script) { if (running.has(s.id)) return undefined; running.add(s.id); try { return await s.run(script); } finally { running.delete(s.id); } },
     // the second button: a nap on any bed that still has its mattress
     alt(pos, w) {
-      if (!w.inside) return null; const x = pos.x - ox, z = pos.z - oz, b = interior.beds.find(q => q.level === w.level && q.m && Math.hypot(q.x - x, q.z - z) < 1.6); if (!b) return null;
+      if (!w.inside) return null; const x = pos.x - ox, z = pos.z - oz, b = interior.beds.filter(q => q.level === w.level).map(q => [q, Math.hypot(q.x - x, q.z - z)]).filter(([, d]) => d < 1.6).sort((p, q) => p[1] - q[1])[0]?.[0]; // the bed you are standing at, which is the nearest one: never the one behind it on the far side of a wall
+      if (!b || !b.m || b.sleeper) return null; // nothing here, or bare, or somebody is in it
       return ['Nap on the bed', async () => { hold(); document.body.classList.add('ko'); try { await tween(1.3, () => {}); skip(3); await tween(0.6, () => {}); } finally { document.body.classList.remove('ko'); release(); } const h = Math.floor(clock.hour), m = Math.floor((clock.hour - h) * 60); toast(`You slept three hours. It is ${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}. Whose bed was that?`); }, 'Nap'];
     },
     // a swing at something of the building's that answers to one: the jammed printer

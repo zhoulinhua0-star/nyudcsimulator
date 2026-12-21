@@ -24,6 +24,7 @@ export const fresh = async () => {
   if (T().state() !== 'play') { T().play(); T().step(70); } // and let the camera finish coming down from the title flyover
   if (T().heat) { T().heat.muted = true; T().heat.reset(); }
   { const st = T().player.state; st.jumpBoost = 1; st.boost = 1; st.carry = false; st.slow = 1; } // no energy drink left over from an earlier check
+  if (T().people.roll) { for (const p of T().people.people) if (p.resident) { p.grudge = 0; p.talking = false; } const real = Math.random; Math.random = () => 0.9; try { T().people.roll(14); } finally { Math.random = real; } } // the dorm residents all out, so that who happens to be home does not decide a check (the dorm group sets its own night and day)
   street(); await settle();
 };
 const BUTTONS = ['t-use', 't-hit', 't-jump', 't-cam', 't-chat'];
@@ -335,10 +336,10 @@ const faceUp = (p, k = null) => {
 const who = role => {
   const all = T().people.people, spots = q => [q.home, ...(q.beat ? [q.beat] : [])];
   const room = p => Math.min(9, ...all.filter(q => q !== p && q.level === p.level).flatMap(q => spots(q).map(s => Math.hypot(s[0] - p.home[0], s[1] - p.home[1]))));
-  const fits = all.filter(p => p.role === role), free = fits.filter(p => !p.seated && !p.wheelchair);
+  const fits = all.filter(p => p.role === role && !p.resident), free = fits.filter(p => !p.seated && !p.wheelchair); // (not the dorm residents: they may be asleep, or out)
   return (free.length ? free : fits).sort((a, b) => room(b) - room(a))[0];
 };
-const calm = () => { for (const p of T().people.people) { p.grudge = 0; p.blamed = false; } T().heat?.reset(); document.body.classList.remove('bark'); };
+const calm = () => { for (const p of T().people.people) { p.grudge = 0; p.blamed = false; p.sorryFor = null; p.woken = 0; } T().heat?.reset(); document.body.classList.remove('bark'); };
 const said = () => $('sub-line').textContent.trim();
 check('hit', 'a hit on someone lands, in their own words, and they hold a grudge', async () => {
   await fresh(); calm(); const bad = [];
@@ -355,7 +356,7 @@ check('hit', 'a person in reach is hit before the glass beside them, and the but
 });
 check('hit', 'nobody is knocked into a wall, from any side', async () => {
   await fresh(); calm(); const I = T().interior, [ox, oz] = T().nyu.centre, bad = []; let tried = 0;
-  for (const p of T().people.people) { if (p.wheelchair) continue; const keep = p.g.position.clone(), y = I.Y(p.level); // (Dr. Rubin is not a target: see the review group)
+  for (const p of T().people.people) { if (p.wheelchair || p.asleep || p.out) continue; const keep = p.g.position.clone(), y = I.Y(p.level); // (Dr. Rubin is not a target: see the review group)
     for (let k = 0; k < 4; k++) { p.g.position.copy(keep); p.off = false; if (!faceUp(p, k)) continue; tried++;
       if (T().hitAnything() !== 'person') { bad.push(`${p.name}: not hit from side ${k}`); continue; } T().step(40); await sleep(0);
       const moved = Math.hypot(p.g.position.x - keep.x, p.g.position.z - keep.z);
@@ -605,6 +606,7 @@ const R_ = () => T().rooms, spot = id => R_().spots.find(s => s.id === id);
 const standAt = (s, level) => { const [ox, oz] = T().nyu.centre; T().player.go(ox + s.x, oz + s.z, T().interior.Y(level) + 0.1); T().step(4); return Math.hypot(T().player.pos.x - ox - s.x, T().player.pos.z - oz - s.z); };
 const emptyFloor = async (level, fn) => { const moved = T().people.people.filter(q => q.level === level); for (const q of moved) q.level = 99; try { return await fn(); } finally { for (const q of moved) q.level = level; } };
 const quiet = async () => { await fresh(); calm(); mend(); R_().reset(); };
+const everyoneOut = () => { const real = Math.random; Math.random = () => 0.9; try { T().people.roll(14); } finally { Math.random = real; } T().step(2); }; // the residents re-roll themselves every 40 s on floors you are not on; a check about a bed wants that bed empty
 const ROOMS_WITH_THEIR_OWN = [/^Dorm room/, /^Vending room$/]; // beds to nap on and mattresses to take; the machines
 check('rooms', 'every room on every floor has something to do in it', async () => {
   await quiet(); const I = T().interior, bad = [];
@@ -636,7 +638,7 @@ check('rooms', 'the printer jams, and a hit unjams it', async () => {
   return (jam === true && verb === 'Hit' && r === 'printer' && R_().state.jam === false) || `jammed ${jam}, button "${verb}", hit result ${r}, jam after ${R_().state.jam}`;
 });
 check('rooms', 'laundry: start a wash, come back late, and someone has moved it', async () => {
-  await quiet(); const s = spot('laundry'); standAt(s, -3); await drain(R_().run(s)); const going = R_().state.wash > 0, v1 = s.verbNow(); R_().update(200); const v2 = s.verbNow(); await drain(R_().run(s)); const t = $('toast').textContent;
+  await quiet(); const s = spot('laundry'); standAt(s, -3); await drain(R_().run(s, [0])); const going = R_().state.wash > 0, v1 = s.verbNow(); R_().update(200); const v2 = s.verbNow(); await drain(R_().run(s, [0])); const t = $('toast').textContent;
   return (going && v1 === 'Wait' && v2 === 'Collect' && /sock|moved|table/i.test(t) && !(R_().state.wash > 0)) || `started ${going}, verbs ${v1} → ${v2}, "${t}"`;
 });
 check('rooms', 'the desk bell: the guard runs out of patience, and the fourth ring is a write-up', async () => {
@@ -649,11 +651,11 @@ check('rooms', 'the water fountain: a drink alone, a splash when someone is besi
   p.g.position.set(s.x - 1.2, T().interior.Y(-2), s.z + 0.4); T().step(3); const withOne = s.verbNow(); await drain(R_().run(s)); T().step(3); const f = p.flinch > 0, g = p.grudge; T().step(90); await sleep(0); p.g.position.copy(keep[0]); p.level = keep[1]; calm();
   return (alone === 'Drink' && withOne === 'Splash' && f && !g) || `alone "${alone}", with someone "${withOne}", they flinched ${f}, grudge ${g}`;
 });
-check('rooms', 'the second button naps on a bed that has its mattress: three hours pass', async () => {
-  await quiet(); const I = T().interior, [ox, oz] = T().nyu.centre, b = I.beds.find(q => q.level === 5 && q.m), P = T().player; P.go(ox + b.x + 0.95, oz + b.z, I.Y(5) + 0.1); T().step(4); await settle(3);
+check('rooms', 'the second button naps on a bed that has its mattress, never one through a wall: three hours pass', async () => {
+  await quiet(); everyoneOut(); const I = T().interior, [ox, oz] = T().nyu.centre, b = I.beds.find(q => q.level === 5 && q.m), P = T().player; P.go(ox + b.x + 0.95, oz + b.z, I.Y(5) + 0.1); T().step(4); await settle(3);
   const a = T().altAction(), label = $('t-alt').textContent.trim(), h0 = T().clock.hour; if (!a) return 'no nap offered'; await drain(a[1]()); const dh = (T().clock.hour - h0 + 24) % 24;
-  const m = b.m; b.m = null; T().step(3); const gone = T().altAction(); b.m = m;
-  return (label === 'Nap' && Math.abs(dh - 3) < 0.2 && !gone && !document.body.classList.contains('busy')) || `button "${label}", ${dh.toFixed(2)} h passed, offered on a bare frame ${!!gone}`;
+  const m = b.m; b.m = null; T().step(3); const gone = (T().altAction() || [])[2] === 'Nap'; b.m = m;
+  return (label === 'Nap' && Math.abs(dh - 3) < 0.2 && !gone && !document.body.classList.contains('busy')) || `button "${label}", ${dh.toFixed(2)} h passed, offered on a bare frame ${gone}`;
 });
 check('rooms', 'popcorn in the common room brings people into the room, around the walls, and they go home', async () => {
   await quiet(); const s = spot('popcorn'), I = T().interior, [ox, oz] = T().nyu.centre, y = I.Y(5), here = T().people.people.filter(p => p.level === 5), n = T().vend.holding; standAt(s, 5); T().step(3);
@@ -668,7 +670,7 @@ check('rooms', 'professors are never called out of their classrooms', async () =
 });
 check('rooms', 'walk straight up to anyone and Use is Talk, whatever else is nearby', async () => {
   await quiet(); const bad = []; let tried = 0;
-  for (const p of T().people.people) for (let k = 0; k < 4; k++) { if (!faceUp(p, k)) continue; tried++; T().step(2); const a = T().action(); if (!a || a[3] !== 'Talk') bad.push(`${p.name} from side ${k}: "${a && a[3]}"`); }
+  for (const p of T().people.people) for (let k = 0; k < 4; k++) { if (p.asleep || p.out || !faceUp(p, k)) continue; tried++; T().step(2); const a = T().action(); if (!a || a[3] !== 'Talk') bad.push(`${p.name} from side ${k}: "${a && a[3]}"`); }
   return (tried > 40 && !bad.length) || `tried ${tried}; ${bad.slice(0, 6).join('; ')}`;
 });
 check('rooms', 'start a study group, then take the elevator: nothing happens to you in the lift', async () => {
@@ -696,7 +698,7 @@ check('rooms', 'the timing game answers a press at once, and ignores a held key'
 });
 check('rooms', 'a nap is three hours for everything: the Domino\'s ban and the wash move on with it', async () => {
   await quiet(); const I = T().interior, [ox, oz] = T().nyu.centre, P = T().player, s = T().shop; P.go(s.staff[0], s.staff[1] - 1.9, 0.1); T().look(SOUTH, -0.1); T().step(5); T().hitAnything(); T().step(100); await sleep(0); const ban = T().ban();
-  standAt(spot('laundry'), -3); await drain(R_().run(spot('laundry'))); const b = I.beds.find(q => q.level === 5 && q.m); P.go(ox + b.x + 0.95, oz + b.z, I.Y(5) + 0.1); T().step(4); await drain(T().altAction()[1]());
+  standAt(spot('laundry'), -3); await drain(R_().run(spot('laundry'), [0])); everyoneOut(); const b = I.beds.find(q => q.level === 5 && q.m); P.go(ox + b.x + 0.95, oz + b.z, I.Y(5) + 0.1); T().step(4); const nap = T().altAction(); if (!nap || nap[2] !== 'Nap') return `no nap offered (${nap && nap[2]})`; await drain(nap[1]());
   return (ban > 40 && T().ban() === 0 && R_().state.washed === true) || `ban before ${ban.toFixed(0)}, after ${T().ban().toFixed(0)}; wash finished ${R_().state.washed}`;
 });
 check('rooms', 'the 9th floor: a fort goes up, and the roommate who keeps going up there is there', async () => {
@@ -704,9 +706,9 @@ check('rooms', 'the 9th floor: a fort goes up, and the roommate who keeps going 
   const walled = T().interior.solid(T().nyu.centre[0] - 0.8, T().interior.Y(8) + 1, T().nyu.centre[1] + 7.6, T().interior.Y(8)); R_().reset(); const cleared = !T().interior.solid(T().nyu.centre[0] - 0.8, T().interior.Y(8) + 1, T().nyu.centre[1] + 7.6, T().interior.Y(8));
   return (v1 === 'Build' && up && v2 === 'Hide' && walled && cleared && p && p.level === 8 && p.role === 'peer') || `verbs ${v1} → ${v2}, fort ${up}, roommate ${p && p.level}`;
 });
-check('rooms', 'ping-pong, the piano and the Switch are the same timing game, scored by what you hit', async () => {
+check('rooms', 'the piano and the Switch are the same timing game, scored by what you hit', async () => {
   await quiet(); const bad = [];
-  for (const [id, level] of [['pingpong', -3], ['piano', -2], ['switch', 5]]) { const s = spot(id); standAt(s, level); T().step(3); const all = await drain(R_().run(s, [1, 1, 1, 1, 1, 1]), 1500); await settleDown(80); standAt(s, level); const none = await drain(R_().run(s, [0, 0, 0, 0, 0, 0]), 1500); await settleDown(80); if (!(all >= 4 && none === 0)) bad.push(`${id}: all hit ${all}, all missed ${none}`); }
+  for (const [id, level] of [['piano', -2], ['switch', 5]]) { const s = spot(id); standAt(s, level); T().step(3); const all = await drain(R_().run(s, [1, 1, 1, 1, 1, 1]), 1500); await settleDown(80); standAt(s, level); const none = await drain(R_().run(s, [0, 0, 0, 0, 0, 0]), 1500); await settleDown(80); if (!(all >= 4 && none === 0)) bad.push(`${id}: all hit ${all}, all missed ${none}`); }
   return !bad.length || bad.join('; ');
 });
 check('rooms', 'something near you and someone near you: the nearer one is on Use, and Talk is never lost', async () => {
@@ -714,6 +716,92 @@ check('rooms', 'something near you and someone near you: the nearer one is on Us
     [ox, oz] = T().nyu.centre, y = T().interior.Y(-3); standAt(s, -3);
   p.level = -3; p.g.position.set(s.x + 1.9, y, s.z + 0.3); T().step(3); const far = T().action()[3]; p.g.position.set(s.x + 0.5, y, s.z + 0.5); T().player.go(ox + s.x + 0.6, oz + s.z + 0.9, y + 0.1); T().step(3); const near = T().action()[3]; p.g.position.copy(keep[0]); p.level = keep[1];
   return (far === s.verb && near === 'Talk') || `person 1.9 m away: "${far}"; person beside you: "${near}"`;
+});
+
+// ---- the laundry room's doors, and ping-pong with and without someone
+const pickRow = async (re, wait = 300) => { for (let i = 0; i < wait && !$('opts').classList.contains('on'); i++) { T().step(10); await sleep(0); } const b = [...$('opts').children].find(x => re.test(x.textContent)); if (!b) return `no choice matching ${re}: ${[...$('opts').children].map(x => x.textContent.replace(/^\d/, ''))}`; b.click(); T().step(2); await sleep(0); return true; };
+check('rooms', 'laundry: you can tear a washer door off; it ends up on the floor, and you are asked what to do about it', async () => {
+  await quiet(); const s = spot('laundry'), L = R_().laundry; standAt(s, -3); T().step(3); const t = R_().run(s);
+  const a = await pickRow(/washer door/i); if (a !== true) return a; for (let i = 0; i < 400 && L.doors.w.every(Boolean); i++) { T().step(5); await sleep(0); }
+  for (let i = 0; i < 300 && !$('opts').classList.contains('on'); i++) { T().step(5); await sleep(0); } // it has landed by the time you are asked what to do about it
+  const k = L.doors.w.indexOf(false), mesh = k >= 0 && L.mesh('w', k), low = mesh && mesh.position.y - T().interior.Y(-3) < 0.25 && mesh.visible;
+  const b = await pickRow(/fix it yourself/i), offered = [...$('opts').children].map(x => x.textContent); const c = b === true ? true : b; await settleDown(40); for (let i = 0; i < 12 && shown('game'); i++) { key('keydown', 'Space'); await settleDown(40); } await drain(t, 1500);
+  return (k >= 0 && low && c === true && s.verbNow() !== undefined && !document.body.classList.contains('busy')) || `door off ${k}, on the floor ${low}, follow-up ${c}`;
+});
+check('rooms', 'laundry: a dryer door too; fixing it yourself works if you get it right, and it comes off again if you do not', async () => {
+  await quiet(); const L = R_().laundry; standAt(spot('laundry'), -3); T().step(3); await drain(L.tear('d', 1), 1500); const off = L.doors.d[1] === false;
+  const bad = await drain(L.fix([0, 0, 0]), 1500), still = L.doors.d[1] === false; const good = await drain(L.fix([1, 1, 1]), 1500), on = L.doors.d[1] === true, m = L.mesh('d', 1), back = Math.hypot(m.position.x - m.userData.home.x, m.position.y - m.userData.home.y, m.position.z - m.userData.home.z) < 0.01 && Math.abs(m.rotation.x) < 0.01;
+  return (off && bad === false && still && good === true && on && back) || `off ${off}; bad fix ${bad}, still off ${still}; good fix ${good}, on ${on}, back in place ${back}`;
+});
+check('rooms', 'laundry: call maintenance: Facilities walks over and puts it back; with nobody on shift it is a ticket and stays off', async () => {
+  await quiet(); const L = R_().laundry, f = T().people.people.find(p => p.name === 'Facilities staff' && p.level === -3); standAt(spot('laundry'), -3); T().step(3); await drain(L.tear('w', 0), 1500);
+  const none = await emptyFloor(-3, async () => drain(L.call(), 1500)), stillOff = L.doors.w[0] === false, ticket = $('toast').textContent;
+  if (!f) return (none === false && stillOff && /ticket/i.test(ticket)) || `nobody on shift: ${none}, still off ${stillOff}, "${ticket}"`;
+  const came = await drain(L.call(), 2500); await settleDown(100); return (none === false && stillOff && /ticket/i.test(ticket) && came === true && L.doors.w[0] === true) || `nobody: ${none} "${ticket}"; with Facilities: ${came}, door on ${L.doors.w[0]}`;
+});
+check('rooms', 'laundry: tearing the door off a running wash ends the wash on the floor; in front of staff it is a write-up', async () => {
+  await quiet(); const L = R_().laundry, s = spot('laundry'); standAt(s, -3); T().step(3); await drain(R_().run(s, [0])); const going = R_().state.wash > 0; await emptyFloor(-3, async () => drain(L.tear('w', 0), 1500)); const ended = R_().state.wash === 0 && !R_().state.washed, said1 = $('toast').textContent;
+  T().heat.muted = false; T().heat.reset(); const p = T().people.people.find(q => q.level === -3 && q.role !== 'peer'); let n = 'nobody';
+  if (p) { const keep = p.g.position.clone(); p.g.position.set(s.x - 2.5, keep.y, s.z + 1.5); await drain(L.tear('d', 2), 1500); n = T().heat.n; p.g.position.copy(keep); } calm();
+  return (going && ended && /wash|water|floor/i.test(said1) && (n === 'nobody' || n === 1)) || `wash was running ${going}, ended ${ended}, "${said1}", write-ups ${n}`;
+});
+check('rooms', 'ping-pong: at the table you pick up a paddle and keep the ball up on your own; your best is kept', async () => {
+  await quiet(); const s = spot('pingpong'), hand = T().player.limbs.hand; standAt(s, -3); T().step(3); const v = s.verbNow(), n0 = hand.children.length, t = R_().run(s, [1, 1, 1, 1, 1, 1]); T().step(20); await sleep(0); const holding = hand.children.length > n0;
+  const streak = await drain(t, 2500); await settleDown(40); const put = hand.children.length === n0; standAt(s, -3); const zero = await drain(R_().run(s, [0]), 2500);
+  return (v === 'Pick up' && holding && streak === 6 && put && zero === 0 && JSON.parse(localStorage.getItem('nyudc')).keepup >= 6) || `Use "${v}", paddle in hand ${holding}, streak ${streak}, put down ${put}, all missed ${zero}`;
+});
+check('rooms', 'ping-pong: ask someone in the room for a game and you get one; elsewhere nobody is asked', async () => {
+  await quiet(); const p = T().people.people.find(q => q.level === -3 && q.role === 'peer'), other = who('peer'); if (!p || !faceUp(p)) return 'nobody in the ping-pong room';
+  const offered = T().people.options(p, { day: 'day', time: '', windows: 0, room: 'Entertainment room' }, new Set()).some(o => o.topic === 'pingpong'), elsewhere = T().people.options(other, { day: 'day', time: '', windows: 0, room: 'Hallway' }, new Set()).some(o => o.topic === 'pingpong');
+  const t = T().talk(p, [0]); let game = false, title = ''; for (let f = 0; f < 900 && !game; f++) { T().step(1); if (shown('game')) { game = true; title = $('game-title').textContent; } if (f % 20 === 0) await sleep(0); }
+  await drain(t, 1500); for (let i = 0; i < 60 && shown('game'); i++) await settleDown(40); await settleDown(60); T().step(3); const line = said();
+  return (offered && !elsewhere && game && title.includes(p.name) && !document.body.classList.contains('busy') && !shown('game')) || `offered ${offered}, offered in a hallway ${elsewhere}, match started ${game} ("${title}"), busy ${document.body.classList.contains('busy')}`;
+});
+
+// ---- who is home: students in the dorm rooms, asleep at night, with something to say about you being in there
+const residents = lvl => T().people.people.filter(p => p.resident && p.floor === lvl);
+const night = () => withRandom(0.3, async () => { T().people.roll(2); T().step(3); }), daytime = () => withRandom(0.2, async () => { T().people.roll(14); T().step(3); });
+const dormIn = p => { const I = T().interior, [ox, oz] = T().nyu.centre, y = I.Y(p.floor); for (const [a, b] of [[1.0, 0.9], [-1.0, 0.9], [1.0, -0.9], [-1.0, -0.9], [1.1, 0], [-1.1, 0]]) { const x = p.bed.x + a, z = p.bed.z + b; if (I.solid(ox + x, y + 1, oz + z, y)) continue; T().player.go(ox + x, oz + z, y + 0.1); T().look(Math.atan2(a, b), -0.2); T().step(4); if (Math.hypot(T().player.pos.x - ox - x, T().player.pos.z - oz - z) < 0.4) return true; } return false; };
+check('dorm', 'every dorm floor has students living on it, each with a bed in a dorm room', async () => {
+  await quiet(); const I = T().interior, bad = [];
+  for (let i = 3; i <= 7; i++) { const r = residents(i); if (r.length < 3) bad.push(`floor ${i + 1}: ${r.length}`); for (const p of r) { const room = I.roomAt({ x: p.bed.x + T().nyu.centre[0], y: I.Y(i), z: p.bed.z + T().nyu.centre[1] }); if (!/^Dorm room/.test(room) || !p.name || p.role !== 'peer') bad.push(`${p.name}: bed in "${room}"`); } }
+  const beds = residents(3).concat(residents(4), residents(5), residents(6), residents(7)).map(p => p.bed); if (new Set(beds).size !== beds.length) bad.push('two students share a bed');
+  return !bad.length || bad.join('; ');
+});
+check('dorm', 'at night they are in bed asleep, lying on their own mattress, and not in anything', async () => {
+  await quiet(); await night(); const I = T().interior, [ox, oz] = T().nyu.centre, all = [3, 4, 5, 6, 7].flatMap(residents), asleep = all.filter(p => p.asleep), bad = [];
+  for (const p of asleep) { const flat = Math.abs(p.fig.group.rotation.x + Math.PI / 2) < 0.05, on = Math.hypot(p.g.position.x - p.bed.x, p.g.position.z - p.bed.z) < 1.0, high = p.g.position.y - I.Y(p.floor); if (!flat || !on || high < 0.4 || high > 0.9 || p.level !== p.floor || !p.g.visible) bad.push(`${p.name}: flat ${flat}, on the bed ${on}, ${high.toFixed(2)} m up`); }
+  return (asleep.length >= all.length * 0.6 && !bad.length) || `${asleep.length} of ${all.length} asleep; ${bad.slice(0, 4).join('; ')}`;
+});
+check('dorm', 'by day some are in their rooms, on their feet and not in a wall, and the rest are out and cannot be met', async () => {
+  await quiet(); await daytime(); const I = T().interior, [ox, oz] = T().nyu.centre, all = [3, 4, 5, 6, 7].flatMap(residents), home = all.filter(p => !p.out && !p.asleep), out = all.filter(p => p.out), bad = [];
+  for (const p of home) { const y = I.Y(p.floor); if (I.solid(p.g.position.x + ox, y + 1, p.g.position.z + oz, y) || Math.abs(p.fig.group.rotation.x) > 0.05 || !/^Dorm room/.test(I.roomAt({ x: p.g.position.x + ox, y, z: p.g.position.z + oz }))) bad.push(`${p.name} is not standing in their room`); }
+  for (const p of out) if (p.g.visible || p.level === p.floor) bad.push(`${p.name} is out but still there`);
+  await withRandom(0.9, async () => { T().people.roll(14); T().step(3); }); const mostOut = all.filter(p => p.out).length;
+  return (home.length >= 5 && mostOut >= 5 && !bad.length) || `${home.length} home, ${mostOut} out on another roll; ${bad.slice(0, 4).join('; ')}`;
+});
+check('dorm', 'Use beside a sleeper is Wake: they get up, say so, and there are new things to talk about in their room', async () => {
+  await quiet(); await night(); const p = residents(5).find(q => q.asleep); if (!p || !dormIn(p)) return 'no sleeper to stand beside'; await settle(3);
+  const a = T().action(), label = $('t-use').textContent.trim(), alt = T().altAction(); if (!a) return 'nothing on Use';
+  const t = a[1](); for (let i = 0; i < 300 && !$('opts').classList.contains('on'); i++) { T().step(10); await sleep(0); }
+  const first = said(), labels = [...$('opts').children].map(b => b.textContent.replace(/^\d/, '').trim()), I = T().interior, [ox, oz] = T().nyu.centre, y = I.Y(5), up = !p.asleep && Math.abs(p.fig.group.rotation.x) < 0.05 && !I.solid(p.g.position.x + ox, y + 1, p.g.position.z + oz, y);
+  [...$('opts').children].at(-1).click(); await drain(t, 1500);
+  return (a[3] === 'Wake' && label === 'Wake' && !alt && inPool(p, 'woken', first) && up && labels.some(l => /room|sleep|roommate/i.test(l))) || `Use "${a[3]}", second button ${alt && alt[2]}, said "${first}", up ${up}, choices ${labels}`;
+});
+check('dorm', 'in their room by day they greet you as someone who is in their room', async () => {
+  await quiet(); await daytime(); const p = residents(5).find(q => !q.out && !q.asleep) || [3, 4, 6, 7].flatMap(residents).find(q => !q.out && !q.asleep); if (!p || !faceUp(p)) return 'nobody home to walk up to';
+  const heard = await drain(T().talk(p, [9]), 1500); return (Array.isArray(heard) && inPool(p, 'myRoom', heard[0])) || `heard ${JSON.stringify(heard).slice(0, 140)}`;
+});
+check('dorm', 'take the mattress from under a sleeper and they wake up with something to say, and remember it', async () => {
+  await quiet(); await night(); const p = residents(6).find(q => q.asleep); if (!p || !dormIn(p)) return 'no sleeper to stand beside'; const P = T().player, [ox, oz] = T().nyu.centre;
+  P.go(ox + p.bed.x + (P.pos.x - ox > p.bed.x ? 0.95 : -0.95), oz + p.bed.z, T().interior.Y(6) + 0.1); T().step(4); const person = T().people.near(P.pos, 6); if (person) { person.g.position.y += 0; }
+  const m = p.bed.m, took = T().takeMattress(m); T().step(4); const line = said(), awake = !p.asleep, g = p.grudge; const sorry = T().people.options(p, { day: 'day', time: '', windows: 0 }, new Set()).find(o => o.topic === 'sorry')?.text;
+  T().step(100); await sleep(0); if (T().dropHeld) T().dropHeld(); calm();
+  return (took && awake && g >= 1 && inPool(p, 'mattressGone', line) && /mattress/i.test(sorry || '')) || `took ${took}, awake ${awake}, grudge ${g}, said "${line}", apology "${sorry}"`;
+});
+check('dorm', 'nobody asleep can be hit, bumped or napped beside', async () => {
+  await quiet(); await night(); const p = residents(4).find(q => q.asleep); if (!p || !dormIn(p)) return 'no sleeper to stand beside'; await settle(3);
+  const hit = T().hitAnything(), alt = T().altAction(), g = p.grudge; T().step(60); calm(); return (hit !== 'person' && !alt && !g && p.asleep) || `hit ${hit}, second button ${alt && alt[2]}, grudge ${g}, still asleep ${p.asleep}`;
 });
 
 // ---- the small things
@@ -759,7 +847,7 @@ check('small', 'nobody stands inside anybody else, on any floor, for a minute', 
   await fresh(); calm(); const I = T().interior, [ox, oz] = T().nyu.centre, bad = new Map();
   for (const i of [3, 5, 0, 1, 2, -1, -2, -3]) { const here = T().people.people.filter(p => p.level === i); if (here.length < 2) continue; const s = clearSpot(i) || [ox, oz, I.Y(i)]; T().player.go(s[0], s[1], s[2] + 0.1);
     for (let f = 0; f < 1800; f++) { T().step(1); if (f % 3 === 0) for (let a = 0; a < here.length; a++) for (let b = a + 1; b < here.length; b++) { const d = Math.hypot(here[a].g.position.x - here[b].g.position.x, here[a].g.position.z - here[b].g.position.z); if (d < 0.5) bad.set(`${here[a].name} and ${here[b].name} on L${i}`, Math.min(bad.get(`${here[a].name} and ${here[b].name} on L${i}`) ?? 9, d)); } if (f % 200 === 0) await sleep(0); }
-    for (const p of here) if (I.solid(p.g.position.x + ox, I.Y(i) + 1, p.g.position.z + oz, I.Y(i))) bad.set(`${p.name} ended in a wall on L${i}`, 0); }
+    for (const p of here) if (!p.asleep && !p.out && I.solid(p.g.position.x + ox, I.Y(i) + 1, p.g.position.z + oz, I.Y(i))) bad.set(`${p.name} ended in a wall on L${i}`, 0); } // (someone asleep is on a bed, which is solid, and is meant to be)
   return !bad.size || [...bad].map(([k, d]) => `${k} (${d.toFixed(2)} m)`).join('; ');
 });
 check('small', 'a mattress on your head does not go through the wall above a broken window', async () => {

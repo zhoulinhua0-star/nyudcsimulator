@@ -190,7 +190,7 @@
   .touch #opts button { min-height: 48px; flex-direction: row; padding: 0 4px; font-size: 13px; letter-spacing: .14em; text-align: left; opacity: .92; } .touch #opts button:nth-child(2) { border-top: 1px solid rgb(255 255 255 / .2); }
   .touch #opts button.hi, .touch #opts button:active { transform: none; } .touch #opts button:active { background: rgb(138 63 209 / .35); }
   .touch #talk { bottom: calc(26px + var(--sb) + var(--rows, 4) * 48px); } .touch #say { display: none; } .touch #sub { font-size: 17px; }
-  .touch.bark:not(.talking) #talk { bottom: calc(300px + var(--sb)); }
+  .touch.bark:not(.talking) #talk { bottom: calc(336px + var(--sb)); } /* above the toast, which can be three lines tall */
   .touch #bars i:last-child { height: 0; } .touch #bars::after { height: 62vh; }
   @media (orientation: landscape) { .touch #opts { grid-template-columns: 1fr 1fr; } .touch.bark:not(.talking) #talk { bottom: calc(64px + var(--sb)); width: calc(100vw - 420px); } .touch #opts button:nth-child(2) { border-top: 0; } .touch #sub { min-height: 0; } }
   /* ---- settings tabs, key list, map */

@@ -10,7 +10,7 @@
 import * as THREE from 'three';
 import { makePerson } from './player.js';
 import { pose } from './figure.js';
-import { paint, solidMaterial } from './look.js';
+import { paint, solidMaterial, clock } from './look.js';
 import { nameTag } from './online.js';
 
 const pick = a => a[Math.floor(Math.random() * a.length)];
@@ -81,10 +81,14 @@ const ASK = {
   budget: ['Could student activities pay for a pizza night?', 'Is there any money left in the activities budget?', 'How much would it cost to get a ping-pong tournament approved?'],
   event: ['I want to start a club. Who approves that?', 'Can we hold an event on the 3rd floor this weekend?', 'What does it take to get an event approved around here?'],
   sorry: ['I\'m sorry I hit you. That was not okay.', 'About earlier. I\'m sorry.', 'I owe you an apology.'],
+  pingpong: ['Want to play ping-pong?', 'Ping-pong. You and me. Now.', 'Fancy a game?'],
+  room: ['Nice room. How is living here?', 'So this is your side?', 'How do you fit everything in here?'], roommate: ['How is your roommate?', 'Where is your roommate, anyway?'],
   bye: ['Have a good {wish}!', 'See ya!', 'Alright, take care!', 'Gotta run. Have a good one!', 'Catch you later!', 'Thanks! Have a good {wish}.', 'I should get going. See you around!'],
 };
 // the short prompt shown for each topic: one or two words standing in for the whole line
-export const LABEL = { how: 'Small talk', class: 'Ask about class', where: 'Ask the way', ninth: 'The 9th floor', mattress: 'Mattresses', food: 'Food', advice: 'Ask advice', secret: 'Secrets', carrying: 'Explain yourself', glass: 'The windows', late: 'So late?', budget: 'Funding', event: 'Events', sorry: 'Apologise', bye: 'Leave' };
+export const LABEL = { how: 'Small talk', class: 'Ask about class', where: 'Ask the way', ninth: 'The 9th floor', mattress: 'Mattresses', food: 'Food', advice: 'Ask advice', secret: 'Secrets', carrying: 'Explain yourself', glass: 'The windows', late: 'So late?', budget: 'Funding', event: 'Events', sorry: 'Apologise', room: 'Their room', roommate: 'Roommate', pingpong: 'Ping-pong?', bye: 'Leave' };
+const MATTRESS_SORRY = ['Sorry about the mattress. I will bring it back. Probably.', 'I should not have taken your mattress while you were on it.', 'About your mattress. That was me. Sorry.'];
+const NAMES = ['Maya', 'Jordan', 'Priya', 'Diego', 'Wei', 'Amara', 'Noah', 'Sofia', 'Kenji', 'Leila', 'Marcus', 'Hana', 'Tomas', 'Zoe', 'Ravi', 'Elena', 'Kofi', 'Mina', 'Lucas', 'Aisha', 'Theo', 'Nadia', 'Omar', 'Ivy', 'Jun', 'Camila', 'Felix', 'Yara']; // the students who live in the dorm rooms: made up, every one
 const RAN_SORRY = ['Sorry I ran off earlier.', 'About earlier. I should not have run.', 'I owe you an apology for running.'];
 const PEER_ASK = { sorry: ['My bad for hitting you. For real.', 'Okay, I\'m sorry I hit you.'], how: ['Hey! How\'s it going?', 'Yo, how was class?', 'Hi! Are you surviving?'], class: ['Did you do the reading?', 'What do we even have due this week?', 'Is it just me or is Global Works never leaving Antiquity?'], bye: ['See ya!', 'Later!', 'Alright, I\'m out. See you!', 'Catch you later!', 'Bye! Have a good {wish}.'] };
 const TITLE = { guard: 'officer', staff: 'there', rla: 'there', prof: 'Professor', advisor: 'Ms. Drame', director: 'Mr. Anderson', peer: '', maker: '' };
@@ -92,6 +96,8 @@ const TITLE = { guard: 'officer', staff: 'there', rla: 'there', prof: 'Professor
 // ---- what they say back: R[role][topic], with 'any' as the fallback role
 const R = {
   any: {
+    pingpong: ['You are on.', 'One game. I have a meeting.', 'Fine. Prepare to lose.', 'Go easy on me.'],
+    pingpongNo: ['After what you did? No.', 'I do not play with people who hit me.'],
     // a fist bump for students, a wave for everyone else, and what you get instead from someone you hit
     wave: ['Oh, hello!', 'Hi there.', 'Good {day}!', '*waves back*'],
     leftHanging: ['Not after earlier.', '...No.', 'You hit me. I remember.'],
@@ -214,6 +220,13 @@ const R = {
     late: ['Budgets don\'t balance themselves.', 'Signing things. I\'ll go home when the pile does.'],
   },
   peer: { // other students: they have the same classes, the same Domino's, the same opinions about the 9th floor
+    pingpong: ['Bet. Loser buys Domino\'s.', 'You are on. I have been practising.', 'Finally. Nobody ever asks.', 'First to five. No spin serves.'],
+    // the ones who live here: woken up, found in their own room, robbed of a mattress, and what they say about the room and the roommate
+    woken: ['Mmf. What. What time is it?', 'I have a nine a.m. Why are you in my room?', 'Five more minutes. Wait. Who are you?', 'Is it a fire drill? Please say it is not a fire drill.'],
+    myRoom: ['Um. This is my room.', 'Oh! Hi. Did I leave the door open again?', 'Are you lost? The lounge is that way.', 'Welcome to 200 square feet of mine.'],
+    mattressGone: ['DID YOU JUST TAKE MY MATTRESS?', 'I was ON that!', 'Hey! That is load-bearing!', 'Not again. NOT AGAIN.'],
+    room: ['It is 200 square feet and I love every one of them.', 'The desk light is the only thing keeping me going.', 'My roommate claimed the good side. I am over it. I am not over it.', 'We are not allowed candles, so I have nine fake ones.', 'The hutch holds four books and a lot of regret.'],
+    roommate: ['My roommate is either asleep or on the 9th floor. No in between.', 'We have a system. I am not sure they know about the system.', 'They microwave fish. I will say no more.', 'Great, actually. We have spoken twice.'],
     bump: ['Ayy.', 'Respect.', 'My guy.', 'Bet.', 'W.', 'We move.', 'Real one.'],
     leftHanging: ['Nah. Not after that.', 'You are on fist bump probation.', 'Hand\'s busy. Being hurt.'],
     hit: ['OW. What was that for?!', 'Bro?!', 'Okay, okay, I\'ll do the reading!', 'What is WRONG with you?', 'Not the face, I have a presentation!'],
@@ -274,15 +287,39 @@ const MOOD = {
 
 export function createPeople({ interior, origin }) {
   const [ox, oz] = origin, people = [], probe = { x: 0, y: 0, z: 0 };
-  for (const def of cast()) {
+  const add = def => {
     const fig = makePerson(def.look), g = new THREE.Group();
     fig.pack.visible = !!def.pack; // students carry a backpack, staff do not
     g.add(fig.group);
     if (def.wheelchair) { fig.group.position.set(0, 0.12, 0.04); g.add(wheelchair()); }
     g.position.set(def.x, interior.Y(def.level), def.z); g.rotation.y = def.yaw;
     interior.levels[def.level].group.add(g);
-    people.push({ ...def, voice: 150 + Math.random() * 150, g, fig, home: [def.x, def.z], to: def.beat ? 1 : 0, phase: Math.random(), wait: Math.random() * 3, mood: def.mood || pick(Object.keys(MOOD)), amp: 0, bags: {}, talking: false, faceYaw: def.yaw });
+    const p = { ...def, voice: 150 + Math.random() * 150, g, fig, home: [def.x, def.z], to: def.beat ? 1 : 0, phase: Math.random(), wait: Math.random() * 3, mood: def.mood || pick(Object.keys(MOOD)), amp: 0, bags: {}, talking: false, faceYaw: def.yaw };
+    people.push(p); return p;
+  };
+  for (const def of cast()) add(def);
+  // ---- who lives here. Four students to a dorm floor, each with a bed in one of its rooms. At night they are in it,
+  // asleep; by day some are in their rooms and the rest are out (at class, at Domino's, on the 9th floor). Who is where
+  // is rolled again now and then, but never on the floor you are standing on: nobody blinks out in front of you.
+  const names = shuffle(NAMES), clear = (i, x, z) => ![[0, 0], [0.33, 0], [-0.33, 0], [0, 0.33], [0, -0.33]].some(([a, b]) => interior.solid(x + ox + a, interior.Y(i) + 1, z + oz + b, interior.Y(i)));
+  for (let i = 3; i <= 7; i++) {
+    const roomOf = (x, z) => interior.roomAt({ x: x + ox, y: interior.Y(i), z: z + oz }), beds = shuffle(interior.beds.filter(b => b.level === i && /^Dorm room/.test(roomOf(b.x, b.z)))); let made = 0;
+    for (const b of beds) { if (made >= 4) break; const room = roomOf(b.x, b.z);
+      const spot = [[1.15, 0], [-1.15, 0], [1.15, 0.8], [-1.15, 0.8], [1.15, -0.8], [-1.15, -0.8]].map(([a, c]) => [b.x + a, b.z + c]).find(([x, z]) => clear(i, x, z) && roomOf(x, z) === room); if (!spot) continue;
+      const p = add({ id: `res${i}-${made}`, name: `${names[(i * 4 + made) % names.length]} · ${room.replace('Dorm room', 'Room')}`, role: 'peer', level: i, floor: i, resident: true, bed: b, room, x: spot[0], z: spot[1], yaw: Math.atan2(-(b.x - spot[0]), -(b.z - spot[1])) + Math.PI, pack: false, look: look({ hood: Math.random() < 0.7, top: pick(['#57068c', '#3f5d7a', '#2b2d33', '#7a4a52', '#6d7f5a', '#c9b79c', '#d9d4c8', '#9db4d1']), legs: pick(['#23252c', '#5a6a8a', '#6f747c']), shoes: '#e9e9ea' }) });
+      const cover = new THREE.BoxGeometry(0.86, 0.1, 1.15).translate(0, 0.16, -0.72).toNonIndexed(); cover.deleteAttribute('uv'); p.blanket = new THREE.Mesh(paint(cover, '#3d4a66'), solidMaterial()); p.blanket.visible = false; p.g.add(p.blanket); // a blanket for when they are in bed
+      made++; }
   }
+  const residents = () => people.filter(p => p.resident);
+  const settle = (p, how) => { // 'asleep' in their bed, 'home' on their feet in their room, 'out' and not in the building at all
+    if (p.bed.sleeper === p) p.bed.sleeper = null;
+    p.out = how === 'out'; p.asleep = how === 'asleep'; p.level = p.out ? -99 : p.floor; p.g.visible = !p.out; p.blanket.visible = p.asleep; p.shove = null; p.off = false; p.busy = null;
+    if (p.asleep) { const north = Math.abs(p.bed.ry) < 1; p.bed.sleeper = p; p.g.position.set(p.bed.x, interior.Y(p.floor) + 0.7, p.bed.z + (north ? 0.88 : -0.88)); p.g.rotation.y = p.faceYaw = north ? 0 : Math.PI; p.fig.group.rotation.x = -Math.PI / 2; if (p.tag) p.tag.position.set(0, 0.75, -0.9); }
+    else { p.g.position.set(p.home[0], interior.Y(p.floor), p.home[1]); p.fig.group.rotation.x = 0; p.g.rotation.y = p.faceYaw = p.yaw; if (p.tag) p.tag.position.set(0, 2.02, 0); }
+  };
+  const roll = (hour, except = null) => { const night = hour >= 23 || hour < 7;
+    for (const p of residents()) { if (p.floor === except || p.talking || p.busy || p.grudge > 0) continue; const r = Math.random(), how = night ? (r < 0.8 ? 'asleep' : 'home') : r < 0.45 ? 'home' : r < 0.55 ? 'asleep' : 'out'; settle(p, how === 'asleep' && !p.bed.m ? 'home' : how); } }; // (nobody sleeps on a bare frame: no mattress, no sleep)
+  roll(clock.hour); let rollIn = 40;
   const bag = (p, key, lines) => { let b = p.bags[key]; if (!b || !b.length) b = p.bags[key] = shuffle(lines); return b.pop(); };
   const fill = (s, p, ctx) => s.replaceAll(', {t}', TITLE[p.role] ? `, ${TITLE[p.role]}` : '').replaceAll('{t}', TITLE[p.role]).replaceAll('{wish}', ctx.day === 'evening' ? 'night' : 'day').replaceAll('{day}', ctx.day).replaceAll('{time}', ctx.time).replaceAll('{n}', ctx.windows).replaceAll('{subject}', p.subject || 'class').replaceAll('{next}', ctx.day === 'morning' ? 'lunch' : ctx.day === 'afternoon' ? 'five' : 'bedtime');
   const lines = (p, topic) => p.own?.[topic] || R[p.role][topic] || ((p.role === 'maker' || p.role === 'peer') && R.peer[topic]) || ((p.role === 'advisor' || p.role === 'director') && R.staff[topic]) || R.any[topic];
@@ -315,15 +352,16 @@ export function createPeople({ interior, origin }) {
     },
     // their answer to a topic: opener for today's mood + a line for this role and topic + sometimes a tag
     reply(p, topic, ctx) {
+      if (topic === 'pingpong' && p.grudge > 0) topic = 'pingpongNo';
       if (topic === 'sorry') { p.grudge = Math.max(0, (p.grudge || 0) - 1); if (p.grudge > 0) topic = 'sorryNot'; } // some people need to hear it twice
-      const m = MOOD[p.mood], plain = ['bye', 'hi', 'done', 'sorry', 'sorryNot', 'grudge', 'hit', 'bonk'].includes(topic);
+      const m = MOOD[p.mood], plain = ['bye', 'hi', 'done', 'sorry', 'sorryNot', 'grudge', 'hit', 'bonk', 'woken', 'myRoom', 'pingpong', 'pingpongNo'].includes(topic);
       let pool = lines(p, topic), key = topic;
       if (topic === 'bye' && ctx.said) { const wished = WISH.test(ctx.said), fit = pool.filter(l => YOU_TOO.test(l) === wished); if (fit.length) { pool = fit; key = wished ? 'bye+' : 'bye-'; } }
       const core = bag(p, key, pool);
       if (p.role !== 'guard' && p.role !== 'staff' && p.role !== 'rla' && p.role !== 'prof') return fill(core + (!plain && p.role !== 'peer' && p.role !== 'maker' && Math.random() < 0.2 ? pick(m.tag) : ''), p, ctx); // they speak for themselves
       return fill(plain ? core : pick(m.open) + core + (Math.random() < 0.35 ? pick(m.tag) : ''), p, ctx);
     },
-    greeting(p, ctx) { return this.reply(p, ctx.carrying && p.role !== 'staff' ? 'carrying' : p.grudge > 0 ? 'grudge' : 'hi', ctx); },
+    greeting(p, ctx) { return this.reply(p, p.woken > 0 ? 'woken' : ctx.carrying && p.role !== 'staff' ? 'carrying' : p.grudge > 0 ? 'grudge' : p.resident && ctx.room === p.room ? 'myRoom' : 'hi', ctx); }, // someone you just woke says so first; someone whose room you are standing in says that
     // what the player may say next: topics that fit this person and this moment, minus the ones already used
     options(p, ctx, used) {
       const casual = p.role === 'peer' || p.role === 'maker', ask = t => (casual && PEER_ASK[t]) || ASK[t];
@@ -332,11 +370,18 @@ export function createPeople({ interior, origin }) {
       if (ctx.carrying) topics.unshift('carrying');
       if (ctx.windows > 0 && p.role !== 'prof') topics.unshift('glass');
       if (ctx.night) topics.push('late');
+      if (ctx.room === 'Entertainment room' && p.level === -3 && !p.seated && !p.wheelchair) topics.unshift('pingpong'); // by the table, you can ask for a game
+      if (p.resident && ctx.room === p.room) topics.unshift('room', 'roommate'); // in their room there is their room to talk about
       if (p.grudge > 0) topics.unshift('sorry');
-      const fresh = topics.filter(t => !used.has(t)), first = fresh.filter(t => ['sorry', 'carrying', 'glass', 'budget', 'event'].includes(t)).slice(0, 3), rest = shuffle(fresh.filter(t => !first.includes(t)));
-      return [...first, ...rest].slice(0, 3).concat('bye').map(topic => ({ topic, text: fill(pick(topic === 'sorry' && p.ran ? RAN_SORRY : ask(topic)), p, ctx) })); // you apologise for what you actually did
+      const fresh = topics.filter(t => !used.has(t)), first = fresh.filter(t => ['sorry', 'pingpong', 'room', 'roommate', 'carrying', 'glass', 'budget', 'event'].includes(t)).slice(0, 3), rest = shuffle(fresh.filter(t => !first.includes(t)));
+      return [...first, ...rest].slice(0, 3).concat('bye').map(topic => ({ topic, text: fill(pick(topic === 'sorry' && p.sorryFor === 'mattress' ? MATTRESS_SORRY : topic === 'sorry' && p.ran ? RAN_SORRY : ask(topic)), p, ctx) })); // you apologise for what you actually did
     },
     pool: (p, topic) => lines(p, topic),
+    roll, // (re)decide who is home, asleep or out, for a given hour
+    // get someone out of bed: they stand beside it, and for a few seconds the first thing they say is about being woken
+    wake(p) { if (!p.asleep) return; settle(p, 'home'); p.woken = 8; },
+    // a mattress has just been taken off this bed. If someone was asleep on it, they are not any more, and they mind.
+    bedTaken(bed) { const p = bed.sleeper; if (!p) return null; this.wake(p); p.woken = 0; p.grudge = Math.max(p.grudge || 0, 1); p.sorryFor = 'mattress'; p.ran = false; p.flinch = 1; return { p, line: this.say(p, 'mattressGone') }; },
     // the friendly thing: a fist bump between students, a wave to anyone else. Someone you hit leaves you hanging.
     greet(p, ctx = {}, from = null) {
       const kind = p.grudge > 0 ? 'left' : p.role === 'peer' || p.role === 'maker' ? 'bump' : 'wave';
@@ -358,14 +403,14 @@ export function createPeople({ interior, origin }) {
     // the person a swing would land on: close, on this floor, and roughly ahead
     target(pos, fwd, level) {
       let best = null, bd = 1.5;
-      for (const p of people) { if (p.level !== level || p.wheelchair || !p.g.parent.visible) continue; const dx = p.g.position.x - (pos.x - ox), dz = p.g.position.z - (pos.z - oz), d = Math.hypot(dx, dz); if (d < bd && (d < 0.7 || (dx * fwd.x + dz * fwd.z) / d > 0.25)) { bd = d; best = p; } }
+      for (const p of people) { if (p.level !== level || p.wheelchair || p.asleep || !p.g.parent.visible) continue; const dx = p.g.position.x - (pos.x - ox), dz = p.g.position.z - (pos.z - oz), d = Math.hypot(dx, dz); if (d < bd && (d < 0.7 || (dx * fwd.x + dz * fwd.z) / d > 0.25)) { bd = d; best = p; } }
       return best;
     },
     // Hit them. They flinch, step back if there is room, remember it, and say something. With a mattress it is a bonk:
     // funny, and forgiven on the spot. `from` is where the swing came from.
     hit(p, ctx = {}, from = null) {
       const bonk = !!ctx.carrying, topic = bonk ? 'bonk' : 'hit';
-      if (!bonk) { p.grudge = Math.max(p.grudge || 0, ['guard', 'director', 'prof'].includes(p.role) ? 2 : 1); p.ran = false; }
+      if (!bonk) { p.grudge = Math.max(p.grudge || 0, ['guard', 'director', 'prof'].includes(p.role) ? 2 : 1); p.ran = false; p.sorryFor = null; }
       p.flinch = 1; p.away = 2.5;
       if (from) { this.face(p, from); const dx = p.g.position.x - (from.x - ox), dz = p.g.position.z - (from.z - oz), d = Math.hypot(dx, dz) || 1; if (!p.seated && !p.wheelchair) { p.shove = { x: dx / d, z: dz / d, left: bonk ? 0.25 : 0.5 }; p.off = true; } } // off their spot: they find their own way back, around the walls
       return fill(bag(p, topic, lines(p, topic)), p, { day: 'day', time: '', windows: 0, ...ctx });
@@ -373,18 +418,26 @@ export function createPeople({ interior, origin }) {
     // who saw it: is anyone else within 12 m on this floor, and which of them (if any) can do something about it
     witnesses(p, pos, level) {
       let any = false, authority = null, bd = 1e9;
-      for (const q of people) { if (q === p || q.level !== level) continue; const d = Math.hypot(q.g.position.x - (pos.x - ox), q.g.position.z - (pos.z - oz)); if (d > 12) continue; any = true; if (['guard', 'rla', 'director'].includes(q.role) && d < bd) { bd = d; authority = q; } }
+      for (const q of people) { if (q === p || q.level !== level || q.asleep) continue; const d = Math.hypot(q.g.position.x - (pos.x - ox), q.g.position.z - (pos.z - oz)); if (d > 12) continue; any = true; if (['guard', 'rla', 'director'].includes(q.role) && d < bd) { bd = d; authority = q; } }
       if (!authority && p && ['guard', 'rla', 'director'].includes(p.role)) authority = p; // hit the authority and they deal with it themselves
       return { any, authority };
     },
     face(p, pos) { p.faceYaw = Math.atan2(-(pos.x - ox - p.g.position.x), -(pos.z - oz - p.g.position.z)); },
     // keep the player from walking through anyone on this level
     collide(pos, level) {
-      for (const p of people) { if (p.level !== level) continue; const dx = pos.x - ox - p.g.position.x, dz = pos.z - oz - p.g.position.z, d = Math.hypot(dx, dz), r = p.wheelchair ? 0.75 : 0.62; if (d < r && d > 1e-4) { pos.x += dx / d * (r - d); pos.z += dz / d * (r - d); } }
+      for (const p of people) { if (p.level !== level || p.asleep) continue; const dx = pos.x - ox - p.g.position.x, dz = pos.z - oz - p.g.position.z, d = Math.hypot(dx, dz), r = p.wheelchair ? 0.75 : 0.62; if (d < r && d > 1e-4) { pos.x += dx / d * (r - d); pos.z += dz / d * (r - d); } }
     },
     update(dt, pos, level, state = 'free') { // state: is the player 'free', 'busy' (in a panel, a conversation, the elevator) or 'gone' (title screen)
       const t = performance.now() / 1000;
+      if ((rollIn -= dt) <= 0) { rollIn = 40; roll(clock.hour, level); }
       for (const p of people) {
+        if (p.out) continue;
+        if (p.woken > 0) p.woken -= dt;
+        if (p.asleep) { // in bed: breathing, and their name over the pillow when you are close
+          if (!p.bed.m) { settle(p, 'home'); continue; }
+          if (p.g.parent.visible) { pose(p.fig, { phase: 0, amp: 0, t: performance.now() / 1000 + p.voice }); p.fig.group.rotation.x = -Math.PI / 2; const d = Math.hypot(p.bed.x - (pos.x - ox), p.bed.z - (pos.z - oz)); if (d < 5 && p.level === level) { if (!p.tag) { p.tag = nameTag(p.name); p.g.add(p.tag); } p.tag.position.set(0, 0.75, -0.9); p.tag.visible = true; } else if (p.tag) p.tag.visible = false; }
+          continue;
+        }
         if (p.busy) { drive(p, dt, level, state); continue; } // coming over, or coming after you: this goes on whether or not their floor is being drawn
         if (!p.g.parent.visible) { if (p.off) { p.g.position.x = p.home[0]; p.g.position.z = p.home[1]; p.off = false; } continue; }
         const dist = Math.hypot(p.g.position.x - (pos.x - ox), p.g.position.z - (pos.z - oz)), close = p.level === level && dist < 2.3;

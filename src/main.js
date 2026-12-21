@@ -130,11 +130,11 @@ async function main() {
     if (shop && world.inShop(player.pos) && Math.hypot(player.pos.x - shop.till[0], player.pos.z - shop.till[1]) < 1.7) return ['Order at the counter', () => order(), false, 'Order'];
     // someone you have walked straight up to comes before anything else that happens to be there: an elevator, a door to knock on, a notice board
     const face = where.inside && people.near(player.pos, where.level);
-    if (face) { const dx = face.g.position.x + nyu.centre[0] - player.pos.x, dz = face.g.position.z + nyu.centre[1] - player.pos.z, d = Math.hypot(dx, dz); if (d < 1.3 && (d < 0.5 || (dx * player.fwd.x + dz * player.fwd.z) / d > 0.3)) return [`Talk to ${face.name}`, () => talk(face), false, 'Talk']; }
+    if (face) { const dx = face.g.position.x + nyu.centre[0] - player.pos.x, dz = face.g.position.z + nyu.centre[1] - player.pos.z, d = Math.hypot(dx, dz); if (d < 1.3 && (d < 0.5 || (dx * player.fwd.x + dz * player.fwd.z) / d > 0.3) && !(face.asleep && held)) return face.asleep ? [`Wake ${face.name}`, () => talk(face), false, 'Wake'] : [`Talk to ${face.name}`, () => talk(face), false, 'Talk']; }
     if (interior.atLift(player.pos)) return ['Take the elevator', openLift, false, 'Elevator'];
     const who = where.inside && people.near(player.pos, where.level), sp = !held && rooms ? rooms.near(player.pos, where) : null;
     const dWho = who ? Math.hypot(who.g.position.x + nyu.centre[0] - player.pos.x, who.g.position.z + nyu.centre[1] - player.pos.z) : 9;
-    if (who && !(sp && sp.d < dWho)) return [`Talk to ${who.name}`, () => talk(who), false, 'Talk'];
+    if (who && !who.asleep && !(sp && sp.d < dWho)) return [`Talk to ${who.name}`, () => talk(who), false, 'Talk'];
     if (sp) return [sp.spot.label(), () => rooms.run(sp.spot), false, sp.spot.verbNow()]; // something of the room's, nearer than anyone in it
     const machine = vend.near(player.pos);
     if (machine && !held) return [`Buy from the ${machine.title} machine`, () => useVend(machine), false, 'Buy'];
@@ -163,14 +163,19 @@ async function main() {
       }, true, 'Put back'] : ['Put the mattress down', dropHere, false, 'Drop'];
     }
     const m = nearMattress();
-    if (m) return ['Take the mattress', () => {
+    if (m) return ['Take the mattress', () => takeMattress(m), false, 'Take'];
+    const asleep = who && who.asleep ? who : null; if (asleep) return [`Wake ${asleep.name}`, () => talk(asleep), false, 'Wake']; // nothing else to do here but wake them
+    return null;
+  };
+  const takeMattress = m => {
+    {
+      if (busy || held || m.held) return false;
       player.rig.add(m.mesh); m.mesh.position.set(0, 2.06, 0.1); m.mesh.rotation.set(0, 0, 0); m.held = true; held = m; player.state.carry = true; player.state.slow = 0.8;
-      if (m.slot) { m.slot.m = null; m.slot = null; } // its frame is empty now
+      if (m.slot) { const woke = people.bedTaken(m.slot); m.slot.m = null; m.slot = null; if (woke) bark(woke.p.name, woke.line, woke.p.voice); } // its frame is empty now, and so is whoever was asleep on it
       if (m.home) { const home = m.home; m.home = null; tween(1.4, () => {}).then(() => { interior.addSpare(8, ...home); if (!stashTold) { stashTold = true; toast('The pile on the 9th floor never gets smaller. Nobody knows why.'); } }); } // the 9th-floor stash refills itself: infinite mattresses
       if (!m.taken) { m.taken = true; stolen++; $('stat-beds').textContent = stolen; $('stats').classList.add('on'); toast(stolen === 1 ? 'One mattress, liberated.' : `${stolen} mattresses. Someone is sleeping on the floor tonight.`); }
-      audio.tick(300);
-    }, false, 'Take'];
-    return null;
+      audio.tick(300); return true;
+    }
   };
   // ---- small machinery shared by the elevator and the vending machines
   const tweens = [];
@@ -301,7 +306,7 @@ async function main() {
     else if (e.code === 'Escape' || e.code === 'Tab') { e.preventDefault(); if (!stagedNow) pickLine?.(optsEl.children.length - 1); } // in a conversation the last line is goodbye; in a professor's question it is just the worst answer
     else if (e.code === 'Space') { e.preventDefault(); if (pickLine) pickLine('hi'); else skipLine = true; }
   });
-  const ctx = () => { const h = clock.hour; return { day: h < 12 ? 'morning' : h < 18 ? 'afternoon' : 'evening', time: $('clock').textContent, windows: glass.count, carrying: !!held, night: h >= 22 || h < 6 }; };
+  const ctx = () => { const h = clock.hour; return { day: h < 12 ? 'morning' : h < 18 ? 'afternoon' : 'evening', time: $('clock').textContent, windows: glass.count, carrying: !!held, night: h >= 22 || h < 6, room: where.inside ? interior.roomAt(player.pos) : '' }; };
   // a bark: one line from someone, as a subtitle, while the game goes on. Not a conversation.
   let barkNo = 0;
   const bark = (who, text, voice = 0) => {
@@ -325,14 +330,14 @@ async function main() {
   };
   async function talk(p, script) { // script: for tests, the option numbers to pick
     if (busy) return;
-    endBark(); setRows(4);
+    endBark(); setRows(4); people.wake(p);
     hold(); document.exitPointerLock?.(); p.talking = true; talking = true; people.face(p, player.pos);
     const aim = Math.atan2(-(p.g.position.x + nyu.centre[0] - player.pos.x), -(p.g.position.z + nyu.centre[1] - player.pos.z)), from = player.state.camYaw;
     const view = aim + 0.42, pitch0 = player.state.camPitch; // over the shoulder, a little from above, so both of you are in frame
     player.state.yaw = aim; tween(0.7, t => { player.state.camYaw = from + Math.atan2(Math.sin(view - from), Math.cos(view - from)) * t; player.state.camPitch = pitch0 + (-0.2 - pitch0) * t; });
     body.classList.add('talking'); subLine.textContent = ''; subWho.textContent = '';
     await tween(0.45, () => {});
-    const used = new Set(), heard = [];
+    const used = new Set(), heard = []; let game = false;
     let line = people.greeting(p, ctx());
     for (let turn = 0; ; turn++) {
       heard.push(line); await say(p.name, line, p.voice);
@@ -341,9 +346,11 @@ async function main() {
       used.add(o.topic);
       await say('You', o.text, 0, Math.min(1.5, 0.45 + o.text.length * 0.014));
       if (o.topic === 'bye') { line = people.reply(p, 'bye', { ...ctx(), said: o.text }); heard.push(line); await say(p.name, line, p.voice, 1.0); break; }
+      if (o.topic === 'pingpong') { line = people.reply(p, 'pingpong', ctx()); heard.push(line); await say(p.name, line, p.voice, 0.8); game = !(p.grudge > 0); break; } // a yes ends the talking and starts the game
       line = people.reply(p, o.topic, ctx()) + (turn === 3 ? ' ' + people.reply(p, 'done', ctx()) : '');
     }
     body.classList.remove('talking'); optsEl.classList.remove('on'); p.talking = false; talking = false; release();
+    if (game) rooms.match(p);
     return heard;
   }
   // ---- trouble. A hit that someone saw brings the nearest person who can do something about it over for a word:
@@ -452,6 +459,7 @@ async function main() {
   const altAction = () => {
     if (busy || talking || mode !== 'play' || player.state.ride) return null;
     const who = where.inside && people.near(player.pos, where.level);
+    if (who && who.asleep) return null; // let them sleep
     if (who) { const bump = who.role === 'peer' || who.role === 'maker'; return [bump ? `Fist bump ${who.name}` : `Wave to ${who.name}`, () => {
       const g = people.greet(who, ctx(), player.pos); player.state.greet = 1; player.state.wave = !bump;
       player.state.yaw = Math.atan2(-(who.g.position.x + nyu.centre[0] - player.pos.x), -(who.g.position.z + nyu.centre[1] - player.pos.z));
@@ -711,7 +719,7 @@ async function main() {
 
   const info = { traffic: traffic.count, cars: cars.count, buildings: buildings.stats, trees: trees.stats, lamps: ground.lamps.length, panes: panes.length };
   installDebug({ renderer, frame, player, heightAt, info });
-  Object.assign(window.toolkit, { nyu, rooms, clock, gpa: () => rooms.gpa(), altAction, heat, confront, confronts: () => confronts, escorts: () => opts.escorts || 0, hitAnything, ban: () => banLeft, bark, nyuId: NYU_ID, camera, buildings, endDrop, toast, chatLine, fakeOnline: () => { online ||= { count: 1, say: t => chatLine(cleanLook(opts.look).name, t, true), update() {}, relook() {}, leave() {} }; $('chat-n').textContent = 1; }, press: id => ({ 't-use': doUse, 't-hit': doHit, 't-drop': doDrop, 't-jump': () => player.jump() })[id]?.(), glass, setTime, play, panes, interior, world, action, useLift, vend, people, talk, order, street, shop, drop: () => drop, state: () => mode });
+  Object.assign(window.toolkit, { nyu, takeMattress, dropHeld: () => doDrop(), rooms, clock, gpa: () => rooms.gpa(), altAction, heat, confront, confronts: () => confronts, escorts: () => opts.escorts || 0, hitAnything, ban: () => banLeft, bark, nyuId: NYU_ID, camera, buildings, endDrop, toast, chatLine, fakeOnline: () => { online ||= { count: 1, say: t => chatLine(cleanLook(opts.look).name, t, true), update() {}, relook() {}, leave() {} }; $('chat-n').textContent = 1; }, press: id => ({ 't-use': doUse, 't-hit': doHit, 't-drop': doDrop, 't-jump': () => player.jump() })[id]?.(), glass, setTime, play, panes, interior, world, action, useLift, vend, people, talk, order, street, shop, drop: () => drop, state: () => mode });
 
   let last = performance.now();
   renderer.setAnimationLoop(t => { frame(Math.min(0.1, (t - last) / 1000)); last = t; });
