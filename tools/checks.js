@@ -329,8 +329,14 @@ const faceUp = (p, k = null) => {
     if (Math.hypot(P.pos.x - sx, P.pos.z - sz) < 0.3) return true; }
   return false;
 };
-// someone of a role; for RLAs, one whose floor has nobody else walking past their spot (on the 4th floor an upperclassman's beat crosses the RLA's)
-const who = role => T().people.people.find(p => p.role === role && !p.seated && !p.wheelchair && (role !== 'rla' || p.level === 6)) || T().people.people.find(p => p.role === role);
+// someone of a role, chosen so that a swing meant for them cannot land on somebody else: the one whose spot is furthest
+// from everyone else on their floor (people walk beats, so their far ends count too)
+const who = role => {
+  const all = T().people.people, spots = q => [q.home, ...(q.beat ? [q.beat] : [])];
+  const room = p => Math.min(9, ...all.filter(q => q !== p && q.level === p.level).flatMap(q => spots(q).map(s => Math.hypot(s[0] - p.home[0], s[1] - p.home[1]))));
+  const fits = all.filter(p => p.role === role), free = fits.filter(p => !p.seated && !p.wheelchair);
+  return (free.length ? free : fits).sort((a, b) => room(b) - room(a))[0];
+};
 const calm = () => { for (const p of T().people.people) { p.grudge = 0; p.blamed = false; } T().heat?.reset(); document.body.classList.remove('bark'); };
 const said = () => $('sub-line').textContent.trim();
 check('hit', 'a hit on someone lands, in their own words, and they hold a grudge', async () => {
