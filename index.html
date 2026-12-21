@@ -81,8 +81,9 @@
   .tbtn { position: fixed; width: 60px; height: 60px; border-radius: 50%; border: 1px solid var(--line); background: var(--panel); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); font-size: 12px; letter-spacing: .12em; text-transform: uppercase; display: none; touch-action: manipulation; transition: transform .12s var(--ease), background-color .12s; }
   .tbtn:active { transform: scale(.92); background: rgb(138 63 209 / .6); }
   .tbtn { padding: 0; line-height: 1.15; touch-action: none; -webkit-user-select: none; user-select: none; }
+  .touch-only { display: none; } .touch .touch-only { display: block; } .touch #m-keys, .touch #m-keys-reset, .touch .keys-note { display: none; } /* a phone has thumbs, not keys */
   .tbtn[hidden] { display: none !important; } .tbtn.idle { opacity: .38; }
-  body.touch[data-mode="play"] .tbtn { display: block; } .touch #hint, .touch #prompt { display: none; } .touch #toast { bottom: calc(196px + var(--sb)); }
+  body.touch[data-mode="play"] .tbtn { display: block; } .touch #hint, .touch #prompt { display: none; } .touch #toast { bottom: calc(240px + var(--sb)); }
   .touch[data-mode="play"] #credit { display: none; }
   /* out of the way whenever the game is not taking moves: a conversation, a panel, the elevator, typing */
   .busy .tbtn, .talking .tbtn, body:has(dialog[open]) .tbtn { visibility: hidden; pointer-events: none; }
@@ -94,7 +95,7 @@
   #hand { right: 16px; bottom: 44px; pointer-events: none; cursor: pointer; color: inherit; font-family: inherit; transform: translateX(8px); transition: opacity .4s var(--ease), transform .4s var(--ease), background-color .2s var(--ease); }
   body[data-mode="play"] #hand.on { pointer-events: auto; } #hand kbd { font: inherit; padding: 4px 10px; margin-right: .6em; border-radius: 6px; background: rgb(255 255 255 / .16); }
   @media (hover: hover) { #hand:hover { background: rgb(138 63 209 / .6); } } #hand:active { transform: scale(.97); }
-  .touch #hand { bottom: calc(190px + var(--sb)); } .touch #hand kbd { display: none; }
+  .touch #hand { bottom: calc(190px + var(--sb)); right: calc(16px + var(--sr)); } .touch #hand kbd { display: none; }
   /* ---- conversation, the way open-world games stage it: no box. A letterbox, subtitles, and a short stack of prompts. */
   #bars i { position: fixed; left: 0; right: 0; height: 7vh; background: #07040c; transform: scaleY(0); transition: transform .7s var(--ease); pointer-events: none; }
   #bars i:first-child { top: 0; transform-origin: 50% 0; } #bars i:last-child { bottom: 0; transform-origin: 50% 100%; height: 9vh; }
@@ -180,7 +181,7 @@
   .touch #opts button { min-height: 48px; flex-direction: row; padding: 0 4px; font-size: 13px; letter-spacing: .14em; text-align: left; opacity: .92; } .touch #opts button:nth-child(2) { border-top: 1px solid rgb(255 255 255 / .2); }
   .touch #opts button.hi, .touch #opts button:active { transform: none; } .touch #opts button:active { background: rgb(138 63 209 / .35); }
   .touch #talk { bottom: calc(26px + var(--sb) + var(--rows, 4) * 48px); } .touch #say { display: none; } .touch #sub { font-size: 17px; }
-  .touch.bark:not(.talking) #talk { bottom: calc(250px + var(--sb)); }
+  .touch.bark:not(.talking) #talk { bottom: calc(300px + var(--sb)); }
   .touch #bars i:last-child { height: 0; } .touch #bars::after { height: 62vh; }
   @media (orientation: landscape) { .touch #opts { grid-template-columns: 1fr 1fr; } .touch.bark:not(.talking) #talk { bottom: calc(64px + var(--sb)); width: calc(100vw - 420px); } .touch #opts button:nth-child(2) { border-top: 0; } .touch #sub { min-height: 0; } }
   /* ---- settings tabs, key list, map */
@@ -318,7 +319,7 @@
 <dialog id="menu" aria-labelledby="m-h">
   <h2 id="m-h">Settings</h2>
   <div class="tabs" role="tablist"><button role="tab" data-tab="controls" aria-selected="true">Controls</button><button role="tab" data-tab="display" aria-selected="false">Display</button><button role="tab" data-tab="sound" aria-selected="false">Sound</button><button role="tab" data-tab="online" aria-selected="false">Online</button></div>
-  <section data-panel="controls"><div id="m-keys"></div><p class="note">Click a key, then press the one you want. Arrow keys always move too.</p><button class="pill small" id="m-keys-reset">Reset keys</button></section>
+  <section data-panel="controls"><div id="m-keys"></div><p class="note keys-note">Click a key, then press the one you want. Arrow keys always move too.</p><p class="note touch-only">Left thumb anywhere on the left half moves you; push it all the way to run. Right thumb turns the view. Use says what it will do. Hold Jump to go higher and tap it again in the air. Run and jump at a window to go through it.</p><button class="pill small" id="m-keys-reset">Reset keys</button></section>
   <section data-panel="display" hidden>
     <div class="row"><span>Camera</span><div class="seg" id="m-cam" role="group" aria-label="Camera"><button data-v="auto">Auto</button><button data-v="third">Third</button><button data-v="first">First</button></div></div>
     <div class="row"><span>Time of day</span><input type="range" id="m-time" min="0" max="23.9" step="0.1" aria-label="Time of day"><span id="m-time-out"></span></div>

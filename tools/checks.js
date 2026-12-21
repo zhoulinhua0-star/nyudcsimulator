@@ -103,12 +103,12 @@ check('hud', 'subtitle sits above the choices', async () => {
   const sub = rect('sub'), top = Math.min(...[...$('opts').children].map(b => b.getBoundingClientRect().top));
   await leaveTalk(t); return (sub.bottom <= top + 1 && sub.top >= 0) || `subtitle ${Math.round(sub.top)}–${Math.round(sub.bottom)}, choices start ${Math.round(top)}`;
 });
-const HUD = ['minimap', 'gear', 'clock', 'online', 'place', 'stats', 't-cam', 't-menu', 't-chat', 't-use', 't-hit', 't-jump', 't-drop', 'chat-log', 'toast'];
+const HUD = ['minimap', 'gear', 'clock', 'online', 'place', 'stats', 't-cam', 't-menu', 't-chat', 't-use', 't-hit', 't-jump', 't-drop', 'chat-log', 'toast', 'hand'];
 check('hud', 'nothing on the HUD overlaps, with every chip showing', async () => {
   await fresh(); T().fakeOnline(); const [x, z] = T().nyu.front; T().go(x, z + 4, 0.6); await settle();
-  $('stats').classList.add('on'); $('t-drop').hidden = false; T().chatLine('Sam', 'is anyone on the 9th floor right now, asking for a friend', false); T().toast('A long toast, the longest the game ever shows, about your knees and L Street.'); await sleep(700);
+  $('stats').classList.add('on'); $('t-drop').hidden = false; $('hand-text').textContent = 'Eat the pepperoni pizza  (+2)'; $('hand').classList.add('on'); T().chatLine('Sam', 'is anyone on the 9th floor right now, asking for a friend', false); T().toast('A long toast, the longest the game ever shows, about your knees and L Street.'); await sleep(700);
   const bad = clashes(HUD), off = HUD.filter(id => $(id) && shown(id) && !onScreen(rect(id)));
-  $('stats').classList.remove('on'); $('t-drop').hidden = true;
+  $('stats').classList.remove('on'); $('t-drop').hidden = true; $('hand').classList.toggle('on', T().vend.holding > 0);
   return (!bad.length && !off.length) || `overlap: ${bad.join(', ')} off screen: ${off.join(', ')}`;
 });
 check('hud', 'chat control sits on the top edge, and the old pill is gone on touch', async () => {
@@ -566,10 +566,73 @@ check('review', 'Dr. Rubin is not a target', async () => {
   return (r !== 'person' && !g) || `result ${r}, grudge ${g}`;
 });
 
+// ---- the small things
+check('small', 'on a phone the Controls tab explains the thumbs, not the keyboard', async () => {
+  await fresh(); $('gear').click(); [...$('menu').querySelectorAll('.tabs button')].find(b => b.dataset.tab === 'controls').click(); await sleep(30);
+  const text = $('menu').querySelector('[data-panel="controls"]').innerText, keys = shown('m-keys'); $('menu').close(); T().step(2);
+  return (!keys && !/click a key/i.test(text) && /thumb/i.test(text)) || `key list showing ${keys}; text: "${text.replace(/\s+/g, ' ').slice(0, 120)}"`;
+});
+check('small', 'a double jump off the canopy is just a jump, not a scored Drop', async () => {
+  await fresh(); mend(); const P = T().player, [fx, fz] = T().nyu.front, when = [];
+  for (const second of [10, 11, 12, 13, 14, 15]) for (const run of [false, true]) { P.go(fx, fz + 0.7, 3.2); T().look(SOUTH, -0.1); T().step(5); let dropped = false;
+    key('keydown', 'KeyW'); if (run) key('keydown', 'ShiftLeft'); hop({ second, frames: 90, each: () => { if (T().drop()) dropped = true; } }); key('keyup', 'KeyW'); key('keyup', 'ShiftLeft'); await settleDown(150); T().endDrop(); street(); T().step(3); if (dropped) when.push(`${run ? 'running' : 'walking'}, second jump at frame ${second}`); }
+  return (!when.length && !document.body.classList.contains('busy')) || `Drop started: ${when.join('; ')}`;
+});
+check('small', 'a jump out of a 2nd-floor window is still a Drop', async () => {
+  await fresh(); mend(); const P = T().player, g = T().panes.find(p => p.level === 1), x = (g.x0 + g.x1) / 2; T().glass.smash(g); P.go(x, g.z - 1.2, T().interior.Y(1) + 0.1); T().step(3); let dropped = false;
+  walk(SOUTH, 60, f => { if (f === 2) P.jump(); if (T().drop()) { dropped = true; return false; } }); P.jumpEnd(); T().endDrop(); mend(); street(); T().step(5);
+  return dropped || 'no Drop';
+});
+check('small', 'a passer-by who was hit does not come running back through you', async () => {
+  await fresh(); calm(); const P = T().player, w = T().street.walkers[1], g = w.fig.group, keep = [g.position.clone(), w.x0, w.x1, w.dir]; street(); T().step(3);
+  g.position.set(P.pos.x + 0.9, 0, P.pos.z - 0.5); w.x1 = P.pos.x + 4; w.x0 = P.pos.x - 60; T().look(-Math.PI / 2 + 0.4, -0.1); T().step(3);
+  const r = T().hitAnything(); let closest = 9, left = false; for (let f = 0; f < 400; f++) { T().step(1); const d = Math.hypot(g.position.x - P.pos.x, g.position.z - P.pos.z); if (d > 2.5) left = true; if (left) closest = Math.min(closest, d); if (f % 40 === 0) await sleep(0); }
+  g.position.copy(keep[0]); w.x0 = keep[1]; w.x1 = keep[2]; w.dir = keep[3]; w.hurry = 0;
+  return (r === 'passer' && left && closest > 1.2) || `result ${r}, got away ${left}, then came back to within ${closest.toFixed(2)} m`;
+});
+check('small', 'you apologise for running to someone you ran from, and for hitting to someone you hit', async () => {
+  await hot(); const a = rla(); faceUp(a); T().player.go(...clearSpotFar(a)); T().step(3); const t = T().confront(a, 'hit'); T().step(8); street(); await drain(t); T().heat.reset();
+  const ran = T().people.options(a, { day: 'day', time: '', windows: 0 }, new Set()).find(o => o.topic === 'sorry')?.text; calm();
+  const p = who('peer'); T().people.hit(p, {}, null); const hit = T().people.options(p, { day: 'day', time: '', windows: 0 }, new Set()).find(o => o.topic === 'sorry')?.text; calm();
+  return (ran && !/hit/i.test(ran) && /ran|run/i.test(ran) && hit && /hit/i.test(hit)) || `to someone you ran from: "${ran}"; to someone you hit: "${hit}"`;
+});
+check('small', 'the subtitle sits just above the choices from the first line of every conversation', async () => {
+  await fresh(); calm(); document.body.style.setProperty('--rows', 1); // as a one-choice conversation would leave it
+  const { t } = await openTalk(), sub = rect('sub'), top = Math.min(...[...$('opts').children].map(b => b.getBoundingClientRect().top)), first = getComputedStyle(document.body).getPropertyValue('--rows').trim();
+  [...$('opts').children].at(-1).click(); await drain(t);
+  document.body.style.setProperty('--rows', 1); const o = T().order(); T().step(20); const atStart = getComputedStyle(document.body).getPropertyValue('--rows').trim();
+  for (let i = 0; i < 300 && !$('opts').classList.contains('on'); i++) { T().step(10); await sleep(0); } [...$('opts').children].at(-1).click(); await drain(o);
+  return (sub.bottom <= top + 1 && atStart !== '1') || `subtitle bottom ${Math.round(sub.bottom)} vs first row ${Math.round(top)} (rows ${first}); rows when the clerk starts talking: ${atStart}`;
+});
+check('small', 'nobody stands inside anybody else, on any floor, for a minute', async () => {
+  await fresh(); calm(); const I = T().interior, [ox, oz] = T().nyu.centre, bad = new Map();
+  for (const i of [3, 5, 0, 1, 2, -1, -2, -3]) { const here = T().people.people.filter(p => p.level === i); if (here.length < 2) continue; const s = clearSpot(i) || [ox, oz, I.Y(i)]; T().player.go(s[0], s[1], s[2] + 0.1);
+    for (let f = 0; f < 1800; f++) { T().step(1); if (f % 3 === 0) for (let a = 0; a < here.length; a++) for (let b = a + 1; b < here.length; b++) { const d = Math.hypot(here[a].g.position.x - here[b].g.position.x, here[a].g.position.z - here[b].g.position.z); if (d < 0.5) bad.set(`${here[a].name} and ${here[b].name} on L${i}`, Math.min(bad.get(`${here[a].name} and ${here[b].name} on L${i}`) ?? 9, d)); } if (f % 200 === 0) await sleep(0); }
+    for (const p of here) if (I.solid(p.g.position.x + ox, I.Y(i) + 1, p.g.position.z + oz, I.Y(i))) bad.set(`${p.name} ended in a wall on L${i}`, 0); }
+  return !bad.size || [...bad].map(([k, d]) => `${k} (${d.toFixed(2)} m)`).join('; ');
+});
+check('small', 'a mattress on your head does not go through the wall above a broken window', async () => {
+  await fresh(); mend(); const P = T().player, st = P.state, g = T().panes.find(p => p.level === 5), x = (g.x0 + g.x1) / 2; T().glass.smash(g); let worst = 0, crossed = false;
+  P.go(x, g.z - 2.2, T().interior.Y(5) + 0.1); T().step(3); st.carry = true;
+  walk(SOUTH, 60, f => { if (f === 3) P.jump(); if (f === 12) { P.jumpEnd(); P.jump(); } const dz = Math.abs(P.pos.z - g.z); if (dz < 0.3) { crossed = true; worst = Math.max(worst, P.pos.y + 2.25 - g.y1); } if (P.pos.z > g.z + 0.6) return false; }, true);
+  P.jumpEnd(); st.carry = false; T().endDrop(); mend(); street(); T().step(5);
+  return (crossed && worst <= 0.03) || `crossed ${crossed}; the mattress was ${worst.toFixed(2)} m above the top of the opening`;
+});
+check('small', 'the sweep again with an energy drink and with a mattress, on a coarser grid', async () => {
+  await fresh(); calm(); mend(); const I = T().interior, [ox, oz] = T().nyu.centre, st = T().player.state, bad = []; let tried = 0, n = 0;
+  for (const [what, set, unset] of [['energy drink', () => { st.jumpBoost = 1.2; st.boost = 1.35; }, () => { st.jumpBoost = 1; st.boost = 1; }], ['mattress', () => { st.carry = true; st.slow = 0.8; }, () => { st.carry = false; st.slow = 1; }]])
+    for (let i = -3; i <= 8; i++) { const y = I.Y(i);
+      for (let x = -7; x <= 7; x += 2) for (let z = -14; z <= 14; z += 2) {
+        if ([[0, 0], [0.4, 0], [-0.4, 0], [0, 0.4], [0, -0.4]].some(([a, b]) => I.solid(ox + x + a, y + 1, oz + z + b, y)) || Math.abs(I.groundAt(ox + x, oz + z, y + 0.2) - y) > 0.01) continue;
+        n++; set(); const r = sweepFrom(ox + x, oz + z, y, n * 2.4, 'third', true, i, true, what === 'mattress' ? 2.25 : 1.8); unset(); if (!r) continue; tried++;
+        if (r.length) bad.push(`${what} L${i} (${x},${z}): ${r.join(', ')}`); if (n % 40 === 0) await sleep(0); } }
+  street(); T().step(5); return (tried > 200 && !bad.length) || `${tried} spots, ${bad.length} bad: ${bad.slice(0, 4).join(' | ')}`;
+});
+
 // ---- the sweep: a running double jump from every standable spot on every floor and along the street fronts.
 // Each frame: the head is under whatever is overhead, the floor number has not changed, no part of the body is in
 // anything solid, and neither is the camera.
-export const sweepFrom = (x, z, y, yaw, mode, indoors, i, jump = true) => {
+export const sweepFrom = (x, z, y, yaw, mode, indoors, i, jump = true, tall = HEAD) => {
   const I = T().interior, W = T().world, P = T().player, cam = T().camera, bad = new Set(), trail = [], [ox, oz] = T().nyu.centre;
   P.go(x, z, y + 0.1); P.state.mode = mode; T().look(yaw, -0.12); T().step(4);
   if (Math.hypot(P.pos.x - x, P.pos.z - z) > 0.4 || [0.3, 1.0, 1.72].some(h => W.solid(P.pos.x, P.pos.y + h, P.pos.z))) return null; // could not stand there after all (inside a counter, say: only a teleport gets you there)
@@ -578,7 +641,7 @@ export const sweepFrom = (x, z, y, yaw, mode, indoors, i, jump = true) => {
     const p = P.pos, st = P.state; if (f % 4 === 0) trail.push(`${(p.x - ox).toFixed(1)},${(p.z - oz).toFixed(1)},y${(p.y - y).toFixed(1)}`);
     const why = () => ` [path ${trail.join(' > ')}; camYaw ${(st.camYaw % 6.283).toFixed(2)} yaw-asked ${(yaw % 6.283).toFixed(2)} mode ${st.mode} active ${st.active} vel (${P.vel.x.toFixed(1)},${P.vel.z.toFixed(1)})] [f${f} at (${(p.x - ox).toFixed(2)},${(p.z - oz).toFixed(2)}) feet ${(p.y - y).toFixed(2)} vy ${st.vy.toFixed(1)} ${st.ground ? 'ground' : 'air'} ceiling ${(W.ceilingAt(p.x, p.z, p.y) - y).toFixed(2)} floor ${(W.groundAt(p.x, p.z, p.y) - y).toFixed(2)} boost ${st.jumpBoost} slow ${st.slow} carry ${st.carry} drop ${!!T().drop()} lying ${st.lying} busy ${document.body.classList.contains('busy')}]`;
     if (P.state.dive || P.state.flat) return;
-    if (p.y + HEAD > Math.max(W.ceilingAt(p.x, p.z, p.y), W.groundAt(p.x, p.z, p.y) + HEAD) + 0.03) { if (![...bad].some(b => b.startsWith('head'))) bad.add('head through what is overhead' + why()); } // standing height is always allowed: you may walk where the stair above is at head height, you may not jump there
+    if (p.y + tall > Math.max(W.ceilingAt(p.x, p.z, p.y), W.groundAt(p.x, p.z, p.y) + tall) + 0.03) { if (![...bad].some(b => b.startsWith('head'))) bad.add('head through what is overhead' + why()); } // standing height is always allowed: you may walk where the stair above is at head height, you may not jump there
     if (indoors && I.isInside(p) && I.levelOf(p.y + 0.3) !== i && !T().drop() && Math.hypot(p.x - ox + 6.8, p.z - oz - 8.3) > 2.8) bad.add('changed floor'); // (the spiral stair is the one place floors change on foot)
     for (const h of [0.3, 1.0, 1.72]) if (W.solid(p.x, p.y + h, p.z) && ![...bad].some(b => b.startsWith(`body in something solid at +${h}`))) bad.add(`body in something solid at +${h}` + why());
     if (f > 2 && W.solid(cam.position.x, cam.position.y, cam.position.z)) bad.add(`camera in something solid (${mode}, boom ${P.state.boom.toFixed(1)}, ${P.state.ground ? 'on the ground' : 'in the air'}, cam ${Math.hypot(cam.position.x - p.x, cam.position.z - p.z).toFixed(1)} m away, ${(cam.position.y - p.y).toFixed(1)} up, pivot solid ${W.solid(p.x, cam.position.y, p.z)})`);
@@ -645,7 +708,7 @@ export async function run(group) {
   for (const [g, list] of Object.entries(groups)) {
     if (group && g !== group) continue;
     for (const c of list) {
-      let got; try { got = await Promise.race([c.fn(), sleep(g === 'sweep' ? 240000 : 20000).then(() => 'timed out after 20 s')]); } catch (e) { got = `threw: ${e.message}`; }
+      let got; try { got = await Promise.race([c.fn(), sleep(g === 'sweep' || g === 'small' ? 240000 : 20000).then(() => 'timed out after 20 s')]); } catch (e) { got = `threw: ${e.message}`; }
       if (got === 'timed out after 20 s') { out.push({ group: g, name: c.name, ok: false, got }); break; } // whatever hung is still running: nothing after it can be trusted
       out.push({ group: g, name: c.name, ok: got === true, got: got === true ? '' : String(got) });
     }

@@ -78,7 +78,8 @@ const ASK = {
 };
 // the short prompt shown for each topic: one or two words standing in for the whole line
 export const LABEL = { how: 'Small talk', class: 'Ask about class', where: 'Ask the way', ninth: 'The 9th floor', mattress: 'Mattresses', food: 'Food', advice: 'Ask advice', secret: 'Secrets', carrying: 'Explain yourself', glass: 'The windows', late: 'So late?', budget: 'Funding', event: 'Events', sorry: 'Apologise', bye: 'Leave' };
-const PEER_ASK = { sorry: ['My bad. For real. Sorry.', 'Okay, I\'m sorry I hit you.'], how: ['Hey! How\'s it going?', 'Yo, how was class?', 'Hi! Are you surviving?'], class: ['Did you do the reading?', 'What do we even have due this week?', 'Is it just me or is Global Works never leaving Antiquity?'], bye: ['See ya!', 'Later!', 'Alright, I\'m out. See you!', 'Catch you later!', 'Bye! Have a good {wish}.'] };
+const RAN_SORRY = ['Sorry I ran off earlier.', 'About earlier. I should not have run.', 'I owe you an apology for running.'];
+const PEER_ASK = { sorry: ['My bad for hitting you. For real.', 'Okay, I\'m sorry I hit you.'], how: ['Hey! How\'s it going?', 'Yo, how was class?', 'Hi! Are you surviving?'], class: ['Did you do the reading?', 'What do we even have due this week?', 'Is it just me or is Global Works never leaving Antiquity?'], bye: ['See ya!', 'Later!', 'Alright, I\'m out. See you!', 'Catch you later!', 'Bye! Have a good {wish}.'] };
 const TITLE = { guard: 'officer', staff: 'there', rla: 'there', prof: 'Professor', advisor: 'Ms. Drame', director: 'Mr. Anderson', peer: '', maker: '' };
 
 // ---- what they say back: R[role][topic], with 'any' as the fallback role
@@ -314,7 +315,7 @@ export function createPeople({ interior, origin }) {
       if (ctx.night) topics.push('late');
       if (p.grudge > 0) topics.unshift('sorry');
       const fresh = topics.filter(t => !used.has(t)), first = fresh.filter(t => ['sorry', 'carrying', 'glass', 'budget', 'event'].includes(t)).slice(0, 3), rest = shuffle(fresh.filter(t => !first.includes(t)));
-      return [...first, ...rest].slice(0, 3).concat('bye').map(topic => ({ topic, text: fill(pick(ask(topic)), p, ctx) }));
+      return [...first, ...rest].slice(0, 3).concat('bye').map(topic => ({ topic, text: fill(pick(topic === 'sorry' && p.ran ? RAN_SORRY : ask(topic)), p, ctx) })); // you apologise for what you actually did
     },
     pool: (p, topic) => lines(p, topic),
     say: (p, topic, ctx = {}) => fill(bag(p, topic, lines(p, topic)), p, { day: 'day', time: '', windows: 0, ...ctx }), // one line on a topic, outside a conversation
@@ -333,7 +334,7 @@ export function createPeople({ interior, origin }) {
     // funny, and forgiven on the spot. `from` is where the swing came from.
     hit(p, ctx = {}, from = null) {
       const bonk = !!ctx.carrying, topic = bonk ? 'bonk' : 'hit';
-      if (!bonk) p.grudge = Math.max(p.grudge || 0, ['guard', 'director', 'prof'].includes(p.role) ? 2 : 1);
+      if (!bonk) { p.grudge = Math.max(p.grudge || 0, ['guard', 'director', 'prof'].includes(p.role) ? 2 : 1); p.ran = false; }
       p.flinch = 1; p.away = 2.5;
       if (from) { this.face(p, from); const dx = p.g.position.x - (from.x - ox), dz = p.g.position.z - (from.z - oz), d = Math.hypot(dx, dz) || 1; if (!p.seated && !p.wheelchair) { p.shove = { x: dx / d, z: dz / d, left: bonk ? 0.25 : 0.5 }; p.off = true; } } // off their spot: they find their own way back, around the walls
       return fill(bag(p, topic, lines(p, topic)), p, { day: 'day', time: '', windows: 0, ...ctx });
@@ -375,9 +376,18 @@ export function createPeople({ interior, origin }) {
           else {
             const goal = p.to ? p.beat : p.home, dx = goal[0] - p.g.position.x, dz = goal[1] - p.g.position.z, d = Math.hypot(dx, dz);
             if (d < 0.08) { p.to = 1 - p.to; p.wait = 2 + Math.random() * 5; }
-            else { speed = 1.15; step(p, dx / d, dz / d, Math.min(d, speed * dt)); p.faceYaw = Math.atan2(-dx, -dz); }
+            else { // walk it, and walk around anyone standing in the way, the side people do
+              let ux = dx / d, uz = dz / d;
+              for (const q of people) { if (q === p || q.level !== p.level) continue; const qx = q.g.position.x - p.g.position.x, qz = q.g.position.z - p.g.position.z, qd = Math.hypot(qx, qz); if (qd < 1.15 && qd > 1e-3 && (qx * ux + qz * uz) / qd > 0.2) { const k = 1.1 * (1.15 - qd) / 1.15 + 0.35; ux += -uz * k; uz += (dx / d) * k; const n = Math.hypot(ux, uz); ux /= n; uz /= n; break; } }
+              speed = 1.15; step(p, ux, uz, Math.min(d, speed * dt)); p.faceYaw = Math.atan2(-ux, -uz);
+            }
           }
         } else if (close && !p.seated) this.face(p, pos); // look at whoever walks up
+        if (p.beat && !p.talking) for (const q of people) { // and nobody who walks ends up standing inside somebody else
+          if (q === p || q.level !== p.level) continue; let qx = p.g.position.x - q.g.position.x, qz = p.g.position.z - q.g.position.z, qd = Math.hypot(qx, qz);
+          if (qd >= 0.62) continue; if (qd < 1e-3) { qx = Math.cos(p.voice); qz = Math.sin(p.voice); qd = 1; }
+          step(p, qx / qd, qz / qd, Math.min(0.62 - (qd === 1 ? 0 : qd), dt * 1.6) * (q.beat ? 0.5 : 1));
+        }
         p.g.rotation.y += Math.atan2(Math.sin(p.faceYaw - p.g.rotation.y), Math.cos(p.faceYaw - p.g.rotation.y)) * Math.min(1, dt * (p.wheelchair ? 2.5 : 6));
         p.phase = (p.phase + speed * dt / 2.9) % 1; p.amp += ((speed ? 0.75 : 0) - p.amp) * Math.min(1, dt * 8);
         pose(p.fig, { phase: p.phase, amp: p.amp, sit: p.seated || p.wheelchair, talk: p.talking, flinch: p.flinch, t: t + p.voice });

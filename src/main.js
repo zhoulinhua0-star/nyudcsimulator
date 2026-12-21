@@ -250,14 +250,6 @@ async function main() {
   const endDrop = () => { drop = null; cardNo++; player.state.tumble = player.state.lying = 0; card.classList.remove('on'); }; // leaving mid-fall: no landing will come to finish it
   const ordinal = n => (n === 1 ? 'st' : n === 2 ? 'nd' : n === 3 ? 'rd' : 'th');
 
-  async function knockOut() { // a fall nobody walks away from: everything goes dark, and you come round on the pavement
-    hold(); body.classList.add('ko');
-    if (held) { loose.add(held.mesh); held.mesh.position.set(player.pos.x, player.pos.y + 0.11, player.pos.z); held.mesh.rotation.set(0, 0, 0); held.held = false; held = null; player.state.carry = false; player.state.slow = 1; }
-    await tween(1.6, () => {});
-    spawn(); player.state.dip = 1;
-    await tween(0.5, () => {}); body.classList.remove('ko'); release();
-    toast('You come round on L Street. Nothing broken, somehow. Maybe take the elevator next time.');
-  }
   const vend = createVending({ group: interior.levels[0].group, floorY: interior.Y(0), frontZ: interior.vendZ, origin: nyu.centre, player, audio, toast, tween, ask });
   const useVend = async m => { hold(); await vend.open(m); release(); };
   // ---- talking. The player picks their own line; people.js decides what comes back.
@@ -266,6 +258,9 @@ async function main() {
   // lower right, each standing for a whole line that you see before you commit to it.
   const subWho = $('sub-who'), subLine = $('sub-line'), sayEl = $('say'), optsEl = $('opts');
   let pickLine = null, moveLine = null, skipLine = false, talking = false, talkMix = 0, optsAt = 0;
+  // the subtitle sits just above however many rows of choices there are (or are about to be): two to a row on a phone held sideways
+  let rowsN = 4; const setRows = n => { rowsN = n; document.body.style.setProperty('--rows', matchMedia('(orientation: landscape)').matches ? Math.ceil(n / 2) : n); };
+  addEventListener('resize', () => setRows(rowsN));
   const esc = t => t.replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
   // one spoken line: the words arrive in a quick run, with the murmur of a voice under them; a key or click finishes it
   const say = async (who, text, voice, hold = 0) => {
@@ -279,7 +274,7 @@ async function main() {
   const choose = opts => new Promise(res => {
     let hi = -1;
     optsEl.innerHTML = opts.map((o, k) => `<button data-k="${k}"${o.topic === 'bye' ? ' class="leave"' : ''}><i>${k + 1}</i><span>${esc(o.label || LABEL[o.topic])}</span></button>`).join('');
-    optsEl.classList.add('on'); optsAt = performance.now(); document.body.style.setProperty('--rows', matchMedia('(orientation: landscape)').matches ? Math.ceil(opts.length / 2) : opts.length); // the subtitle sits just above however many rows there are
+    optsEl.classList.add('on'); optsAt = performance.now(); setRows(opts.length);
     const mark = k => { hi = k; [...optsEl.children].forEach((b, j) => b.classList.toggle('hi', j === k)); sayEl.textContent = k < 0 ? '' : `“${opts[k].text}”`; sayEl.classList.toggle('on', k >= 0); };
     moveLine = d => { mark(hi < 0 ? (d > 0 ? 0 : opts.length - 1) : (hi + d + opts.length) % opts.length); audio.tick(480); };
     pickLine = k => { if (k === 'hi') k = hi; if (!opts[k]) return; pickLine = moveLine = null; optsEl.classList.remove('on'); sayEl.classList.remove('on'); audio.tick(660); res(opts[k]); };
@@ -309,7 +304,7 @@ async function main() {
   const endBark = () => { barkNo++; body.classList.remove('bark'); };
   async function talk(p, script) { // script: for tests, the option numbers to pick
     if (busy) return;
-    endBark();
+    endBark(); setRows(4);
     hold(); document.exitPointerLock?.(); p.talking = true; talking = true; people.face(p, player.pos);
     const aim = Math.atan2(-(p.g.position.x + nyu.centre[0] - player.pos.x), -(p.g.position.z + nyu.centre[1] - player.pos.z)), from = player.state.camYaw;
     const view = aim + 0.42, pitch0 = player.state.camPitch; // over the shoulder, a little from above, so both of you are in frame
@@ -352,8 +347,8 @@ async function main() {
     bark(a.name, people.say(a, 'hey', ctx()), a.voice);
     await people.approach(a, player.pos);
     if (menu.open) await new Promise(res => menu.addEventListener('close', res, { once: true })); // they wait for you to come out of Settings
-    if (!where.inside || where.level !== a.level || busy || mode !== 'play') { a.grudge = Math.max(a.grudge || 0, 1); confronting = false; return 'lost'; } // you were gone before they got there
-    hold(); endBark(); document.exitPointerLock?.(); a.talking = true; talking = true; people.face(a, player.pos);
+    if (!where.inside || where.level !== a.level || busy || mode !== 'play') { if (!a.grudge) a.ran = true; a.grudge = Math.max(a.grudge || 0, 1); confronting = false; return 'lost'; } // you were gone before they got there
+    hold(); endBark(); setRows(a.blamed ? 3 : 4); document.exitPointerLock?.(); a.talking = true; talking = true; people.face(a, player.pos);
     const aim = Math.atan2(-(a.g.position.x + nyu.centre[0] - player.pos.x), -(a.g.position.z + nyu.centre[1] - player.pos.z)), from = player.state.camYaw, view = aim + 0.42, pitch0 = player.state.camPitch;
     player.state.yaw = aim; tween(0.7, t => { player.state.camYaw = from + Math.atan2(Math.sin(view - from), Math.cos(view - from)) * t; player.state.camPitch = pitch0 + (-0.2 - pitch0) * t; });
     body.classList.add('talking'); subLine.textContent = ''; subWho.textContent = '';
@@ -371,7 +366,7 @@ async function main() {
     if (o.v === 'run') {
       bark(a.name, people.say(a, 'hey', ctx()), a.voice);
       if (await people.chase(a, player.pos) === 'caught') { out = 'caught'; heat.add(2); bark(a.name, people.say(a, 'caught', ctx()), a.voice); }
-      else { out = 'lost'; a.grudge = Math.max(a.grudge || 0, 1); toast('You lost them. They will remember.'); }
+      else { out = 'lost'; if (!a.grudge) a.ran = true; a.grudge = Math.max(a.grudge || 0, 1); toast('You lost them. They will remember.'); }
     }
     confronting = false;
     return out;
@@ -379,7 +374,7 @@ async function main() {
   async function escort() { // three write-ups: the lights go down, and you are on L Street with the doors shut behind you
     if (escorting) return; escorting = true;
     hold(); endBark(); body.classList.add('ko'); player.state.auto = null; player.state.noclip = false;
-    if (held) { loose.add(held.mesh); held.mesh.position.set(player.pos.x, player.pos.y + 0.11, player.pos.z); held.mesh.rotation.set(0, 0, 0); held.held = false; held = null; player.state.carry = false; player.state.slow = 1; }
+    if (held) { loose.add(held.mesh); held.mesh.position.set(player.pos.x, player.pos.y + 0.11, player.pos.z); held.mesh.rotation.set(0, 0, 0); held.held = false; held = null; player.state.carry = false; player.state.slow = 1; } // what you were carrying stays where you stood
     await tween(1.4, () => {});
     endDrop(); spawn(); for (const g of doors) { g.broken = false; g.mesh.visible = true; }
     heat.reset(); opts.escorts = (opts.escorts || 0) + 1; save();
@@ -393,7 +388,7 @@ async function main() {
   async function order(script) {
     if (busy) return;
     if (banLeft > 0) { bark("Domino's", 'Still banned. I have a clock.', 205); return; }
-    endBark();
+    endBark(); setRows(MENU.length + 1);
     hold(); document.exitPointerLock?.(); talking = true;
     const from = player.state.camYaw, pitch0 = player.state.camPitch, view = Math.PI + 0.4; player.state.yaw = Math.PI; // face the counter (south)
     tween(0.7, t => { player.state.camYaw = from + Math.atan2(Math.sin(view - from), Math.cos(view - from)) * t; player.state.camPitch = pitch0 + (-0.18 - pitch0) * t; });
