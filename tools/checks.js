@@ -105,12 +105,12 @@ check('hud', 'subtitle sits above the choices', async () => {
   const sub = rect('sub'), top = Math.min(...[...$('opts').children].map(b => b.getBoundingClientRect().top));
   await leaveTalk(t); return (sub.bottom <= top + 1 && sub.top >= 0) || `subtitle ${Math.round(sub.top)}–${Math.round(sub.bottom)}, choices start ${Math.round(top)}`;
 });
-const HUD = ['minimap', 'gear', 'clock', 'online', 'place', 'stats', 't-cam', 't-menu', 't-chat', 't-use', 't-hit', 't-jump', 't-drop', 't-alt', 'chat-log', 'toast', 'hand'];
+const HUD = ['minimap', 'gear', 'clock', 'online', 'place', 'stats', 't-cam', 't-menu', 't-chat', 't-use', 't-hit', 't-jump', 't-drop', 't-alt', 't-phone', 'goal', 'chat-log', 'toast', 'hand'];
 check('hud', 'nothing on the HUD overlaps, with every chip showing', async () => {
   await fresh(); T().fakeOnline(); const [x, z] = T().nyu.front; T().go(x, z + 4, 0.6); await settle();
-  $('stats').classList.add('on'); $('stat-heat-wrap').hidden = false; $('stat-gpa-wrap').hidden = false; $('stat-gpa').textContent = '3.4'; $('stat-glass').textContent = '164'; $('t-drop').hidden = false; if ($('t-alt')) $('t-alt').hidden = false; $('hand-text').textContent = 'Eat the pepperoni pizza  (+2)'; $('hand').classList.add('on'); T().chatLine('Sam', 'is anyone on the 9th floor right now, asking for a friend', false); T().toast('A long toast, the longest the game ever shows, about your knees and L Street.'); await sleep(700);
+  $('stats').classList.add('on'); $('stat-heat-wrap').hidden = false; $('stat-gpa-wrap').hidden = false; $('stat-gpa').textContent = '3.4'; $('stat-glass').textContent = '164'; if ($('goal')) { $('goal').textContent = 'Bring a pizza to Maya · Room 3, floor 6 ▲ · 1:42'; $('goal').classList.add('on'); } $('t-drop').hidden = false; if ($('t-alt')) $('t-alt').hidden = false; $('hand-text').textContent = 'Eat the pepperoni pizza  (+2)'; $('hand').classList.add('on'); T().chatLine('Sam', 'is anyone on the 9th floor right now, asking for a friend', false); T().toast('A long toast, the longest the game ever shows, about your knees and L Street.'); await sleep(700);
   const bad = clashes(HUD), off = HUD.filter(id => $(id) && shown(id) && !onScreen(rect(id))); if ($('stats').scrollWidth > $('stats').clientWidth + 1) off.push('stats (cut off)');
-  $('stats').classList.remove('on'); $('t-drop').hidden = true; $('hand').classList.toggle('on', T().vend.holding > 0);
+  $('stats').classList.remove('on'); $('t-drop').hidden = true; if ($('goal')) $('goal').classList.remove('on'); $('hand').classList.toggle('on', T().vend.holding > 0);
   return (!bad.length && !off.length) || `overlap: ${bad.join(', ')} off screen: ${off.join(', ')}`;
 });
 check('hud', 'chat control sits on the top edge, and the old pill is gone on touch', async () => {
@@ -430,7 +430,7 @@ check('heat', 'nobody saw it: a grudge, but no write-up and no confrontation', a
 });
 check('heat', 'confronted, you apologise: exactly one write-up', async () => {
   await hot(); const a = rla(); faceUp(a); const out = await drain(T().confront(a, 'hit', [0])), n = T().heat.n, chip = $('stat-heat').textContent; calm();
-  return (out === 'sorry' && n === 1 && chip === '▮▯▯' && !document.body.classList.contains('busy')) || `outcome ${out}, write-ups ${n}, chip "${chip}"`;
+  return (out === 'sorry' && n === 1 && chip === '★☆☆' && !document.body.classList.contains('busy')) || `outcome ${out}, write-ups ${n}, chip "${chip}"`;
 });
 check('heat', 'a lie is believed half the time and costs two the other half', async () => {
   await hot(); const a = rla(); faceUp(a);
@@ -827,6 +827,73 @@ check('dorm', 'the pictures on the dorm walls are real paintings, hung clear of 
   const bad = A.filter(a => !a.mesh.material.map?.image?.width || Math.abs(a.mesh.position.x - a.panelX) < 0.012 || !a.work.title || !a.work.artist || !a.work.where).map(a => `${a.work.title} on L${a.level}`);
   const a = A.find(q => q.level === 5), P = T().player; P.go(ox + a.x - 1.5, oz + a.z, I.Y(5) + 0.1); T().look(-Math.PI / 2, 0); T().step(5); R_().update(0.1); const label = $('toast').textContent;
   return (new Set(A.map(q => q.work.title)).size >= 5 && !bad.length && label.includes(a.work.title) && label.includes(a.work.artist)) || `${new Set(A.map(q => q.work.title)).size} different works; bad: ${bad.slice(0, 4)}; label "${label}"`;
+});
+
+// ---- campus life: the phone, jobs, the wanted level, wheels, earbuds, reputation, the school day, pranks
+const Lf = () => T().life, life0 = async () => { await quiet(); everyoneOut(); Lf().reset(); T().heat.muted = false; T().heat.reset(); };
+check('life', 'the phone opens from its button and its key, holds you while it is open, and has its five pages', async () => {
+  await life0(); $('t-phone').click(); await sleep(30); const open = $('phone').open, busy = document.body.classList.contains('busy'), tabs = [...$('phone').querySelectorAll('[data-page]')].map(b => b.dataset.page);
+  for (const b of $('phone').querySelectorAll('[data-page]')) { b.click(); await sleep(0); if (!$('phone-body').textContent.trim()) return `the ${b.dataset.page} page is empty`; }
+  $('phone').close(); await sleep(30); T().step(2); const freed = !document.body.classList.contains('busy'); document.body.classList.remove('touch'); key('keydown', 'KeyX'); await sleep(30); const byKey = $('phone').open; $('phone').close(); await sleep(30); T().step(2);
+  return (open && busy && freed && byKey && ['messages', 'jobs', 'day', 'people', 'apps'].every(t => tabs.includes(t))) || `open ${open}, held ${busy}, freed ${freed}, key ${byKey}, pages ${tabs}`;
+});
+check('life', 'what you do gets you messages, and a new one puts a dot on the phone', async () => {
+  await life0(); const n = Lf().messages.length; Lf().emit('escorted'); const got = Lf().messages.length - n, dot = $('t-phone').classList.contains('unread'); $('t-phone').click(); await sleep(30); const seen = $('phone-body').textContent.includes(Lf().messages.at(-1).text), cleared = !$('t-phone').classList.contains('unread'); $('phone').close(); await sleep(30); T().step(2);
+  return (got === 1 && dot && seen && cleared) || `messages +${got}, dot ${dot}, shown ${seen}, cleared ${cleared}`;
+});
+check('life', 'a job: offered, accepted, shown as an objective, done by doing it, and paid in reputation', async () => {
+  await life0(); const J = Lf().jobs; J.offer('roommate'); const offered = J.pending.some(j => j.id === 'roommate'); J.accept('roommate'); await settle(3); const goal = shown('goal') && $('goal').textContent, r0 = Lf().rep.get('staff');
+  J.offer('print'); J.accept('print'); const one = J.active.id === 'roommate';
+  Lf().emit('talk', person('ninth')); const step2 = J.active && J.active.step === 1; Lf().emit('talk', T().people.people.find(p => p.role === 'rla')); await settle(3);
+  return (offered && goal && /roommate/i.test(goal) && one && step2 && !J.active && Lf().rep.get('staff') > r0 && !shown('goal')) || `offered ${offered}, objective "${goal}", one at a time ${one}, second step ${step2}, finished ${!J.active}, staff rep ${r0} → ${Lf().rep.get('staff')}`;
+});
+check('life', 'the pizza job: a hot pizza carried to a student in their room is taken off your hands', async () => {
+  await life0(); const J = Lf().jobs; J.offer('pizza'); J.accept('pizza'); const who_ = J.active.who, n0 = T().vend.holding; T().vend.give({ name: 'pepperoni pizza', col: '#c8102e', shape: 'slice', fx: 'pizza' }); Lf().emit('pizza'); T().step(2);
+  const there = who_ && !who_.out && !who_.asleep && who_.level === who_.floor; if (!faceUp(who_)) return 'cannot reach them'; T().step(5); await settle(3);
+  return (there && !J.active && T().vend.holding === n0 && Lf().rep.get('peer') > 0) || `they are home ${there}, job done ${!J.active}, pizza still in hand ${T().vend.holding - n0}, student rep ${Lf().rep.get('peer')}`;
+});
+check('life', 'two stars: an RLA who sees you comes for you unasked; out of sight for 40 s, a star goes', async () => {
+  await life0(); const a = rla(), c0 = T().confronts(); T().heat.add(2); T().player.go(...clearSpotFar(a, 6)); T().step(3); Lf().update(0.5); T().step(3); const came = T().confronts() - c0, chip = $('stat-heat').textContent;
+  for (let i = 0; i < 300 && !$('opts').classList.contains('on'); i++) { T().step(10); await sleep(0); } if ($('opts').children.length) $('opts').children[0].click(); await settleDown(300);
+  T().heat.reset(); T().heat.add(1); street(); T().step(3); Lf().update(41); const cooled = T().heat.n === 0;
+  return (came === 1 && chip === '★★☆' && cooled) || `came for you ${came}, chip "${chip}", cooled off ${cooled}`;
+});
+check('life', 'a scooter on L Street: you stand on it, it is quicker than a bike, and you can step off', async () => {
+  await life0(); const P = T().player, sc = T().street.bikes.find(b => b.kind === 'scooter'); if (!sc) return 'no scooter'; P.go(sc.g.position.x + 0.9, sc.g.position.z, 0.1); T().step(3); const a = T().action(); if (!a) return 'nothing on Use'; a[1](); T().step(3);
+  const riding = P.state.ride === sc; T().look(-Math.PI / 2, -0.1); key('keydown', 'KeyW'); key('keydown', 'ShiftLeft'); let top = 0; for (let f = 0; f < 240; f++) { T().step(1); top = Math.max(top, P.state.speed); } key('keyup', 'KeyW'); key('keyup', 'ShiftLeft');
+  T().action()[1](); T().step(5); return (a[3] === 'Ride' && /scooter/i.test(a[0]) && riding && top > 10.6 && !P.state.ride) || `Use "${a[0]}", riding ${riding}, top speed ${top.toFixed(1)}, off ${!P.state.ride}`;
+});
+check('life', 'the Metro: from the sign on L Street to a square and home again from the phone, never into a building', async () => {
+  await life0(); const P = T().player, m = Lf().metro, { inside } = await import('/src/geom.js'); P.go(m.sign.x + 1.0, m.sign.z + 0.6, 0.1); T().step(3); const a = T().action(), bad = [];
+  for (let k = 0; k < m.stops.length; k++) { await drain(m.go(k), 1500); T().step(5); const s = m.stops[k]; if (Math.hypot(P.pos.x - s.x, P.pos.z - s.z) > 3 || T().buildings.records.some(b => inside(b.rings, P.pos.x, P.pos.z)) || document.body.classList.contains('busy')) bad.push(s.name); }
+  await drain(m.home(), 1500); T().step(5); const [fx, fz] = T().nyu.front, back = Math.hypot(P.pos.x - fx, P.pos.z - fz) < 12;
+  return (a && a[3] === 'Metro' && m.stops.length >= 4 && !bad.length && back) || `Use "${a && a[3]}", ${m.stops.length} stops, bad ${bad}, home ${back}`;
+});
+check('life', 'earbuds: three stations, one at a time, and off is off', async () => {
+  await life0(); const got = []; for (const k of ['lofi', 'gogo', 'strings', null]) { Lf().music(k); T().step(3); got.push(T().audio.musicKind); }
+  return (got.join() === 'lofi,gogo,strings,') || `stations: ${got}`;
+});
+check('life', 'reputation: a hit costs you with that group, a fist bump earns it; liked, they greet you warmly; disliked, students leave you hanging', async () => {
+  await life0(); const R = Lf().rep, p = who('peer'), prof = person('volpe'); Lf().emit('hit', prof); const hitProf = R.get('prof'); Lf().emit('greet', p, 'bump'); const bumped = R.get('peer');
+  R.set('peer', 3); const warm = T().people.greeting(p, { day: 'day', time: '', windows: 0, rep: R.get('peer') }); R.set('peer', -3); const g = T().people.greet(p, { rep: R.get('peer') }); R.set('peer', 0);
+  return (hitProf === -1 && bumped > 0 && inPool(p, 'warm', warm) && g.kind === 'left') || `prof after a hit ${hitProf}, students after a bump ${bumped}, warm greeting "${warm}", disliked bump ${g.kind}`;
+});
+check('life', 'a school day: the bell before class, on time counts, a miss costs a grade and an email, and a report card at ten', async () => {
+  await life0(); const D = Lf().day, g0 = T().gpa().n, m0 = Lf().messages.length; D.advance(9.0, 9.3); const bell = /Global Works/.test($('toast').textContent), goal = Lf().jobs.active && Lf().jobs.active.id === 'late';
+  Lf().emit('class', { id: 'cheng', grade: 4 }); const on = D.today.cheng === 'attended'; D.advance(9.3, 12.0); const missed = D.today.rubin === 'missed', email = Lf().messages.length > m0 && /Rubin/.test(Lf().messages.at(-1).from), cost = T().gpa().n > g0 || T().gpa().n === 12;
+  D.advance(21.5, 22.1); await sleep(50); const card = shown('report') && $('report').textContent; D.advance(23.5, 0.5); const fresh_ = !D.today.cheng;
+  return (bell && goal && on && missed && email && cost && card && /1 of 4|1 \/ 4/.test(card) && fresh_) || `bell ${bell}, job ${goal}, attended ${on}, missed ${missed}, email ${email}, grade ${cost}, card "${card}", new day ${fresh_}`;
+});
+check('life', 'a water balloon: filled at a basin, thrown from the second button, and it lands on them', async () => {
+  await life0(); const s = spot('basin-b3m'), p = T().people.people.find(q => q.level === -3 && q.role === 'peer'); standAt(s, -3); await drain(R_().run(s)); const filled = Lf().balloons === 1; if (!p) return 'nobody to throw at';
+  const [x, y, z] = whereIs(p), P = T().player; let stood = false; for (const [a, b] of [[4, 0], [-4, 0], [0, 4], [0, -4], [3, 3], [-3, 3]]) { if (T().interior.solid(x + a, y + 1, z + b, y)) continue; P.go(x + a, z + b, y + 0.1); T().look(Math.atan2(a, b), -0.05); T().step(4); if (Math.hypot(P.pos.x - x - a, P.pos.z - z - b) < 0.5) { stood = true; break; } } if (!stood) return 'nowhere to throw from';
+  await settle(3); const alt = T().altAction(), label = $('t-alt').textContent.trim(); if (!alt) return 'no throw offered'; await drain(alt[1](), 800); T().step(5);
+  return (filled && label === 'Throw' && Lf().balloons === 0 && p.flinch > 0 && $('sub-who').textContent === p.name) || `filled ${filled}, button "${label}", balloons left ${Lf().balloons}, they flinched ${p.flinch > 0}, who spoke "${$('sub-who').textContent}"`;
+});
+check('life', 'swap the room signs on a dorm floor and the next student you talk to there has noticed; a note in the lobby is read', async () => {
+  await life0(); await daytime(); const s = spot('signs'), n = spot('note'); if (!s || !n) return 'no prank spots'; standAt(s, 5); T().step(3); await drain(R_().run(s)); const p = residents(5).find(q => !q.out && !q.asleep); if (!p || !faceUp(p)) return 'no student home on 6';
+  const heard = await drain(T().talk(p, [9]), 1500); standAt(n, 5); T().step(3); const t0 = $('toast').textContent; await drain(R_().run(n, [0])); const noted = $('toast').textContent !== t0;
+  return (Array.isArray(heard) && inPool(p, 'swapped', heard[0]) && noted) || `they said "${Array.isArray(heard) ? heard[0] : heard}", note ${noted}`;
 });
 
 // ---- the small things
