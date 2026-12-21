@@ -95,6 +95,13 @@ export function createAudio() {
       const s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(); s.buffer = buf; f.type = 'highpass'; f.frequency.value = 5200; g.gain.value = 0.22;
       s.connect(f).connect(g).connect(c.destination); s.start(t);
     },
+    gulp(wet = true) { // one swallow, or one crunch
+      const c = ready(); if (!c) return;
+      const t = c.currentTime, o = c.createOscillator(), g = c.createGain();
+      o.type = wet ? 'sine' : 'square'; o.frequency.setValueAtTime(wet ? 210 : 900, t); o.frequency.exponentialRampToValueAtTime(wet ? 95 : 300, t + 0.11);
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(wet ? 0.2 : 0.05, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.16);
+      o.connect(g).connect(c.destination); o.start(t); o.stop(t + 0.18);
+    },
     tick(f = 520) { // a soft blip for menus
       const c = ready(); if (!c) return;
       const t = c.currentTime, o = c.createOscillator(), g = c.createGain();

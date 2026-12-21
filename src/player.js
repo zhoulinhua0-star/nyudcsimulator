@@ -27,7 +27,7 @@ export function makePerson({ top = palette.nyu, legs = '#23252c', skin = '#d9a78
 
 export function createPlayer({ camera, dom, world }) {
   const pos = new THREE.Vector3(), vel = new THREE.Vector3();
-  const st = { boost: 1, jumpV: 5.2, auto: null, noclip: false, carry: false, yaw: 0, camYaw: 0, camPitch: -0.12, vy: 0, ground: true, phase: 0, amp: 0, boom: BOOM, mode: 'auto', punch: 0, active: false, slow: 1 };
+  const st = { sip: 0, boost: 1, jumpV: 5.2, auto: null, noclip: false, carry: false, yaw: 0, camYaw: 0, camPitch: -0.12, vy: 0, ground: true, phase: 0, amp: 0, boom: BOOM, mode: 'auto', punch: 0, active: false, slow: 1 };
   const keys = new Set(), touch = { x: 0, y: 0, id: null, ox: 0, oy: 0, look: null, lx: 0, ly: 0 };
   const person = makePerson(), rig = person.group, L = person.limbs;
 
@@ -109,6 +109,7 @@ export function createPlayer({ camera, dom, world }) {
     L.legL.rotation.x = sw * 0.75 * runK; L.legR.rotation.x = -sw * 0.75 * runK;
     L.armL.rotation.x = -sw * 0.6 * runK; L.armR.rotation.x = sw * 0.6 * runK - Math.sin(st.punch * Math.PI) * 2.1;
     L.armL.rotation.z = -0.06; L.armR.rotation.z = 0.06;
+    if (st.sip > 0) { L.armR.rotation.x = -1.62 * Math.min(1.12, st.sip); L.armR.rotation.z = -0.5 * Math.min(1, st.sip); person.body.rotation.x = 0.1 * Math.max(0, st.sip - 0.6) * 2.5; } // hand to mouth, head back
     if (st.carry) L.armL.rotation.x = L.armR.rotation.x = -2.95; // both arms up, holding it overhead
     if (!st.ground) { L.legL.rotation.x = 0.5; L.legR.rotation.x = -0.3; L.armL.rotation.x = L.armR.rotation.x = -0.9; }
 
@@ -128,7 +129,7 @@ export function createPlayer({ camera, dom, world }) {
   }
 
   return {
-    rig, pos, vel, state: st, update, jump, fwd,
+    rig, pos, vel, state: st, update, jump, fwd, limbs: L,
     go(x, z, y = 0.6) { pos.set(x, world.groundAt(x, z, y), z); vel.set(0, 0, 0); st.vy = 0; st.ground = true; },
     look(yaw, pitch = st.camPitch) { st.camYaw = yaw; st.camPitch = pitch; },
   };

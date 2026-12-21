@@ -76,6 +76,22 @@
   .tbtn:active { transform: scale(.92); background: rgb(138 63 209 / .6); }
   @media (pointer: coarse) { body[data-mode="play"] .tbtn { display: block; } #hint, #prompt kbd { display: none; } #prompt { bottom: 170px; } #toast { bottom: 220px; } }
   #t-hit { right: max(22px, env(safe-area-inset-right)); bottom: 96px; width: 72px; height: 72px; } #t-jump { right: 106px; bottom: 40px; } #t-use { right: 110px; bottom: 116px; }
+  #hand { right: 16px; bottom: 44px; pointer-events: none; cursor: pointer; color: inherit; font-family: inherit; transform: translateX(8px); transition: opacity .4s var(--ease), transform .4s var(--ease), background-color .2s var(--ease); }
+  body[data-mode="play"] #hand.on { pointer-events: auto; } #hand kbd { font: inherit; padding: 2px 8px; margin-right: .6em; border-radius: 6px; background: rgb(255 255 255 / .16); }
+  @media (hover: hover) { #hand:hover { background: rgb(138 63 209 / .6); } } #hand:active { transform: scale(.97); }
+  @media (pointer: coarse) { #hand { bottom: 190px; } #hand kbd { display: none; } }
+  /* conversation: their line above, your choices below; one panel style, same as everything else */
+  #talk { left: 50%; bottom: max(34px, env(safe-area-inset-bottom)); translate: -50% 0; transform: translateY(14px); width: min(680px, 94vw); padding: 20px 22px 18px; border-radius: 22px; background: rgb(24 13 40 / .8); border: 1px solid rgb(255 255 255 / .16); backdrop-filter: blur(22px); -webkit-backdrop-filter: blur(22px); }
+  body[data-mode="play"] #talk.on { pointer-events: auto; }
+  #talk h2 { margin: 0 0 8px; font-weight: 500; font-size: 11.5px; letter-spacing: .34em; text-transform: uppercase; opacity: .66; }
+  #talk-line { margin: 0 0 12px; font-size: 16.5px; line-height: 1.4; min-height: 2.8em; text-wrap: pretty; }
+  #talk-opts { display: grid; gap: 7px; }
+  @media (min-width: 760px) { #talk { width: min(860px, 94vw); } #talk-opts { grid-template-columns: 1fr 1fr; } }
+  #talk-opts button { display: flex; gap: 12px; align-items: baseline; text-align: left; min-height: 44px; padding: 9px 14px; border-radius: 13px; border: 1px solid rgb(255 255 255 / .1); background: rgb(255 255 255 / .05); font-size: 14px; line-height: 1.35; transition: background-color .18s var(--ease), border-color .18s var(--ease), transform .18s var(--ease); animation: rise .35s var(--ease) both; }
+  #talk-opts button:nth-child(2) { animation-delay: .05s; } #talk-opts button:nth-child(3) { animation-delay: .1s; } #talk-opts button:nth-child(4) { animation-delay: .15s; }
+  #talk-opts kbd { font: inherit; font-size: 11px; opacity: .55; width: 1.2em; flex: none; }
+  @media (hover: hover) { #talk-opts button:hover { background: rgb(138 63 209 / .42); border-color: rgb(200 160 255 / .5); } } #talk-opts button:active { transform: scale(.99); }
+  @keyframes rise { from { opacity: 0; transform: translateY(6px); } }
   #ride { top: 74px; left: 50%; translate: -50% 0; transform: translateY(-8px); font-size: 20px; letter-spacing: .2em; padding: 12px 26px; font-variant-numeric: tabular-nums; }
   /* choosing from inside the world (elevator panel, vending machine): the panel sits to one side so the scene stays in view */
   dialog.side { width: min(340px, 90vw); padding: 22px; }
@@ -125,7 +141,13 @@
 <div id="toast" class="hud chip"></div>
 <div id="prompt" class="hud chip"><kbd id="prompt-key">F</kbd><span id="prompt-text">Break the glass</span></div>
 <div id="ride" class="hud chip"></div>
-<div id="hint" class="hud always">WASD move · Shift run · Space jump · E use · F or click hit · V camera · Esc menu</div>
+<button id="hand" class="hud chip"><kbd>Q</kbd><span id="hand-text"></span></button>
+<section id="talk" class="hud" aria-live="polite">
+  <h2 id="talk-name"></h2>
+  <p id="talk-line"></p>
+  <div id="talk-opts"></div>
+</section>
+<div id="hint" class="hud always">WASD move · Shift run · Space jump · E use · Q drink · F or click hit · V camera · Esc menu</div>
 <div id="credit">© OpenStreetMap contributors · Not affiliated with New York University</div>
 <div id="stick"><div id="knob"></div></div>
 <button class="tbtn" id="t-hit" aria-label="Hit">Hit</button>
@@ -154,7 +176,7 @@
   <div class="row"><span>Clock runs</span><input type="checkbox" class="switch" id="m-flow" aria-label="Clock runs"></div>
   <div class="row"><span>Shadows</span><input type="checkbox" class="switch" id="m-shadows" aria-label="Shadows"></div>
   <div class="row"><span>Sound</span><input type="checkbox" class="switch" id="m-sound" aria-label="Sound"></div>
-  <p class="keys">WASD or arrows to move · Shift to run · Space to jump<br>E to use doors, elevators and mattresses · F or click to hit · V to switch camera · Esc for this menu</p>
+  <p class="keys">WASD or arrows to move · Shift to run · Space to jump<br>E to use doors, elevators, machines and mattresses, and to talk · Q to drink or eat · F or click to hit · V to switch camera · Esc for this menu</p>
   <div class="actions"><button class="pill main" id="m-resume" autofocus>Resume</button><button class="pill" id="m-title">Title screen</button></div>
 </dialog>
 <dialog id="lift" class="side" aria-labelledby="l-h">

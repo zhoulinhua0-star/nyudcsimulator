@@ -8,7 +8,8 @@ import { buildTrees } from './trees.js';
 import { buildSky } from './sky.js';
 import { buildLamps } from './lamps.js';
 import { createShadows } from './shadows.js';
-import { createPlayer, makePerson } from './player.js';
+import { createPlayer } from './player.js';
+import { createPeople } from './people.js';
 import { buildInterior, FLOOR_LIST, label } from './interior.js';
 import { createVending } from './vending.js';
 import { createWorld, createAudio, createGlass } from './game.js';
@@ -66,9 +67,7 @@ async function main() {
   const nyu = buildNYU(rec(NYU_ID), panes), dominos = rec(DOMINOS_ID) ? buildDominos(rec(DOMINOS_ID), panes, nyu.centre[0]) : null;
   const interior = buildInterior({ nyu, panes });
   scene.add(buildings.group, nyu.group, nyu.panes, interior.group, buildTerrain(field, ground.texture, ground.lampTexture, interior.hole));
-  const guard = makePerson({ top: '#1f2a44', legs: '#161a24', hair: '#3a3a3a', pack: '#1f2a44' }); // the guard at the front desk
-  guard.group.position.set(5.5, interior.Y(0), 9.6); guard.group.rotation.y = Math.PI * 0.85; guard.limbs.legL.rotation.x = guard.limbs.legR.rotation.x = -1.5; guard.body.position.y = -0.32;
-  interior.levels[0].group.add(guard.group);
+  const people = createPeople({ interior, origin: nyu.centre });
   if (dominos) scene.add(dominos.group);
 
   bar(0.8, 'Trees, lamps and sky'); await tick();
@@ -104,6 +103,8 @@ async function main() {
   const action = () => { // what E would do right now: [label, function]
     if (busy) return null;
     if (interior.atLift(player.pos)) return ['Take the elevator', openLift];
+    const who = where.inside && people.near(player.pos, where.level);
+    if (who) return [`Talk to ${who.name}`, () => talk(who)];
     const machine = vend.near(player.pos);
     if (machine && !held) return [`Buy from the ${machine.title} machine`, () => useVend(machine)];
     if (atDoor()) return ['Swipe your card', () => { for (const g of doors) { g.broken = true; g.mesh.visible = false; } audio.ding(); toast('Card accepted. Welcome back.'); }];
@@ -172,6 +173,45 @@ async function main() {
   const openLift = () => useLift();
   const vend = createVending({ group: interior.levels[0].group, floorY: interior.Y(0), frontZ: interior.vendZ, origin: nyu.centre, player, audio, toast, tween, ask });
   const useVend = async m => { hold(); await vend.open(m); release(); };
+  // ---- talking. The player picks their own line; people.js decides what comes back.
+  const panel = $('talk'), lineEl = $('talk-line'), optsEl = $('talk-opts');
+  let pickLine = null, skipType = false;
+  const say = async text => { // their line, typed out; a click or a key finishes it at once
+    skipType = false; lineEl.textContent = '';
+    await tween(Math.max(0.25, text.length / 60), t => { lineEl.textContent = skipType ? text : text.slice(0, Math.ceil(text.length * t)); }, false);
+    lineEl.textContent = text;
+  };
+  const choose = opts => new Promise(res => {
+    optsEl.innerHTML = opts.map((o, k) => `<button data-k="${k}"><kbd>${k + 1}</kbd>${o.text}</button>`).join('');
+    pickLine = k => { if (!opts[k]) return; pickLine = null; optsEl.innerHTML = ''; audio.tick(620); res(opts[k]); };
+  });
+  optsEl.addEventListener('click', e => { const b = e.target.closest('button[data-k]'); if (b) pickLine?.(+b.dataset.k); });
+  panel.addEventListener('click', () => { skipType = true; });
+  addEventListener('keydown', e => {
+    if (!panel.classList.contains('on')) return;
+    if (e.code.startsWith('Digit')) pickLine?.(+e.code.slice(5) - 1); else if (e.code === 'Escape') pickLine?.(optsEl.children.length - 1); else skipType = true;
+  });
+  async function talk(p, script) { // script: for tests, the option numbers to pick
+    if (busy) return;
+    hold(); document.exitPointerLock?.(); p.talking = true; people.face(p, player.pos);
+    const ctx = () => { const h = clock.hour; return { day: h < 12 ? 'morning' : h < 18 ? 'afternoon' : 'evening', time: $('clock').textContent, windows: glass.count, carrying: !!held, night: h >= 22 || h < 6 }; };
+    const aim = Math.atan2(-(p.g.position.x + nyu.centre[0] - player.pos.x), -(p.g.position.z + nyu.centre[1] - player.pos.z)), from = player.state.camYaw;
+    const view = aim + 0.42, pitch0 = player.state.camPitch; // over the shoulder, a little from above, so both of you are in frame above the panel
+    player.state.yaw = aim; tween(0.6, t => { player.state.camYaw = from + Math.atan2(Math.sin(view - from), Math.cos(view - from)) * t; player.state.camPitch = pitch0 + (-0.24 - pitch0) * t; });
+    $('talk-name').textContent = p.name; panel.classList.add('on');
+    const used = new Set(), heard = [];
+    let line = people.greeting(p, ctx());
+    for (let turn = 0; ; turn++) {
+      heard.push(line); await say(line);
+      const opts = turn >= 4 ? people.options(p, ctx(), used).slice(-1) : people.options(p, ctx(), used);
+      const o = script ? opts[Math.min(script[turn] ?? opts.length - 1, opts.length - 1)] : await choose(opts);
+      used.add(o.topic);
+      if (o.topic === 'bye') { line = people.reply(p, 'bye', ctx()); heard.push(line); await say(line); await tween(0.9, () => {}); break; }
+      line = people.reply(p, o.topic, ctx()) + (turn === 3 ? ' ' + people.reply(p, 'done', ctx()) : '');
+    }
+    panel.classList.remove('on'); p.talking = false; release();
+    return heard;
+  }
   const camAt = new THREE.Vector3(), camQ = new THREE.Quaternion(), camM = new THREE.Matrix4();
   const liftCamera = dt => { // third person inside the car: the view from the back corner, eased in and out
     carMix += ((car && player.state.mode !== 'first' ? 1 : 0) - carMix) * (1 - Math.exp(-dt * 4.5));
@@ -191,7 +231,7 @@ async function main() {
     const p = player.pos, d = Math.hypot(p.x - nyu.front[0], p.z - nyu.front[1]);
     const name = where.inside ? `${label(where.level)} · ${interior.roomAt(p) || 'NYU Washington, DC'}` : d < 9 ? 'NYU Washington, DC · 1307 L Street NW' : named.find(a => inside(a.rings, p.x, p.z))?.name || buildings.grid.at(p.x, p.z + 0).find(b => b.name && Math.hypot((b.box[0] + b.box[2]) / 2 - p.x, (b.box[1] + b.box[3]) / 2 - p.z) < 30)?.name || '';
     if (name !== placeName) { placeName = name; $('place').classList.toggle('on', !!name); if (name) $('place').textContent = name; }
-    const act = mode === 'play' && action(), hit = !act && mode === 'play' && (glass.target() ? 'Break the glass' : interior.bagNear(p) ? 'Hit the bag' : '');
+    const act = mode === 'play' && action(), hit = !act && !busy && mode === 'play' && (glass.target() ? 'Break the glass' : interior.bagNear(p) ? 'Hit the bag' : '');
     $('prompt').classList.toggle('on', !!(act || hit));
     if (act || hit) { $('prompt-key').textContent = act ? 'E' : 'F'; $('prompt-text').textContent = act ? act[0] : hit; }
     if (performance.now() - toastAt > 3200) $('toast').classList.remove('on');
@@ -220,6 +260,7 @@ async function main() {
     tickLook();
     if (mode === 'title') { player.update(0.0001); fly(dt); }
     else {
+      people.collide(player.pos, where.level);
       player.update(dt);
       liftCamera(dt);
       if (blend < 1) { blend = Math.min(1, blend + dt / 1.9); const e = ease(blend); camera.position.lerpVectors(flyPos, camera.position, e); camera.quaternion.slerpQuaternions(flyQuat, camera.quaternion, e); }
@@ -227,7 +268,7 @@ async function main() {
     const fc = window.toolkit?.freeCam;
     if (fc) { camera.position.set(...fc.pos); camera.lookAt(...fc.at); }
     where = interior.update(player.pos, Math.min(dt, 0.05));
-    runTweens(Math.min(dt, 0.05)); vend.update();
+    runTweens(Math.min(dt, 0.05)); vend.update(); people.update(Math.min(dt, 0.05), player.pos, where.level);
     glass.update(Math.min(dt, 0.05));
     sky.update(camera.position); trees.update(camera.position);
     shadows.update(mode === 'title' ? look : player.pos);
@@ -260,6 +301,7 @@ async function main() {
     if (e.repeat || menu.open || busy || mode !== 'play') return;
     if (e.code === 'KeyF') glass.hit();
     else if (e.code === 'KeyE') action()?.[1]();
+    else if (e.code === 'KeyQ') vend.consume();
     else if (e.code === 'KeyV') cycle();
     else if (e.code === 'KeyM' || e.code === 'KeyP') openMenu();
   });
@@ -283,7 +325,7 @@ async function main() {
 
   const info = { buildings: buildings.stats, trees: trees.stats, lamps: ground.lamps.length, panes: panes.length };
   installDebug({ renderer, frame, player, heightAt, info });
-  Object.assign(window.toolkit, { glass, setTime, play, panes, interior, world, action, useLift, vend, state: () => mode });
+  Object.assign(window.toolkit, { glass, setTime, play, panes, interior, world, action, useLift, vend, people, talk, state: () => mode });
 
   let last = performance.now();
   renderer.setAnimationLoop(t => { frame(Math.min(0.1, (t - last) / 1000)); last = t; });

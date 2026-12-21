@@ -86,6 +86,18 @@ you take it; sodas and Red Bull give a short speed boost. Names only, no logos.
 Elevators: the doors slide open, the player walks in, the doors close, the floor is chosen from inside the car
 (third-person view from the back corner, or first-person), the car rides, the doors open and the player walks out.
 
+Bedrooms (from the student's photos): navy vinyl mattresses on metal spring frames, two-drawer wooden nightstands
+under the far wall, a desk with a tall hutch lit under its shelf, mesh chairs, wooden wardrobes by the door, a grey
+fabric panel behind each bed, a rug, a laundry basket; each suite has a kitchenette (counter, microwave, mini fridge,
+two pans on the wall). Roommates' own belongings and the people in the photos are not reproduced.
+Drinks and snacks: buying puts the item in hand; Q (or the on-screen button) drinks or eats it with an animation, and
+the effect starts then.
+People: the guard, five staff in spots that change each visit, an RLA on every dorm floor, and three professors the
+student named (Dr. Cheng, Professor Sam, Dr. Rubin, who uses a wheelchair). E starts a conversation; the player picks
+their own line from three topics and a goodbye; replies are assembled at random from mood, role and topic and react to
+the hour, a carried mattress and broken windows. All lines are school-appropriate, and the professors' lines stay
+neutral and kind. They are real people on a public site: check they are happy to be in it.
+
 Mechanics built: breakable glass on every street-front pane (break out of a dorm room and you fall to L Street),
 mattresses you can carry anywhere, the punching bag, elevators to every floor.
 Left out on purpose: instructors' names on whiteboards (real people, public site). Course names only.

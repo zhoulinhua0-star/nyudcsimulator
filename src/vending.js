@@ -52,7 +52,9 @@ export function createVending({ group, floorY, frontZ, origin, player, audio, to
     const p = new THREE.Mesh(new THREE.PlaneGeometry(m.w - 0.1, 1.8), new THREE.MeshBasicMaterial({ map: front(m) }));
     p.position.set(m.x + m.w / 2, floorY + 1.02, frontZ + 0.012); p.layers.set(NO_CAST); group.add(p);
   }
-  let boostEnd = 0;
+  let boostEnd = 0, sipping = false; const have = []; // what you are carrying from the machines, oldest first
+  const chip = document.getElementById('hand');
+  const show = () => { const it = have[0]; chip.classList.toggle('on', !!it && !sipping); if (it) document.getElementById('hand-text').textContent = `${it.shape === 'can' ? 'Drink' : 'Eat'} the ${it.name}${have.length > 1 ? `  (+${have.length - 1})` : ''}`; };
   const near = pos => { // the machine the player is standing at, if any
     if (Math.abs(pos.y - floorY) > 0.5) return null;
     const x = pos.x - origin[0], z = pos.z - origin[1];
@@ -72,13 +74,29 @@ export function createVending({ group, floorY, frontZ, origin, player, audio, to
     const from = mesh.position.clone(), to = new THREE.Vector3();
     await tween(0.45, t => { to.set(player.pos.x - origin[0], player.pos.y + 1.15, player.pos.z - origin[1]); mesh.position.lerpVectors(from, to, t); mesh.position.y += Math.sin(t * Math.PI) * 0.25; mesh.scale.setScalar(1 - 0.5 * t); });
     group.remove(mesh); geo.dispose(); mesh.material.dispose();
-    if (it.shape === 'can') audio.fizz(); else audio.tick(300);
+    audio.tick(300); have.push(it); show();
+    toast(`${it.name}, in hand. Press Q to ${it.shape === 'can' ? 'drink' : 'eat'} it.`);
+  }
+  // raise it, tip it back, feel it: the arm does the work (player.js reads state.sip), the can rides in the hand
+  async function consume() {
+    const it = have[0]; if (!it || sipping) return;
+    sipping = true; show();
+    const isCan = it.shape === 'can', geo = isCan ? new THREE.CylinderGeometry(0.04, 0.04, 0.15, 12) : new THREE.BoxGeometry(0.15, 0.19, 0.045);
+    const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: it.col })); mesh.layers.set(NO_CAST);
+    mesh.position.set(0, -0.66, -0.07); mesh.rotation.x = isCan ? 0 : 0.3; player.limbs.armR.add(mesh);
+    if (isCan) audio.fizz();
+    await tween(0.45, t => { player.state.sip = t; });
+    for (let k = 0; k < (isCan ? 3 : 2); k++) { audio.gulp(isCan); await tween(0.42, t => { player.state.sip = 1 + Math.sin(t * Math.PI) * 0.12; }, false); }
+    await tween(0.4, t => { player.state.sip = 1 - t; });
+    player.state.sip = 0; player.limbs.armR.remove(mesh); geo.dispose(); mesh.material.dispose();
+    have.shift(); sipping = false; show();
     toast(SAY[it.fx](it.name));
     if (it.fx === 'energy') { player.state.boost = 1.35; player.state.jumpV = 6.6; boostEnd = performance.now() + 45000; }
     else if (it.fx === 'soda' && player.state.boost < 1.3) { player.state.boost = 1.14; boostEnd = performance.now() + 20000; }
   }
+  chip.addEventListener('click', consume);
   return {
-    near,
+    near, consume, get holding() { return have.length; },
     async open(m) {
       title.textContent = m.title;
       list.innerHTML = m.items.map((it, k) => `<button data-v="${k}"><i style="background:${it.col}"></i><span>${it.name}</span><em>$${it.price.toFixed(2)}</em></button>`).join('');
