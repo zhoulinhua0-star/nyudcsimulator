@@ -5,16 +5,23 @@ import { NO_CAST } from './shadows.js';
 
 // What the player and the camera can and cannot pass through: building footprints, plus a few extra boxes
 // (storefronts that stand proud of their wall).
-export function createWorld({ heightAt, buildings, blockers = [], interior, skipId }) {
+export function createWorld({ heightAt, buildings, blockers = [], interior, skipId, shop }) {
   const self = { focus: null };
+  // the shop (Domino's): through its doorway you are in a room inside another building's footprint
+  const inDoor = (p, pad = 0) => p.x > shop.door[0] + pad && p.x < shop.door[1] - pad, inShop = p => !!shop && p.z > shop.zf - 0.75 && p.z < shop.z1 && p.x > shop.x0 - 0.2 && p.x < shop.x1 + 0.2 && (p.z > shop.zf + 0.3 || inDoor(p));
+  const shopCollide = (p, R) => {
+    if (p.z < shop.zf + 0.3 + R && inDoor(p)) { p.x = Math.min(Math.max(p.x, shop.door[0] + R), shop.door[1] - R); return; } // in the doorway
+    p.z = Math.min(Math.max(p.z, shop.zf + 0.3 + R), shop.z1 - R); p.x = Math.min(Math.max(p.x, shop.x0 + R), shop.x1 - R);
+    for (const [x0, z0, x1, z1] of shop.blocks) { const cx = Math.min(Math.max(p.x, x0), x1), cz = Math.min(Math.max(p.z, z0), z1), dx = p.x - cx, dz = p.z - cz, d = Math.hypot(dx, dz); if (d < R && d > 1e-4) { p.x = cx + dx / d * R; p.z = cz + dz / d * R; } }
+  };
   const near = (x, z, R) => { const s = new Set(); for (const [a, b] of [[R, R], [-R, R], [R, -R], [-R, -R]]) for (const r of buildings.grid.at(x + a, z + b)) s.add(r); return s; };
   return Object.assign(self, {
     groundAt: (x, z, y = 0.6) => interior.groundAt(x, z, y) ?? heightAt(x, z),
-    boom: () => (self.focus && interior.isInside(self.focus) ? 2.5 : null),
+    boom: () => (self.focus && (interior.isInside(self.focus) || (inShop(self.focus) && self.focus.z > shop.zf)) ? 2.5 : null),
     collide(pos, R) {
       for (let pass = 0; pass < 2; pass++) { // twice, so a corner between two buildings settles
         for (const b of near(pos.x, pos.z, R)) {
-          if (b.id === skipId || pos.y > b.top - 0.2 || pos.y + 1.8 < b.base - 2) continue;
+          if (b.id === skipId || (shop && b.id === shop.id && inShop(pos)) || pos.y > b.top - 0.2 || pos.y + 1.8 < b.base - 2) continue;
           let best = null;
           for (const r of b.rings) for (let i = 0; i < r.length; i++) {
             const c = closest(pos.x, pos.z, ...r[i], ...r[(i + 1) % r.length]);
@@ -35,8 +42,13 @@ export function createWorld({ heightAt, buildings, blockers = [], interior, skip
         }
       }
       interior.collide(pos, R);
+      if (shop && inShop(pos)) shopCollide(pos, R);
     },
-    solid: (x, y, z) => (self.focus && interior.isInside(self.focus) ? interior.solid(x, y, z, self.focus.y) : y < heightAt(x, z) + 0.25
+    inShop: p => inShop(p) && p.z > shop.zf,
+    noRide: p => interior.isInside(p) || (inShop(p) && p.z > shop.zf - 0.3),
+    solid: (x, y, z) => (self.focus && interior.isInside(self.focus) ? interior.solid(x, y, z, self.focus.y)
+      : shop && inShop(self.focus) && self.focus.z > shop.zf ? (y > shop.ceiling - 0.15 || y < 0.15 || x < shop.x0 + 0.15 || x > shop.x1 - 0.15 || z > shop.z1 - 0.15 || z < shop.zf - 1.5 || shop.blocks.some(b => y < 1.9 && x > b[0] - 0.12 && x < b[2] + 0.12 && z > b[1] - 0.12 && z < b[3] + 0.12))
+      : y < heightAt(x, z) + 0.25
       || buildings.grid.at(x, z).some(b => y < b.top + 0.7 && y > b.base - 3 && inside(b.rings, x, z))
       || blockers.some(b => y < 4.2 && x > b[0] - 0.2 && x < b[2] + 0.2 && z > b[1] - 0.2 && z < b[3] + 0.2)),
   });
@@ -44,7 +56,7 @@ export function createWorld({ heightAt, buildings, blockers = [], interior, skip
 
 // ---- sound: all synthesised, nothing to download
 export function createAudio() {
-  let ctx = null, on = true;
+  let ctx = null, on = true, cityGain = null; const next = { siren: 9, horn: 4, voices: 3 };
   const ready = () => { if (!ctx) { try { ctx = new (window.AudioContext || window.webkitAudioContext)(); } catch { return null; } } if (ctx.state === 'suspended') ctx.resume(); return on ? ctx : null; };
   return {
     set on(v) { on = v; }, get on() { return on; },
@@ -102,6 +114,45 @@ export function createAudio() {
       g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(wet ? 0.2 : 0.05, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.16);
       o.connect(g).connect(c.destination); o.start(t); o.stop(t + 0.18);
     },
+    // The city outside: a bed of traffic, and now and then a siren passing, a horn, voices. `out` is 0 indoors and 1 on
+    // the street; everything hangs off one gain so stepping through the door fades the whole city down to nothing.
+    city(dt, out) {
+      const c = ready(); if (!c) { if (ctx && cityGain) cityGain.gain.setTargetAtTime(0, ctx.currentTime, 0.2); return; }
+      if (!cityGain) {
+        cityGain = c.createGain(); cityGain.gain.value = 0; cityGain.connect(c.destination);
+        const buf = c.createBuffer(1, c.sampleRate * 4, c.sampleRate), d = buf.getChannelData(0); let last = 0;
+        for (let i = 0; i < d.length; i++) { last = (last + 0.02 * (Math.random() * 2 - 1)) / 1.02; d[i] = last * 3.2; } // brown noise
+        for (let i = 0; i < 2000; i++) { const k = i / 2000; d[i] = d[i] * k + d[d.length - 2000 + i] * (1 - k); }       // loop without a click
+        const rumble = c.createBufferSource(), lp = c.createBiquadFilter(), rg = c.createGain(); rumble.buffer = buf; rumble.loop = true; lp.type = 'lowpass'; lp.frequency.value = 380; rg.gain.value = 0.55;
+        rumble.connect(lp).connect(rg).connect(cityGain); rumble.start();
+        const hiss = c.createBufferSource(), bp = c.createBiquadFilter(), hg = c.createGain(), lfo = c.createOscillator(), lg = c.createGain(); // tyres on the road, coming and going
+        hiss.buffer = buf; hiss.loop = true; hiss.playbackRate.value = 2.6; bp.type = 'bandpass'; bp.frequency.value = 1500; bp.Q.value = 0.6; hg.gain.value = 0.1; lfo.frequency.value = 0.11; lg.gain.value = 0.07;
+        lfo.connect(lg).connect(hg.gain); hiss.connect(bp).connect(hg).connect(cityGain); hiss.start(); lfo.start();
+      }
+      cityGain.gain.setTargetAtTime(out * 0.6, c.currentTime, 0.35);
+      if (out < 0.05) return;
+      const t = c.currentTime, pan = () => { const p = c.createStereoPanner?.() || c.createGain(); if (p.pan) p.pan.value = Math.random() * 1.6 - 0.8; p.connect(cityGain); return p; };
+      if ((next.siren -= dt) < 0) { // a siren crossing town: rises, passes, drops in pitch, fades
+        next.siren = 28 + Math.random() * 55;
+        const dur = 9 + Math.random() * 6, o = c.createOscillator(), g = c.createGain(), lp = c.createBiquadFilter(), lfo = c.createOscillator(), lg = c.createGain(), yelp = Math.random() < 0.35, p = pan();
+        o.type = 'sawtooth'; o.frequency.setValueAtTime(980, t); o.frequency.linearRampToValueAtTime(900, t + dur); lfo.type = yelp ? 'triangle' : 'sine'; lfo.frequency.value = yelp ? 3.2 : 0.28; lg.gain.value = 330;
+        lfo.connect(lg).connect(o.frequency); lp.type = 'lowpass'; lp.frequency.value = 2300;
+        g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.05 + Math.random() * 0.05, t + dur * 0.45); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+        if (p.pan) { const from = Math.random() < 0.5 ? -0.9 : 0.9; p.pan.setValueAtTime(from, t); p.pan.linearRampToValueAtTime(-from, t + dur); }
+        o.connect(lp).connect(g).connect(p); o.start(t); lfo.start(t); o.stop(t + dur + 0.1); lfo.stop(t + dur + 0.1);
+      }
+      if ((next.horn -= dt) < 0) {
+        next.horn = 7 + Math.random() * 20; const len = 0.18 + Math.random() * 0.5, g = c.createGain(), p = pan(), base = 380 + Math.random() * 90;
+        g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.03 + Math.random() * 0.03, t + 0.02); g.gain.setValueAtTime(0.04, t + len); g.gain.exponentialRampToValueAtTime(0.0001, t + len + 0.08); g.connect(p);
+        for (const f of [base, base * 1.26]) { const o = c.createOscillator(); o.type = 'square'; o.frequency.value = f; o.connect(g); o.start(t); o.stop(t + len + 0.1); }
+      }
+      if ((next.voices -= dt) < 0) { // people talking as they pass: no words, just the shape of it
+        next.voices = 5 + Math.random() * 12; const p = pan(), f0 = 140 + Math.random() * 160, n = 4 + Math.floor(Math.random() * 7);
+        for (let k = 0; k < n; k++) { const at = t + k * (0.13 + Math.random() * 0.08), o = c.createOscillator(), g = c.createGain(), lp = c.createBiquadFilter(); o.type = 'triangle'; o.frequency.setValueAtTime(f0 * (0.85 + Math.random() * 0.4), at); lp.type = 'lowpass'; lp.frequency.value = 800;
+          g.gain.setValueAtTime(0.0001, at); g.gain.linearRampToValueAtTime(0.022, at + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, at + 0.11); o.connect(lp).connect(g).connect(p); o.start(at); o.stop(at + 0.13); }
+      }
+    },
+    bell() { const c = ready(); if (!c) return; const t = c.currentTime; for (const [f, d] of [[2090, 0], [2640, 0.004], [2090, 0.17], [2640, 0.174]]) { const o = c.createOscillator(), g = c.createGain(); o.type = 'sine'; o.frequency.value = f; g.gain.setValueAtTime(0.0001, t + d); g.gain.exponentialRampToValueAtTime(0.09, t + d + 0.004); g.gain.exponentialRampToValueAtTime(0.0001, t + d + 0.5); o.connect(g).connect(c.destination); o.start(t + d); o.stop(t + d + 0.55); } },
     blip(f = 220) { // a syllable of someone talking: no words, just the rhythm of a voice
       const c = ready(); if (!c) return;
       const t = c.currentTime, o = c.createOscillator(), g = c.createGain(), lp = c.createBiquadFilter();

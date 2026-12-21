@@ -7,32 +7,20 @@
 // - Camera: 'auto' and 'third' ride a boom over the shoulder that slides in smoothly when a wall is in the way and
 //   becomes a first-person view when there is no room; 'first' is always at eye height.
 import * as THREE from 'three';
-import { palette, solidMaterial, paint } from './look.js';
+import { makePerson, pose } from './figure.js';
 
-const R = 0.35, WALK = 4.0, RUN = 8.2, STRIDE = 1.45, BOOM = 4.6, EYE = 1.62;
+const BIKE = 6.5, BIKE_FAST = 11.5, R = 0.35, WALK = 4.0, RUN = 8.2, STRIDE = 1.45, BOOM = 4.6, EYE = 1.62;
 
-// A simple low-poly person: limbs hang from pivots so they can swing.
-export function makePerson({ top = palette.nyu, legs = '#23252c', skin = '#d9a784', hair = '#2a2220', pack = '#1c1d22' } = {}) {
-  const mat = solidMaterial(), g = new THREE.Group();
-  const part = (w, h, d, col, x, y, z) => { const geo = new THREE.BoxGeometry(w, h, d).translate(x, y, z); geo.deleteAttribute('uv'); return new THREE.Mesh(paint(geo, col), mat); };
-  const body = new THREE.Group();
-  body.add(part(0.44, 0.58, 0.25, top, 0, 1.17, 0), part(0.4, 0.2, 0.24, legs, 0, 0.83, 0), part(0.24, 0.26, 0.24, skin, 0, 1.62, 0),
-    part(0.26, 0.1, 0.26, hair, 0, 1.78, 0), part(0.26, 0.2, 0.06, hair, 0, 1.68, 0.12), part(0.34, 0.42, 0.16, pack, 0, 1.2, 0.2),
-    part(0.3, 0.14, 0.3, top, 0, 1.47, 0.03));
-  const limb = (w, h, col, x, y, tip) => { const p = new THREE.Group(); p.position.set(x, y, 0); p.add(part(w, h, w, col, 0, -h / 2, 0)); if (tip) p.add(part(w * 1.02, 0.1, w * 1.5, tip, 0, -h + 0.05, -w * 0.2)); body.add(p); return p; };
-  const limbs = { armL: limb(0.13, 0.6, top, -0.29, 1.43), armR: limb(0.13, 0.6, top, 0.29, 1.43), legL: limb(0.17, 0.75, legs, -0.11, 0.75, '#e9e9ea'), legR: limb(0.17, 0.75, legs, 0.11, 0.75, '#e9e9ea') };
-  g.add(body);
-  return { group: g, body, limbs };
-}
+export { makePerson };
 
 export function createPlayer({ camera, dom, world }) {
   const pos = new THREE.Vector3(), vel = new THREE.Vector3();
-  const st = { sip: 0, boost: 1, jumpV: 5.2, auto: null, noclip: false, carry: false, yaw: 0, camYaw: 0, camPitch: -0.12, vy: 0, ground: true, phase: 0, amp: 0, boom: BOOM, mode: 'auto', punch: 0, active: false, slow: 1 };
+  const st = { ride: null, lean: 0, crank: 0, speed: 0, sip: 0, boost: 1, jumpV: 5.2, auto: null, noclip: false, carry: false, yaw: 0, camYaw: 0, camPitch: -0.12, vy: 0, ground: true, phase: 0, amp: 0, boom: BOOM, mode: 'auto', punch: 0, active: false, slow: 1 };
   const keys = new Set(), touch = { x: 0, y: 0, id: null, ox: 0, oy: 0, look: null, lx: 0, ly: 0 };
-  const person = makePerson(), rig = person.group, L = person.limbs;
+  const person = makePerson(), rig = person.group, L = person.limbs; L.hand = person.handR;
 
   // ---- input
-  const jump = () => { if (st.active && st.ground) { st.vy = st.jumpV; st.ground = false; } };
+  const jump = () => { if (st.active && st.ground && !st.ride) { st.vy = st.jumpV; st.ground = false; } };
   addEventListener('keydown', e => { if (e.repeat) return; keys.add(e.code); if (e.code === 'Space') { e.preventDefault(); jump(); } });
   addEventListener('keyup', e => keys.delete(e.code));
   addEventListener('blur', () => keys.clear());
@@ -85,10 +73,19 @@ export function createPlayer({ camera, dom, world }) {
       if (d < 0.07) { pos.x = st.auto.x; pos.z = st.auto.z; vel.set(0, 0, 0); want.set(0, 0, 0); const done = st.auto.done; st.auto = null; done?.(); }
       else { want.set(dx / d, 0, dz / d).multiplyScalar(Math.min(WALK * 0.75, d / dt)); vel.copy(want); }
     }
+    if (st.ride && !st.auto) { // on the bike: it rolls along its own heading, turns toward where you point it, and keeps its momentum
+      const b = st.ride, goal = want.length(), top = run ? BIKE_FAST : BIKE;
+      if (goal > 0.1) { const a = Math.atan2(-want.x, -want.z), d = Math.atan2(Math.sin(a - st.yaw), Math.cos(a - st.yaw)), turn = Math.sign(d) * Math.min(Math.abs(d), dt * (2.6 - st.speed * 0.09)); st.yaw += turn; st.lean += (-turn / dt * st.speed * 0.022 - st.lean) * Math.min(1, dt * 6); }
+      else st.lean += (0 - st.lean) * Math.min(1, dt * 6);
+      st.speed += ((goal > 0.1 ? top : 0) - st.speed) * (1 - Math.exp(-dt * (goal > 0.1 ? 1.4 : 0.9)));
+      want.set(-Math.sin(st.yaw), 0, -Math.cos(st.yaw)).multiplyScalar(st.speed); vel.copy(want);
+      st.crank += st.speed * dt * (goal > 0.1 ? 2.4 : 0.4); for (const w of b.wheels) w.rotation.x -= st.speed * dt / 0.34;
+    } else
     vel.lerp(want, 1 - Math.exp(-dt * (want.lengthSq() ? 9 : 12))); // ease in, ease out a little quicker
     const x0 = pos.x, z0 = pos.z;
     pos.x += vel.x * dt; pos.z += vel.z * dt;
-    if (!st.noclip) world.collide(pos, R);
+    if (!st.noclip) world.collide(pos, st.ride ? 0.5 : R);
+    if (st.ride && world.noRide(pos)) { pos.x = x0; pos.z = z0; st.speed *= 0.2; } // bikes stay outside
     const g = world.groundAt(pos.x, pos.z, pos.y);
     st.vy -= 15 * dt; pos.y += st.vy * dt;
     if (pos.y <= g) { pos.y = g; st.vy = 0; st.ground = true; }
@@ -98,25 +95,18 @@ export function createPlayer({ camera, dom, world }) {
     const moved = Math.hypot(pos.x - x0, pos.z - z0), speed = moved / dt;
     const first = st.mode === 'first';
     if (first) st.yaw = st.camYaw;
-    else if (speed > 0.3 && vel.lengthSq() > 0.09) { const a = Math.atan2(-vel.x, -vel.z); st.yaw += Math.atan2(Math.sin(a - st.yaw), Math.cos(a - st.yaw)) * Math.min(1, dt * 11); }
+    else if (!st.ride && speed > 0.3 && vel.lengthSq() > 0.09) { const a = Math.atan2(-vel.x, -vel.z); st.yaw += Math.atan2(Math.sin(a - st.yaw), Math.cos(a - st.yaw)) * Math.min(1, dt * 11); }
     st.phase = (st.phase + moved / (STRIDE * (speed > WALK * 1.2 ? 1.55 : 1) * 2)) % 1;
     st.amp += (Math.min(1, speed / WALK) - st.amp) * Math.min(1, dt * 10);
     st.punch = Math.max(0, st.punch - dt * 3.2);
-    const sw = Math.sin(st.phase * Math.PI * 2) * st.amp, runK = speed > WALK * 1.2 ? 1.25 : 1, t = performance.now() / 1000;
-    rig.position.copy(pos); rig.rotation.y = st.yaw;
-    person.body.position.y = st.ground ? Math.abs(Math.cos(st.phase * Math.PI * 2)) * 0.045 * st.amp + Math.sin(t * 1.6) * 0.006 * (1 - st.amp) : 0.03;
-    person.body.rotation.x = -0.09 * st.amp * runK;
-    L.legL.rotation.x = sw * 0.75 * runK; L.legR.rotation.x = -sw * 0.75 * runK;
-    L.armL.rotation.x = -sw * 0.6 * runK; L.armR.rotation.x = sw * 0.6 * runK - Math.sin(st.punch * Math.PI) * 2.1;
-    L.armL.rotation.z = -0.06; L.armR.rotation.z = 0.06;
-    if (st.sip > 0) { L.armR.rotation.x = -1.62 * Math.min(1.12, st.sip); L.armR.rotation.z = -0.5 * Math.min(1, st.sip); person.body.rotation.x = 0.1 * Math.max(0, st.sip - 0.6) * 2.5; } // hand to mouth, head back
-    if (st.carry) L.armL.rotation.x = L.armR.rotation.x = -2.95; // both arms up, holding it overhead
-    if (!st.ground) { L.legL.rotation.x = 0.5; L.legR.rotation.x = -0.3; L.armL.rotation.x = L.armR.rotation.x = -0.9; }
+    const t = performance.now() / 1000;
+    rig.position.copy(pos); rig.rotation.set(0, st.yaw, st.ride ? st.lean : 0, 'YXZ');
+    pose(person, { phase: st.phase, amp: st.amp, run: speed > WALK * 1.2, air: !st.ground && !st.ride, ride: st.ride ? st.crank : null, carry: st.carry, punch: st.punch, sip: st.sip, t });
 
     // camera
     pivot.set(pos.x, pos.y + EYE, pos.z);
     dir.set(Math.sin(st.camYaw) * Math.cos(st.camPitch), -Math.sin(st.camPitch), Math.cos(st.camYaw) * Math.cos(st.camPitch));
-    let free = first ? 0 : (world.boom?.() ?? BOOM) * (run && speed > WALK ? 1.1 : 1);
+    let free = first ? 0 : (world.boom?.() ?? (st.ride ? BOOM * 1.25 : BOOM)) * (run && speed > WALK ? 1.1 : 1);
     for (let d = 0.25; d <= free; d += 0.2) { p.copy(pivot).addScaledVector(dir, d); if (world.solid(p.x, p.y, p.z)) { free = Math.max(0, d - 0.45); break; } }
     if (st.mode === 'auto' && free < 1.0) free = 0; // auto: no room for a body in front of the lens, so go to the eyes
     st.boom += (free - st.boom) * (1 - Math.exp(-dt * (free < st.boom ? 16 : 3.5)));
@@ -124,7 +114,7 @@ export function createPlayer({ camera, dom, world }) {
     if (st.boom < 0.3) camera.position.addScaledVector(fwd, 0.12);
     camera.rotation.set(st.camPitch, st.camYaw, 0, 'YXZ');
     rig.visible = st.boom > 0.75;
-    const fov = (camera.aspect < 1 ? 74 : 56) + (run && speed > WALK ? 4 : 0);
+    const fov = (camera.aspect < 1 ? 74 : 56) + (run && speed > WALK ? 4 : 0) + (st.ride ? st.speed * 0.7 : 0);
     if (Math.abs(camera.fov - fov) > 0.05) { camera.fov += (fov - camera.fov) * Math.min(1, dt * 5); camera.updateProjectionMatrix(); }
   }
 

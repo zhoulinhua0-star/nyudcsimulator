@@ -7,7 +7,7 @@
 // come later. Street-level panes are separate meshes so they can be broken (game.js).
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { palette, paint, solidMaterial, glowMaterial } from './look.js';
+import { palette, paint, solidMaterial, glowMaterial, interiorMaterial } from './look.js';
 import { NO_CAST } from './shadows.js';
 
 export const NYU_ID = 'w1316393025', DOMINOS_ID = 'w48056833';
@@ -114,24 +114,40 @@ export function buildNYU(rec, panes) {
   return { group, panes: world, centre: [cx, cz], front: [cx, cz + D], height: H, W, D, IN, bays, bw, backdrops };
 }
 
-// The Domino's across L Street: a storefront on the north face of the building opposite the entrance.
+// The Domino's across L Street: a storefront on the north face of the building opposite the entrance, and a real
+// room behind it. The doorway is the east bay. Returns what the world needs to let the player in (game.js).
 export function buildDominos(rec, panes, faceX) {
-  const [, z0, x1] = rec.box, zf = z0 - 0.02, xa = Math.min(faceX + 5, x1 - 0.6) - 11.4, xb = xa + 11.4;
+  const [, z0, x1] = rec.box, zf = z0 - 0.02, xa = Math.min(faceX + 5, x1 - 0.6) - 11.4, xb = xa + 11.4, zb = zf + 7.2, CH = 3.0;
   const group = new THREE.Group(); group.name = 'dominos';
-  const S = new Parts(), blue = '#0b5fa5', dark = palette.metal;
-  S.box(xa, 0, zf - 0.5, xb, 0.3, zf, '#6f6b66');                    // sill
-  S.box(xa, 3.0, zf - 0.62, xb, 4.0, zf, blue);                     // sign band
+  const S = new Parts(), blue = '#0b5fa5', dark = palette.metal, n = 5, bw = (xb - xa) / n, door = [xb - bw + 0.06, xb - 0.06];
+  S.box(xa, 0, zf - 0.5, xb - bw, 0.3, zf, '#6f6b66');              // sill under the windows
+  S.box(xa, 3.0, zf - 0.62, xb, 4.0, zf + 0.3, blue);               // sign band
   S.box(xa, 2.93, zf - 0.66, xb, 3.0, zf, '#d3202f');               // red stripe
-  const n = 5, bw = (xb - xa) / n;
-  for (let k = 0; k <= n; k++) S.box(xa + k * bw - 0.06, 0.3, zf - 0.5, xa + k * bw + 0.06, 3.0, zf, dark);
+  for (let k = 0; k <= n; k++) S.box(xa + k * bw - 0.06, 0, zf - 0.5, xa + k * bw + 0.06, 3.0, zf, dark);
+  S.box(door[0], 2.2, zf - 0.5, door[1], 2.93, zf - 0.4, dark);
   group.add(S.mesh(solidMaterial()));
-  const R = new Parts();
-  R.box(xa, 0.3, zf - 0.06, xb, 3.0, zf - 0.02, '#ffffff', 0.9);    // the shop behind the glass
-  R.box(xa + 1.2, 0.3, zf - 0.26, xb - 3.4, 1.25, zf - 0.07, '#ffffff', 0.45); // counter
-  const back = R.mesh(glowMaterial('#3d3a37', '#ffe6b8', { vertexColors: true })); back.layers.set(NO_CAST); group.add(back);
+  // the room: tile floor, walls, ceiling with lights, the counter, ovens behind it, a couple of tables
+  const R = new Parts(), ix0 = xa + 0.1, ix1 = xb - 0.1, cz0 = zf + 4.3, cz1 = zf + 5.0, cx0 = xa + 1.2, cx1 = xb - 2.4;
+  R.box(ix0, 0, zf - 0.02, ix1, 0.012, zb, '#cfc9bc'); for (let k = 0; k < 12; k++) R.box(ix0, 0.012, zf + k * 0.6, ix1, 0.014, zf + k * 0.6 + 0.02, '#b9b3a6');
+  R.box(ix0, 0, zb, ix1, CH, zb + 0.1, '#e9e4d8'); R.box(ix0 - 0.1, 0, zf, ix0, CH, zb, '#e9e4d8'); R.box(ix1, 0, zf, ix1 + 0.1, CH, zb, '#e9e4d8'); R.box(ix0, CH, zf, ix1, CH + 0.1, zb, '#f4f3ef');
+  R.box(ix0, 0, zb - 0.02, ix1, 1.1, zb, blue); R.box(ix0, 1.1, zb - 0.02, ix1, 1.16, zb, '#d3202f');
+  for (let x = xa + 1.6; x < xb - 1; x += 2.9) for (const z of [zf + 1.8, zf + 5.2]) R.box(x - 0.6, CH - 0.03, z - 0.14, x + 0.6, CH - 0.004, z + 0.14, '#ffffff', 1.7);
+  R.box(cx0, 0, cz0, cx1, 1.0, cz1, '#d9d4c8'); R.box(cx0 - 0.03, 1.0, cz0 - 0.04, cx1 + 0.03, 1.05, cz1 + 0.04, '#3a3d44'); R.box(cx0, 0.1, cz0 - 0.012, cx1, 0.9, cz0, blue);
+  R.box(cx1 - 1.0, 1.05, cz0 + 0.15, cx1 - 0.55, 1.38, cz1 - 0.15, '#2b2d33'); R.box(cx1 - 0.98, 1.2, cz0 + 0.13, cx1 - 0.57, 1.36, cz0 + 0.15, '#7dff9a', 1.5); // the till
+  for (let k = 0; k < 2; k++) { const x = cx0 + 0.6 + k * 2.3; R.box(x, 0, zb - 0.95, x + 1.9, 1.9, zb - 0.1, '#aeb4ba'); R.box(x + 0.15, 0.95, zb - 0.97, x + 1.75, 1.35, zb - 0.95, '#1c1d22'); R.box(x + 0.15, 1.0, zb - 0.975, x + 1.75, 1.3, zb - 0.97, '#ff9a3d', 1.3); } // ovens, glowing
+  for (let k = 0; k < 5; k++) R.box(cx0 + 0.3 + (k % 3) * 0.05, 1.05 + k * 0.045, cz0 + 0.12, cx0 + 0.75 + (k % 3) * 0.05, 1.09 + k * 0.045, cz1 - 0.13, k % 2 ? '#f1eee6' : '#e6e2d8'); // a stack of boxes
+  const blocks = [[cx0, cz0, cx1, cz1], [cx0, zb - 0.95, cx0 + 4.8, zb]];
+  for (const x of [xa + 1.5, xa + 3.9]) { R.box(x - 0.45, 0.7, zf + 1.4, x + 0.45, 0.74, zf + 2.3, '#8a6f4d'); R.box(x - 0.03, 0, zf + 1.82, x + 0.03, 0.7, zf + 1.88, dark); blocks.push([x - 0.45, zf + 1.4, x + 0.45, zf + 2.3]);
+    for (const dx of [-0.8, 0.8]) { R.box(x + dx - 0.2, 0.42, zf + 1.65, x + dx + 0.2, 0.47, zf + 2.05, '#d3202f'); R.box(x + dx - 0.03, 0, zf + 1.82, x + dx + 0.03, 0.42, zf + 1.88, dark); } }
+  const room = R.mesh(interiorMaterial()); room.layers.set(NO_CAST); group.add(room);
   const sign = textSign([{ text: "Domino's Pizza" }], 6.4, 0.82, { bg: blue, font: '700 120px "Helvetica Neue", Arial, sans-serif', glow: true });
   sign.position.set((xa + xb) / 2, 3.5, zf - 0.635); sign.rotation.y = Math.PI; group.add(sign);
+  const menu = textSign([{ text: 'PEPPERONI  7.99      CHEESE  6.99' }, { text: 'WINGS  8.99      BREAD TWISTS  5.99' }], 5.6, 0.9, { bg: '#1c1d22', font: '600 64px "Helvetica Neue", Arial, sans-serif' });
+  menu.position.set((cx0 + cx1) / 2, 2.35, zb - 0.03); menu.rotation.y = Math.PI; group.add(menu);
+  const open = textSign([{ text: 'OPEN' }], 0.7, 0.3, { bg: '#d3202f', font: '700 300px "Helvetica Neue", Arial, sans-serif', glow: true });
+  open.position.set((door[0] + door[1]) / 2, 2.56, zf - 0.51); open.rotation.y = Math.PI; group.add(open);
   const glass = glowMaterial('#a9cbe0', '#3a4458', { transparent: true, opacity: 0.4, depthWrite: false, side: THREE.DoubleSide, opacityDayNight: [0.4, 0.18] });
-  for (let k = 0; k < n; k++) pane(group, panes, glass, xa + k * bw + 0.06, xa + (k + 1) * bw - 0.06, 0.3, 2.93, zf - 0.42, -1, "Domino's");
-  return { group, blocker: [xa, zf - 0.62, xb, zf + 0.3] };
+  for (let k = 0; k < n - 1; k++) pane(group, panes, glass, xa + k * bw + 0.06, xa + (k + 1) * bw - 0.06, 0.3, 2.93, zf - 0.42, -1, "Domino's");
+  return { group, blocker: [xa, zf - 0.62, xb - bw + 0.06, zf + 0.25],
+    shop: { id: rec.id, x0: ix0, x1: ix1, zf, z1: zb, door, blocks, ceiling: CH, cut: [xa - 0.05, zf - 0.3, xb + 0.05, zb + 0.05], till: [cx1 - 0.8, cz0 - 0.9], staff: [cx1 - 1.4, cz1 + 0.75] } };
 }

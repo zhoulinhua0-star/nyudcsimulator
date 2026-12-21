@@ -9,28 +9,30 @@
 // mattress on your head, how many windows are broken. Everything written here is fit for a school hallway.
 import * as THREE from 'three';
 import { makePerson } from './player.js';
+import { pose } from './figure.js';
 import { paint, solidMaterial } from './look.js';
 
 const pick = a => a[Math.floor(Math.random() * a.length)];
 const shuffle = a => { const b = [...a]; for (let i = b.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [b[i], b[j]] = [b[j], b[i]]; } return b; };
 const SKIN = ['#e3b58f', '#c98f66', '#a5704a', '#7a4f33', '#f0c9a8', '#5c3b28'], HAIR = ['#1c1917', '#3b2a1e', '#6b4a2b', '#8a8a8a', '#2a2220', '#b08a55'];
 const SHIRT = ['#e9edf2', '#9db4d1', '#3f5d7a', '#6d7f5a', '#7a4a52', '#c9b79c', '#44506b'], LEGS = ['#23252c', '#2f3440', '#4a4037', '#1d2738'];
-const look = (o = {}) => ({ skin: pick(SKIN), hair: pick(HAIR), top: pick(SHIRT), legs: pick(LEGS), ...o });
+const look = (o = {}) => ({ skin: pick(SKIN), hair: pick(HAIR), top: pick(SHIRT), legs: pick(LEGS), style: pick(['short', 'short', 'long', 'bun', 'afro', 'short']), build: 0.92 + Math.random() * 0.2, hood: false, shoes: pick(['#2b2d33', '#4a4037', '#e9e9ea']), ...o });
 
 // ---- who is where. Coordinates are the building's own (see interior.js); level 0 is the 1st floor.
 const SPOTS = [ // places a member of staff might be today: [title, level, x, z, facing, optional beat to walk to]
-  ['Mail desk attendant', 0, -4.6, -7.9, Math.PI], ['Program coordinator', 1, -3.9, -6, 0, [-3.9, 4]], ['Academic advisor', 1, -2.1, 8.6, Math.PI],
+  ['Mail desk attendant', 0, -4.6, -7.9, Math.PI], ['Program coordinator', 1, -3.9, -6, 0, [-3.9, 4]],
   ['IT support', -2, 5.3, -6, 0, [5.3, 8]], ['Facilities staff', -3, 3.4, -11, 0, [3.4, -5]], ['Events coordinator', -1, -2, 4, Math.PI / 2, [1.5, 6]],
   ['Student life staff', 2, -3, 1.5, -Math.PI / 2, [3, 1.5]], ['Admissions staff', 0, -1.5, 6.5, Math.PI / 2],
 ];
 export function cast() {
   const staff = shuffle(SPOTS).slice(0, 5).map(([name, level, x, z, yaw, beat], k) => ({ id: `staff${k}`, name, role: 'staff', level, x, z, yaw, beat, look: look() }));
-  const rlas = [3, 4, 5, 6, 7].map(level => ({ id: `rla${level}`, name: `RLA · Floor ${level + 1}`, role: 'rla', level, x: -2.6, z: 5.4, yaw: Math.PI / 2, beat: [4, 5.4], look: look({ top: '#57068c' }) }));
+  const rlas = [3, 4, 5, 6, 7].map(level => ({ id: `rla${level}`, name: `RLA · Floor ${level + 1}`, role: 'rla', level, x: -2.6, z: 5.4, yaw: Math.PI / 2, beat: [4, 5.4], look: look({ top: '#57068c', hood: true }) }));
   return [
     { id: 'guard', name: 'Security guard', role: 'guard', level: 0, x: 5.5, z: 9.6, yaw: Math.PI * 0.85, seated: true, look: look({ top: '#1f2a44', legs: '#161a24' }) },
     { id: 'cheng', name: 'Dr. Cheng', role: 'prof', subject: 'Global Works', level: 2, x: -2.6, z: -14.1, yaw: Math.PI, look: look({ top: '#3a3f4a', legs: '#23252c' }) },
     { id: 'sam', name: 'Professor Sam', role: 'prof', subject: 'Writing as Exploration', level: -2, x: -7.4, z: 0.4, yaw: -Math.PI / 2, look: look({ top: '#6d7f5a' }) },
     { id: 'rubin', name: 'Dr. Rubin', role: 'prof', subject: 'the seminar', level: 2, x: -5.6, z: 11.4, yaw: -Math.PI / 2, wheelchair: true, look: look({ top: '#44506b' }) },
+    { id: 'drame', name: 'Ms. Drame', role: 'advisor', level: 1, x: -2.1, z: 8.7, yaw: Math.PI, mood: 'bright', look: look({ skin: '#6b4630', hair: '#1c1917', style: 'bun', top: '#b5536b', legs: '#2f3440', build: 0.96 }) },
     ...staff, ...rlas,
   ];
 }
@@ -69,7 +71,7 @@ const ASK = {
 };
 // the short prompt shown for each topic: one or two words standing in for the whole line
 export const LABEL = { how: 'Small talk', class: 'Ask about class', where: 'Ask the way', ninth: 'The 9th floor', mattress: 'Mattresses', food: 'Food', advice: 'Ask advice', secret: 'Secrets', carrying: 'Explain yourself', glass: 'The windows', late: 'So late?', bye: 'Leave' };
-const TITLE = { guard: 'officer', staff: 'there', rla: 'there', prof: 'Professor' };
+const TITLE = { guard: 'officer', staff: 'there', rla: 'there', prof: 'Professor', advisor: 'Ms. Drame' };
 
 // ---- what they say back: R[role][topic], with 'any' as the fallback role
 const R = {
@@ -114,6 +116,19 @@ const R = {
     hi: ['Hey! Everything okay on the floor?', 'Hi! Do you need to be let in again?', 'Oh, hey.'],
     late: ['I\'m on duty. Why are you up? It\'s {time}.', 'Rounds. Go to bed.'],
   },
+  advisor: { // the academic advisor: warm, and on your side
+    how: ['I\'m doing wonderfully, thank you, sweetheart. How are YOU doing? Really.', 'Oh, I\'m blessed. Come here, tell me how your week is going.', 'Better now that you stopped by. Have you eaten today?'],
+    where: ['Come, I\'ll walk you if you need. B2 for writing, the 3rd floor for Global Works.', 'You\'re never lost in this building, baby, it only goes up and down.'],
+    advice: ['Come see me before it becomes a problem, not after. My door is open.', 'Nobody expects you to have it all figured out your first year. I certainly didn\'t.', 'Call home once in a while. And drink some water.', 'Pick the classes that make you curious. The rest works itself out.'],
+    secret: ['I know every one of you by name. Yes, you too.', 'I keep snacks in my office for the hard days. Don\'t tell the others.'],
+    ninth: ['Now why would you want to go up there? Stay where I can find you.', 'The 9th floor is closed, honey. Let\'s keep it that way.'],
+    mattress: ['I am going to pretend I did not hear that, and you are going to pretend you did not ask.'],
+    carrying: ['Oh my goodness. Baby, what are you doing with that?', 'Put that back before somebody sees you. I didn\'t see a thing.'],
+    food: ['There is more to life than Domino\'s, I promise. But I understand.', 'Go get a real meal. There are good places on 14th Street.'],
+    hi: ['Well, hello! Look who it is.', 'Hi, sweetheart! Come in, come in.', 'There you are. I was just thinking about you.'],
+    bye: ['Take care of yourself, okay?', 'Come back anytime. I mean it.', 'Be good! Or at least be careful.'],
+    late: ['I\'m finishing up. You should be resting, you have class tomorrow.'],
+  },
   prof: {
     how: ['Very well, thank you. Have you done the reading?', 'I\'m well. It\'s kind of you to ask.', 'Good, thank you. I hope the semester is treating you fairly.'],
     class: ['This week in {subject}: the reading, a discussion, and then more reading.', 'Come prepared to talk. That\'s most of it.', 'It\'s on the syllabus. It has always been on the syllabus.', 'The reading is required. It was required last week as well.', 'Ask me about an extension before the deadline, not after.'],
@@ -137,17 +152,16 @@ export function createPeople({ interior, origin }) {
   const [ox, oz] = origin, people = [];
   for (const def of cast()) {
     const fig = makePerson(def.look), g = new THREE.Group();
-    fig.body.children[5].visible = false; // no backpack on staff
+    fig.pack.visible = false; // no backpack on staff
     g.add(fig.group);
-    if (def.seated || def.wheelchair) { fig.limbs.legL.rotation.x = fig.limbs.legR.rotation.x = -1.5; fig.body.position.y = -0.3; fig.limbs.armL.rotation.x = fig.limbs.armR.rotation.x = -0.5; }
-    if (def.wheelchair) { fig.body.position.set(0, -0.22, 0.02); g.add(wheelchair()); }
+    if (def.wheelchair) { fig.group.position.set(0, 0.12, 0.04); g.add(wheelchair()); }
     g.position.set(def.x, interior.Y(def.level), def.z); g.rotation.y = def.yaw;
     interior.levels[def.level].group.add(g);
-    people.push({ ...def, voice: 150 + Math.random() * 150, g, fig, home: [def.x, def.z], to: def.beat ? 1 : 0, phase: Math.random(), wait: Math.random() * 3, mood: pick(Object.keys(MOOD)), bags: {}, talking: false, faceYaw: def.yaw });
+    people.push({ ...def, voice: 150 + Math.random() * 150, g, fig, home: [def.x, def.z], to: def.beat ? 1 : 0, phase: Math.random(), wait: Math.random() * 3, mood: def.mood || pick(Object.keys(MOOD)), amp: 0, bags: {}, talking: false, faceYaw: def.yaw });
   }
   const bag = (p, key, lines) => { let b = p.bags[key]; if (!b || !b.length) b = p.bags[key] = shuffle(lines); return b.pop(); };
   const fill = (s, p, ctx) => s.replaceAll('{t}', TITLE[p.role]).replaceAll('{day}', ctx.day).replaceAll('{time}', ctx.time).replaceAll('{n}', ctx.windows).replaceAll('{subject}', p.subject || 'class').replaceAll('{next}', ctx.day === 'morning' ? 'lunch' : ctx.day === 'afternoon' ? 'five' : 'bedtime');
-  const lines = (p, topic) => R[p.role][topic] || R.any[topic];
+  const lines = (p, topic) => R[p.role][topic] || (p.role === 'advisor' && R.staff[topic]) || R.any[topic];
 
   return {
     people,
@@ -193,12 +207,8 @@ export function createPeople({ interior, origin }) {
           }
         } else if (close && !p.seated) this.face(p, pos); // look at whoever walks up
         p.g.rotation.y += Math.atan2(Math.sin(p.faceYaw - p.g.rotation.y), Math.cos(p.faceYaw - p.g.rotation.y)) * Math.min(1, dt * (p.wheelchair ? 2.5 : 6));
-        if (p.seated || p.wheelchair) continue;
-        p.phase = (p.phase + speed * dt / 2.9) % 1;
-        const sw = Math.sin(p.phase * Math.PI * 2) * (speed ? 1 : 0), L = p.fig.limbs;
-        L.legL.rotation.x += (sw * 0.6 - L.legL.rotation.x) * Math.min(1, dt * 12); L.legR.rotation.x += (-sw * 0.6 - L.legR.rotation.x) * Math.min(1, dt * 12);
-        L.armL.rotation.x = -L.legL.rotation.x * 0.7; L.armR.rotation.x = p.talking ? -0.5 + Math.sin(t * 3.1 + p.phase * 9) * 0.25 : -L.legR.rotation.x * 0.7; // a little hand-talking
-        p.fig.body.position.y = Math.sin(t * 1.5 + p.phase * 6) * 0.006;
+        p.phase = (p.phase + speed * dt / 2.9) % 1; p.amp += ((speed ? 0.75 : 0) - p.amp) * Math.min(1, dt * 8);
+        pose(p.fig, { phase: p.phase, amp: p.amp, sit: p.seated || p.wheelchair, talk: p.talking, t: t + p.voice });
       }
     },
   };

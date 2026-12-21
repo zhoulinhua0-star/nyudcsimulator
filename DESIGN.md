@@ -103,6 +103,17 @@ pushes in slowly; lines appear as centred subtitles word by word with a soft voi
 of one- or two-word prompts with ringed key glyphs at the lower right (the convention Rockstar's games use), and
 highlighting one previews the full line you would say.
 
+Character model: everyone is built from one rounded, smooth-shaded figure with a hooded torso, a head with hair
+styles, arms that bend at the elbow and legs that bend at the knee (src/figure.js). Still procedural low-poly, in
+the manner of the Stanford simulator's character, not a sculpted GTA model.
+The street: bikes in a rack by the door (E to ride, W to pedal, Shift faster, F bell, E off; bikes stay outside),
+people walking both pavements of L Street, and two neighbours with a tent on the south side, shown plainly.
+City sound outside (traffic bed, passing sirens, horns, voices), all synthesised; silent inside the building and
+nearly so inside the Domino's.
+Domino's: the east bay is an open doorway into a real room (counter, ovens, menu board, tables, a clerk). E at the
+counter orders through the same staged conversation; the food goes in hand and Q eats it.
+Ms. Drame, the academic advisor, is on the 2nd floor by the counter: warm, and on the student's side.
+
 Mechanics built: breakable glass on every street-front pane (break out of a dorm room and you fall to L Street),
 mattresses you can carry anywhere, the punching bag, elevators to every floor.
 Left out on purpose: instructors' names on whiteboards (real people, public site). Course names only.

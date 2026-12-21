@@ -17,6 +17,7 @@ const SAY = {
   energy: n => `${n}. No wings, but you run faster and jump higher for 45 seconds.`,
   water: n => `${n}. The responsible choice. Nothing happens.`,
   snack: n => `${n}. Dinner is served.`,
+  pizza: n => `${n}. Still hot. For a moment, everything is fine.`,
 };
 const slot = (m, k) => { const cols = 3, col = k % cols, row = Math.floor(k / cols); return [0.2 + col * (m.w - 0.4) / (cols - 1), 1.55 - row * 0.33]; }; // metres from the machine's corner
 
@@ -81,14 +82,14 @@ export function createVending({ group, floorY, frontZ, origin, player, audio, to
   async function consume() {
     const it = have[0]; if (!it || sipping) return;
     sipping = true; show();
-    const isCan = it.shape === 'can', geo = isCan ? new THREE.CylinderGeometry(0.04, 0.04, 0.15, 12) : new THREE.BoxGeometry(0.15, 0.19, 0.045);
+    const isCan = it.shape === 'can', geo = isCan ? new THREE.CylinderGeometry(0.04, 0.04, 0.15, 12) : it.shape === 'slice' ? new THREE.CylinderGeometry(0.13, 0.13, 0.02, 3) : new THREE.BoxGeometry(0.15, 0.19, 0.045);
     const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: it.col })); mesh.layers.set(NO_CAST);
-    mesh.position.set(0, -0.66, -0.07); mesh.rotation.x = isCan ? 0 : 0.3; player.limbs.armR.add(mesh);
+    mesh.position.set(0, -0.02, -0.05); mesh.rotation.x = isCan ? 0 : 0.3; player.limbs.hand.add(mesh);
     if (isCan) audio.fizz();
     await tween(0.45, t => { player.state.sip = t; });
     for (let k = 0; k < (isCan ? 3 : 2); k++) { audio.gulp(isCan); await tween(0.42, t => { player.state.sip = 1 + Math.sin(t * Math.PI) * 0.12; }, false); }
     await tween(0.4, t => { player.state.sip = 1 - t; });
-    player.state.sip = 0; player.limbs.armR.remove(mesh); geo.dispose(); mesh.material.dispose();
+    player.state.sip = 0; player.limbs.hand.remove(mesh); geo.dispose(); mesh.material.dispose();
     have.shift(); sipping = false; show();
     toast(SAY[it.fx](it.name));
     if (it.fx === 'energy') { player.state.boost = 1.35; player.state.jumpV = 6.6; boostEnd = performance.now() + 45000; }
@@ -97,6 +98,7 @@ export function createVending({ group, floorY, frontZ, origin, player, audio, to
   chip.addEventListener('click', consume);
   return {
     near, consume, get holding() { return have.length; },
+    give(it) { have.push(it); show(); }, // food from somewhere else (the Domino's counter)
     async open(m) {
       title.textContent = m.title;
       list.innerHTML = m.items.map((it, k) => `<button data-v="${k}"><i style="background:${it.col}"></i><span>${it.name}</span><em>$${it.price.toFixed(2)}</em></button>`).join('');

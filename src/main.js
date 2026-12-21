@@ -12,6 +12,8 @@ import { createPlayer } from './player.js';
 import { createPeople, LABEL } from './people.js';
 import { buildInterior, FLOOR_LIST, label } from './interior.js';
 import { createVending } from './vending.js';
+import { createStreet } from './street.js';
+import { makePerson, pose } from './figure.js';
 import { createWorld, createAudio, createGlass } from './game.js';
 import { buildNYU, buildDominos, NYU_ID, DOMINOS_ID } from './nyu.js';
 import { installDebug } from './debug.js';
@@ -76,7 +78,13 @@ async function main() {
   const shadows = createShadows(renderer, scene);
   shadows.on = opts.shadows;
 
-  const world = createWorld({ heightAt, buildings, blockers: dominos ? [dominos.blocker] : [], interior, skipId: NYU_ID });
+  const shop = dominos?.shop || null, street = createStreet({ scene, nyu, shopFront: shop ? shop.zf : nyu.front[1] + 28 });
+  if (shop) { // open the wall where the shop is, and put someone behind the counter
+    buildings.material.uniforms.uCut.value.set(...shop.cut);
+    const clerk = makePerson({ top: '#0b5fa5', legs: '#23252c', skin: '#c98f66', hair: '#3b2a1e', style: 'short', hood: false }); clerk.pack.visible = false;
+    clerk.group.position.set(shop.staff[0], 0, shop.staff[1]); pose(clerk, { phase: 0, amp: 0, t: 0 }); dominos.group.add(clerk.group);
+  }
+  const world = createWorld({ heightAt, buildings, blockers: [...(dominos ? [dominos.blocker] : []), ...street.blockers], interior, skipId: NYU_ID, shop });
   const player = createPlayer({ camera, dom: canvas, world });
   scene.add(player.rig);
   world.focus = player.pos;
@@ -102,6 +110,10 @@ async function main() {
   };
   const action = () => { // what E would do right now: [label, function]
     if (busy) return null;
+    if (player.state.ride) return ['Get off the bike', () => { street.dismount(player); audio.tick(300); }];
+    const bike = !held && !where.inside && street.nearBike(player.pos);
+    if (bike) return ['Ride the bike', () => { street.mount(bike, player); audio.bell(); toast('W to pedal, Shift to go faster, F rings the bell, E gets off.'); }];
+    if (shop && world.inShop(player.pos) && Math.hypot(player.pos.x - shop.till[0], player.pos.z - shop.till[1]) < 1.7) return ['Order at the counter', () => order()];
     if (interior.atLift(player.pos)) return ['Take the elevator', openLift];
     const who = where.inside && people.near(player.pos, where.level);
     if (who) return [`Talk to ${who.name}`, () => talk(who)];
@@ -191,7 +203,7 @@ async function main() {
   };
   const choose = opts => new Promise(res => {
     let hi = -1;
-    optsEl.innerHTML = opts.map((o, k) => `<button data-k="${k}"${o.topic === 'bye' ? ' class="leave"' : ''}><i>${k + 1}</i><span>${esc(LABEL[o.topic])}</span></button>`).join('');
+    optsEl.innerHTML = opts.map((o, k) => `<button data-k="${k}"${o.topic === 'bye' ? ' class="leave"' : ''}><i>${k + 1}</i><span>${esc(o.label || LABEL[o.topic])}</span></button>`).join('');
     optsEl.classList.add('on');
     const mark = k => { hi = k; [...optsEl.children].forEach((b, j) => b.classList.toggle('hi', j === k)); sayEl.textContent = k < 0 ? '' : `“${opts[k].text}”`; sayEl.classList.toggle('on', k >= 0); };
     moveLine = d => { mark(hi < 0 ? (d > 0 ? 0 : opts.length - 1) : (hi + d + opts.length) % opts.length); audio.tick(480); };
@@ -230,6 +242,32 @@ async function main() {
       line = people.reply(p, o.topic, ctx()) + (turn === 3 ? ' ' + people.reply(p, 'done', ctx()) : '');
     }
     body.classList.remove('talking'); optsEl.classList.remove('on'); p.talking = false; talking = false; release();
+    return heard;
+  }
+  // ordering at the Domino's counter, staged exactly like any other conversation
+  const MENU = [['Pepperoni', 'Can I get a pepperoni pizza, please?', 'pepperoni pizza', 7.99, '#c8102e'], ['Cheese', 'One cheese pizza, please.', 'cheese pizza', 6.99, '#e8c45a'], ['Wings', 'Could I get an order of wings?', 'wings', 8.99, '#b5651d'], ['Bread twists', 'Just the bread twists, thanks.', 'bread twists', 5.99, '#d9b98a']];
+  const any = a => a[Math.floor(Math.random() * a.length)];
+  async function order(script) {
+    if (busy) return;
+    hold(); document.exitPointerLock?.(); talking = true;
+    const from = player.state.camYaw, pitch0 = player.state.camPitch, view = Math.PI + 0.4; player.state.yaw = Math.PI; // face the counter (south)
+    tween(0.7, t => { player.state.camYaw = from + Math.atan2(Math.sin(view - from), Math.cos(view - from)) * t; player.state.camPitch = pitch0 + (-0.18 - pitch0) * t; });
+    body.classList.add('talking'); subLine.textContent = ''; subWho.textContent = ''; await tween(0.45, () => {});
+    const who = "Domino's", heard = [];
+    const line = async (text, wait = 0) => { heard.push(text); await say(who, text, 205, wait); };
+    await line(any(["Welcome to Domino's. What can I get you?", 'Hey! NYU, right? What are we having?', "Hi there. What'll it be tonight?", 'Back again? I respect it. What do you want?']));
+    const opts = [...MENU.map(m => ({ label: m[0], text: m[1], item: m })), { topic: 'bye', label: 'Never mind', text: any(['Actually, never mind. Sorry!', 'I just remembered I have no money. Bye!']) }];
+    const o = script != null ? opts[script] : await choose(opts);
+    await say('You', o.text, 0, Math.min(1.4, 0.45 + o.text.length * 0.014));
+    if (o.item) {
+      const [, , name, price, col] = o.item;
+      await line(any([`One ${name}, coming right up. That's $${price}.`, `${name[0].toUpperCase() + name.slice(1)}. Good choice. $${price}, and give me a minute.`, `$${price} for the ${name}. It's going in the oven now.`]), 0.5);
+      subWho.textContent = ''; subLine.textContent = '· · ·'; audio.hum(1.8); await tween(1.9, () => {});
+      audio.ding(); await line(any(["Order up. Careful, it's hot.", 'Here you go. See you tomorrow, probably.', 'All yours. Tell your roommates we said hi.']), 1.1);
+      vend.give({ name, col, shape: 'slice', fx: 'pizza' });
+    } else await line(any(['No problem. We are open late.', 'Sure. You know where to find us.']), 0.9);
+    body.classList.remove('talking'); optsEl.classList.remove('on'); talking = false; release();
+    if (o.item) toast(`You have ${o.item[2]}. Press Q to eat.`);
     return heard;
   }
   const talkCamera = dt => { // a slow push-in while you talk
@@ -293,6 +331,8 @@ async function main() {
     if (fc) { camera.position.set(...fc.pos); camera.lookAt(...fc.at); }
     where = interior.update(player.pos, Math.min(dt, 0.05));
     runTweens(Math.min(dt, 0.05)); vend.update(); people.update(Math.min(dt, 0.05), player.pos, where.level);
+    street.update(Math.min(dt, 0.05), player.pos, !where.inside || where.level === 0 || where.level === 2);
+    audio.city(dt, mode === 'title' ? 0.45 : where.inside ? 0 : world.inShop(player.pos) ? 0.08 : 1); // the city is loud; indoors it is silent
     glass.update(Math.min(dt, 0.05));
     sky.update(camera.position); trees.update(camera.position);
     shadows.update(mode === 'title' ? look : player.pos);
@@ -319,17 +359,17 @@ async function main() {
   menu.addEventListener('click', e => { if (e.target === menu) menu.close(); }); // click the backdrop to close
   document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement && mode === 'play' && player.state.active && !coarse) openMenu(); });
   canvas.addEventListener('click', () => { if (mode === 'play' && !menu.open && !coarse && document.pointerLockElement !== canvas) { player.state.active = true; lock(); } });
-  canvas.addEventListener('mousedown', e => { if (e.button === 0 && document.pointerLockElement === canvas && mode === 'play') glass.hit(); });
+  canvas.addEventListener('mousedown', e => { if (e.button === 0 && document.pointerLockElement === canvas && mode === 'play' && !player.state.ride) glass.hit(); });
   const cycle = () => { const order = ['auto', 'third', 'first']; setCam(order[(order.indexOf(opts.camera) + 1) % 3]); toast(`Camera: ${{ auto: 'auto', third: 'third person', first: 'first person' }[opts.camera]}`); };
   addEventListener('keydown', e => {
     if (e.repeat || menu.open || busy || mode !== 'play') return;
-    if (e.code === 'KeyF') glass.hit();
+    if (e.code === 'KeyF') { if (player.state.ride) audio.bell(); else glass.hit(); }
     else if (e.code === 'KeyE') action()?.[1]();
     else if (e.code === 'KeyQ') vend.consume();
     else if (e.code === 'KeyV') cycle();
     else if (e.code === 'KeyM' || e.code === 'KeyP') openMenu();
   });
-  $('t-hit').addEventListener('click', () => glass.hit());
+  $('t-hit').addEventListener('click', () => (player.state.ride ? audio.bell() : glass.hit()));
   $('t-use').addEventListener('click', () => action()?.[1]());
   $('t-jump').addEventListener('click', () => player.jump());
   $('t-menu').addEventListener('click', openMenu);
@@ -349,7 +389,7 @@ async function main() {
 
   const info = { buildings: buildings.stats, trees: trees.stats, lamps: ground.lamps.length, panes: panes.length };
   installDebug({ renderer, frame, player, heightAt, info });
-  Object.assign(window.toolkit, { glass, setTime, play, panes, interior, world, action, useLift, vend, people, talk, state: () => mode });
+  Object.assign(window.toolkit, { glass, setTime, play, panes, interior, world, action, useLift, vend, people, talk, order, street, shop, state: () => mode });
 
   let last = performance.now();
   renderer.setAnimationLoop(t => { frame(Math.min(0.1, (t - last) / 1000)); last = t; });

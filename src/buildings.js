@@ -179,7 +179,7 @@ function buildingMaterial() {
   return new THREE.ShaderMaterial({
     side: THREE.DoubleSide,
     vertexColors: true,
-    uniforms: { ...U, uTrim: { value: new THREE.Color(palette.trim) }, uBase: { value: new THREE.Color(palette.base) }, uGlass: { value: new THREE.Color(palette.glass) } },
+    uniforms: { ...U, uTrim: { value: new THREE.Color(palette.trim) }, uBase: { value: new THREE.Color(palette.base) }, uGlass: { value: new THREE.Color(palette.glass) }, uCut: { value: new THREE.Vector4(0, 0, 0, 0) } },
     vertexShader: /* glsl */`
       attribute vec4 aFac, aStyle;
       varying vec3 vWorld, vN, vCol; varying vec4 vFac, vStyle;
@@ -188,9 +188,10 @@ function buildingMaterial() {
         gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0);
       }`,
     fragmentShader: /* glsl */`${LIGHT}${FOG}
-      uniform vec3 uTrim, uBase, uGlass, uSkyMid; uniform float uNight;
+      uniform vec3 uTrim, uBase, uGlass, uSkyMid; uniform float uNight; uniform vec4 uCut;
       varying vec3 vWorld, vN, vCol; varying vec4 vFac, vStyle;
       void main() {
+        if (vWorld.y < 3.02 && vWorld.x > uCut.x && vWorld.x < uCut.z && vWorld.z > uCut.y && vWorld.z < uCut.w) discard; // a shop you can walk into
         vec3 n = normalize(vN), col = vCol, emis = vec3(0.0);
         float u = vFac.x, v = vFac.y, top = vFac.z, kind = vFac.w;
         if (kind > 0.5) {
