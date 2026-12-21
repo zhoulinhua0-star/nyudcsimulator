@@ -242,9 +242,9 @@ export function buildInterior({ nyu, panes }) {
     wz(4.2, -9, 3.8, [0, -6.4]); wx(3.8, -XI, 4.2); wx(-3.8, -XI, 4.2); wx(-9, -XI, XI, [5.3]);
     wx(10.4, -XI + 3.9, XI, [-2, 5]); wz(1.5, 10.4, ZN); wall(CORE, 6.2, XI, 10.4 - T / 2); wall(CORE, -9 + T / 2, XI, -3.6);
     classroom('B205 · Writing as Exploration', -XI, -3.8, 4.2, 3.8, 'w', ['Writing as Exploration', 'Draft 3 is due. So is draft 2.']);
-    classroom('B206', -XI, -9, 4.2, -3.8, 'w', ['The One Elective', 'You picked this. Remember that.']);
-    classroom('B201', -XI, 10.4, 1.5, ZN, 'w', ['Global Works', 'Week 9: still Antiquity']);
-    classroom('B202', 1.5, 10.4, XI, ZN, 'e', ['Arts and Culture', 'Slides will not be posted']);
+    classroom('B206', -XI, -9, 4.2, -3.8, 'w', ['Study room', 'Booked by nobody. Used by everybody.']);
+    classroom('B201', -XI, 10.4, 1.5, ZN, 'w', ['Office hours', 'Nobody ever comes. Be the first.']);
+    classroom('B202', 1.5, 10.4, XI, ZN, 'e', ['Free period', 'Write something. Everyone does.']);
     room('Staff room', -XI, -ZN, XI, -9); furn(-2, 0.69, -13.5, 2.5, 0.74, -11.5, C.wood); furn(-7.5, 0, -ZN + 0.1, -4.5, 0.85, -ZN + 0.7, '#5b4a7a');
     room('Hallway', 4.2, -9, CORE, 10.4); room('Piano hall', -4.9, 3.8, 4.2, 10.4);
     furn(-2.7, 0, 3.92, -0.9, 1.02, 4.62, '#cfc5ae'); b(-2.8, 0.96, 3.9, -0.8, 1.06, 4.7, '#d9d0ba'); b(-2.2, 0, 4.8, -1.4, 0.48, 5.15, '#cfc5ae'); L.walls.push([-2.2, 4.8, -1.4, 5.15]);
@@ -257,7 +257,7 @@ export function buildInterior({ nyu, panes }) {
     const { L, b, wx, wz, furn, room, table, chair, classroom, toilets, whiteboard } = makeLevel(-1, C.vinyl);
     wx(-3.8, -XI, XI, [-7, 3.4], C.wall, 1.5); wz(2.6, -ZN, -3.8); wz(4.2, -10.5, -3.8, [-5.4, -9.0]); wx(-7.2, 4.2, XI); wx(-10.5, 2.6, XI, [3.4]);
     toilets("Men's room", 4.2, -7.2, XI, -3.8); toilets("Women's room", 4.2, -10.5, XI, -7.2);
-    classroom('B109', 2.6, -ZN, XI, -10.5, 'e', ['B109 · The One Elective', 'Also: every event, ever']);
+    classroom('B109', 2.6, -ZN, XI, -10.5, 'e', ['International Economics', 'Dr. Volpe · the one elective']);
     room('Hallway', 2.6, -10.5, 4.2, -3.8); room('Open space', -XI, -3.8, CORE, ZN);
     table(0.8, -0.9, 2.8, 0.9); for (const z of [-0.45, 0.45]) { chair(0.45, z, 'w'); chair(3.15, z, 'e'); }
     // auditorium: the speaker is at the bottom (west), the rows step up toward the back
@@ -311,7 +311,7 @@ export function buildInterior({ nyu, panes }) {
     wz(3.2, -ZN, -3.8, [-7]); wz(5.0, -ZN, -3.8, [-5.6, -11.5]); wx(-8.6, 5.0, XI);
     toilets("Men's room", 5.0, -8.6, XI, -3.8); toilets("Women's room", 5.0, -ZN, XI, -8.6);
     room('Hallway', 3.2, -ZN, 5.0, -3.8); room('3rd floor landing', -XI, -3.8, CORE, 3.8);
-    classroom('Classroom · Global Works / Arts and Culture', -XI, -ZN, 3.2, -3.8, 'n', ['Global Works', 'Then Arts and Culture. Same room. Same seat.']);
+    classroom('Classroom · Global Works / Arts and Culture', -XI, -ZN, 3.2, -3.8, 'n', ['Global Works · Dr. Cheng', 'Then Arts and Culture · Dr. Rubin. Same seat.']);
     // the reading room: a seminar table, a seat and a small desk each along both sides, a lectern with a mic
     room('Reading room', -XI, 3.8, XI, ZN);
     table(-3.4, 8.7, 3.4, 10.3, '#8a6f4d');

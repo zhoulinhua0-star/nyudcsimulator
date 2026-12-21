@@ -103,10 +103,10 @@ check('hud', 'subtitle sits above the choices', async () => {
   const sub = rect('sub'), top = Math.min(...[...$('opts').children].map(b => b.getBoundingClientRect().top));
   await leaveTalk(t); return (sub.bottom <= top + 1 && sub.top >= 0) || `subtitle ${Math.round(sub.top)}–${Math.round(sub.bottom)}, choices start ${Math.round(top)}`;
 });
-const HUD = ['minimap', 'gear', 'clock', 'online', 'place', 'stats', 't-cam', 't-menu', 't-chat', 't-use', 't-hit', 't-jump', 't-drop', 'chat-log', 'toast', 'hand'];
+const HUD = ['minimap', 'gear', 'clock', 'online', 'place', 'stats', 't-cam', 't-menu', 't-chat', 't-use', 't-hit', 't-jump', 't-drop', 't-alt', 'chat-log', 'toast', 'hand'];
 check('hud', 'nothing on the HUD overlaps, with every chip showing', async () => {
   await fresh(); T().fakeOnline(); const [x, z] = T().nyu.front; T().go(x, z + 4, 0.6); await settle();
-  $('stats').classList.add('on'); $('t-drop').hidden = false; $('hand-text').textContent = 'Eat the pepperoni pizza  (+2)'; $('hand').classList.add('on'); T().chatLine('Sam', 'is anyone on the 9th floor right now, asking for a friend', false); T().toast('A long toast, the longest the game ever shows, about your knees and L Street.'); await sleep(700);
+  $('stats').classList.add('on'); $('t-drop').hidden = false; if ($('t-alt')) $('t-alt').hidden = false; $('hand-text').textContent = 'Eat the pepperoni pizza  (+2)'; $('hand').classList.add('on'); T().chatLine('Sam', 'is anyone on the 9th floor right now, asking for a friend', false); T().toast('A long toast, the longest the game ever shows, about your knees and L Street.'); await sleep(700);
   const bad = clashes(HUD), off = HUD.filter(id => $(id) && shown(id) && !onScreen(rect(id)));
   $('stats').classList.remove('on'); $('t-drop').hidden = true; $('hand').classList.toggle('on', T().vend.holding > 0);
   return (!bad.length && !off.length) || `overlap: ${bad.join(', ')} off screen: ${off.join(', ')}`;
@@ -564,6 +564,39 @@ check('review', 'on a phone, the hints do not name keys', async () => {
 check('review', 'Dr. Rubin is not a target', async () => {
   await fresh(); calm(); const p = T().people.people.find(q => q.wheelchair); if (!faceUp(p)) return 'nowhere to stand'; const r = T().hitAnything(); T().step(60); const g = p.grudge; calm();
   return (r !== 'person' && !g) || `result ${r}, grudge ${g}`;
+});
+
+// ---- rooms and the people in them
+// is this line one of theirs on that topic? (lines can carry {day} and the like, filled in when spoken)
+const inPool = (p, topic, line) => T().people.pool(p, topic).some(l => new RegExp('^' + l.replace(/[.*+?^$()|[\]\\]/g, '\\$&').replace(/\{\w+\}/g, '.+') + '$').test(line));
+const person = id => T().people.people.find(p => p.id === id);
+const roomOf = p => { const [x, y, z] = whereIs(p); return T().interior.roomAt({ x, y, z }); };
+check('rooms', 'each professor waits in their own classroom, with their subject, and does not wander', async () => {
+  await fresh(); calm(); const I = T().interior, [ox, oz] = T().nyu.centre, bad = [];
+  for (const [id, name, subject, room, level] of [['volpe', 'Dr. Volpe', 'International Economics', /^B109/, -1], ['sam', 'Professor Sam', 'Writing as Exploration', /^B205/, -2], ['cheng', 'Dr. Cheng', 'Global Works', /^Classroom/, 2], ['rubin', 'Dr. Rubin', 'Arts and Culture', /^Classroom/, 2]]) {
+    const p = person(id); if (!p) { bad.push(`${name} is missing`); continue; }
+    const y = I.Y(p.level), inWall = [[0, 0], [0.35, 0], [-0.35, 0], [0, 0.35], [0, -0.35]].some(([a, b]) => I.solid(p.g.position.x + ox + a, y + 1, p.g.position.z + oz + b, y));
+    if (p.name !== name || p.subject !== subject || p.level !== level || !room.test(roomOf(p)) || p.beat || inWall) bad.push(`${name}: "${p.name}", ${p.subject}, level ${p.level}, in "${roomOf(p)}", walks ${!!p.beat}, in something ${inWall}`); }
+  const boards = ['B201', 'B202', 'B206'].length; return !bad.length || bad.join('; ');
+});
+check('rooms', 'a name shows over someone\'s head when you are near, and not from across the floor', async () => {
+  await fresh(); calm(); const p = who('peer'); if (!faceUp(p)) return 'nowhere to stand'; T().step(5); const near = !!p.tag && p.tag.visible;
+  T().player.go(...clearSpotFar(p)); T().step(5); const d = Math.hypot(T().player.pos.x - whereIs(p)[0], T().player.pos.z - whereIs(p)[2]), far = !!p.tag && p.tag.visible;
+  return (near && (d < 7 || !far)) || `shown when near ${near}; shown at ${d.toFixed(1)} m ${far}`;
+});
+check('rooms', 'the second button fist-bumps a student, waves to staff, and is left hanging by someone you hit', async () => {
+  await fresh(); calm(); const out = [], bad = [];
+  for (const [role, verb, kind] of [['peer', 'Bump', 'bump'], ['staff', 'Wave', 'wave'], ['prof', 'Wave', 'wave']]) { const p = role === 'prof' ? person('rubin') : who(role); if (!faceUp(p)) { bad.push(`${role}: nowhere to stand`); continue; } await settle(3);
+    const label = $('t-alt').textContent.trim(), vis = shown('t-alt'), a = T().altAction(); if (!a) { bad.push(`${role}: no action`); continue; } a[1](); T().step(3);
+    if (label !== verb || !vis || p.grudge || !inPool(p, kind, said())) bad.push(`${role}: button "${label}" shown ${vis}, grudge ${p.grudge}, said "${said()}"`); T().step(100); await sleep(0); }
+  const p = who('peer'); faceUp(p); T().hitAnything(); T().step(100); await sleep(0); T().altAction()[1](); T().step(3); if (!T().people.pool(p, 'leftHanging').includes(said())) bad.push(`after a hit: "${said()}"`); T().step(100); await sleep(0);
+  street(); await settle(3); if (shown('t-alt')) bad.push('button still showing with nobody near'); calm();
+  return !bad.length || bad.join('; ');
+});
+check('rooms', 'G does what the second button does, and can be rebound like any other key', async () => {
+  await desk(); const p = who('peer'); faceUp(p); key('keydown', 'KeyG'); key('keyup', 'KeyG'); T().step(3); const line = said(); T().step(100); await sleep(0);
+  $('gear').click(); [...$('menu').querySelectorAll('.tabs button')].find(b => b.dataset.tab === 'controls').click(); const row = !!$('m-keys').querySelector('button[data-act="alt"]'); $('menu').close(); await sleep(30); T().step(3); calm();
+  return (T().people.pool(p, 'bump').includes(line) && row) || `said "${line}", rebind row ${row}`;
 });
 
 // ---- the small things

@@ -36,7 +36,7 @@ if (coarse) document.body.classList.add('touch'); // the phone layout hangs off 
 
 const saved = (() => { try { return JSON.parse(localStorage.getItem('nyudc') || '{}'); } catch { return {}; } })();
 const opts = { camera: 'auto', shadows: !coarse, sound: true, street: true, flow: true, mini: true, ...saved };
-opts.keys = { fwd: 'KeyW', back: 'KeyS', left: 'KeyA', right: 'KeyD', run: 'ShiftLeft', jump: 'Space', use: 'KeyE', hit: 'KeyF', drink: 'KeyQ', drop: 'KeyR', cam: 'KeyV', map: 'KeyM', chat: 'Enter', ...(saved.keys || {}) };
+opts.keys = { fwd: 'KeyW', back: 'KeyS', left: 'KeyA', right: 'KeyD', run: 'ShiftLeft', jump: 'Space', use: 'KeyE', hit: 'KeyF', alt: 'KeyG', drink: 'KeyQ', drop: 'KeyR', cam: 'KeyV', map: 'KeyM', chat: 'Enter', ...(saved.keys || {}) };
 const save = () => { try { localStorage.setItem('nyudc', JSON.stringify(opts)); } catch { /* private mode */ } };
 
 async function load(name) {
@@ -427,6 +427,19 @@ async function main() {
     if (k > 0.25) player.rig.visible = true;
   };
   const tUse = $('t-use'), tHit = $('t-hit');
+  // the second thing you can do where you stand, beside Use: the friendly one. [label, function, short verb]
+  const altAction = () => {
+    if (busy || talking || mode !== 'play' || player.state.ride) return null;
+    const who = where.inside && people.near(player.pos, where.level);
+    if (who) { const bump = who.role === 'peer' || who.role === 'maker'; return [bump ? `Fist bump ${who.name}` : `Wave to ${who.name}`, () => {
+      const g = people.greet(who, ctx(), player.pos); player.state.greet = 1; player.state.wave = !bump;
+      player.state.yaw = Math.atan2(-(who.g.position.x + nyu.centre[0] - player.pos.x), -(who.g.position.z + nyu.centre[1] - player.pos.z));
+      if (g.kind === 'bump') audio.thud(); else audio.tick(g.kind === 'wave' ? 620 : 240); bark(who.name, g.line, who.voice);
+    }, bump ? 'Bump' : 'Wave']; }
+    return rooms?.alt(player.pos, where) || null;
+  };
+  const doAlt = () => { altAction()?.[1](); };
+  let rooms = null;
   // what a swing would land on, in the order it is tried: a person, the clerk over the counter, glass, the bag, a vending machine
   const facing = (x, z, reach) => { const dx = x - player.pos.x, dz = z - player.pos.z, d = Math.hypot(dx, dz); return d < reach && (d < 0.7 || (dx * player.fwd.x + dz * player.fwd.z) / d > 0.25); };
   const hitTarget = () => (where.inside && people.target(player.pos, player.fwd, where.level)) || null, clerkNear = () => !!shop && world.inShop(player.pos) && facing(shop.staff[0], shop.staff[1], 2.6);
@@ -453,8 +466,8 @@ async function main() {
     if (name !== placeName) { placeName = name; $('place').classList.toggle('on', !!name); if (name) $('place').textContent = name; }
     const act = mode === 'play' && action(), hit = !act && !busy && mode === 'play' && (glass.target() ? 'Break the glass' : interior.bagNear(p) ? 'Hit the bag' : '');
     $('prompt').classList.toggle('on', !!(act || hit));
-    if (act || hit) { $('prompt-more').textContent = act && act[2] ? `${keyName(opts.keys.drop)}  drop it here` : ''; $('prompt-key').textContent = keyName(act ? opts.keys.use : opts.keys.hit); $('prompt-text').textContent = act ? act[0] : hit; }
-    if (mode === 'play') { const use = act ? act[3] : 'Use', hv = hitVerb(); if (tUse.textContent !== use) tUse.textContent = use; tUse.classList.toggle('idle', !act); if (tHit.textContent !== hv) tHit.textContent = hv; $('t-drop').hidden = !(act && act[2]); }
+    if (act || hit) { { const alt = altAction(); $('prompt-more').textContent = act && act[2] ? `${keyName(opts.keys.drop)}  drop it here` : alt ? `${keyName(opts.keys.alt)}  ${alt[0]}` : ''; } $('prompt-key').textContent = keyName(act ? opts.keys.use : opts.keys.hit); $('prompt-text').textContent = act ? act[0] : hit; }
+    if (mode === 'play') { const use = act ? act[3] : 'Use', hv = hitVerb(); if (tUse.textContent !== use) tUse.textContent = use; tUse.classList.toggle('idle', !act); if (tHit.textContent !== hv) tHit.textContent = hv; $('t-drop').hidden = !(act && act[2]); const alt = altAction(); $('t-alt').hidden = !alt; if (alt && $('t-alt').textContent !== alt[2]) $('t-alt').textContent = alt[2]; }
     if (performance.now() - toastAt > 3200) $('toast').classList.remove('on');
     const h = Math.floor(clock.hour), m = Math.floor((clock.hour - h) * 60);
     $('clock').textContent = `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
@@ -544,6 +557,7 @@ async function main() {
     else if (e.code === K.use) action()?.[1]();
     else if (e.code === K.drink) vend.consume();
     else if (e.code === K.drop) doDrop();
+    else if (e.code === K.alt) doAlt();
     else if (e.code === K.cam) cycle();
     else if (e.code === K.chat) { e.preventDefault(); openChat(); }
     else if (e.code === 'KeyP') openMenu();
@@ -556,7 +570,7 @@ async function main() {
   const down = (id, fn) => $(id).addEventListener('pointerdown', e => { e.preventDefault(); fn(); });
   down('t-hit', doHit); down('t-jump', () => player.jump());
   for (const type of ['pointerup', 'pointercancel', 'pointerleave']) $('t-jump').addEventListener(type, () => player.jumpEnd()); // let go early for a hop
-  tap($('t-use'), doUse); tap($('t-drop'), doDrop);
+  tap($('t-use'), doUse); tap($('t-drop'), doDrop); tap($('t-alt'), doAlt);
   tap($('t-menu'), openMenu); tap($('t-cam'), cycle);
 
   // ---- your character, and other people
@@ -589,8 +603,8 @@ async function main() {
   $('b-online').addEventListener('click', () => { play(); toast('Going online. Anyone else playing right now will appear as they connect.'); goOnline(); });
 
   // ---- keys you can change, the minimap and full map, settings tabs, campus chat
-  const KEYS0 = { fwd: 'KeyW', back: 'KeyS', left: 'KeyA', right: 'KeyD', run: 'ShiftLeft', jump: 'Space', use: 'KeyE', hit: 'KeyF', drink: 'KeyQ', drop: 'KeyR', cam: 'KeyV', map: 'KeyM', chat: 'Enter' };
-  const KEY_ROWS = [['Move', ['fwd', 'Forward'], ['back', 'Back'], ['left', 'Left'], ['right', 'Right'], ['run', 'Run'], ['jump', 'Jump']], ['Do', ['use', 'Use, talk, ride'], ['hit', 'Hit, ring the bell'], ['drink', 'Drink or eat'], ['drop', 'Drop what you carry']], ['Camera', ['cam', 'Next view']], ['World', ['map', 'Open map']], ['Online', ['chat', 'Campus chat']]];
+  const KEYS0 = { fwd: 'KeyW', back: 'KeyS', left: 'KeyA', right: 'KeyD', run: 'ShiftLeft', jump: 'Space', use: 'KeyE', hit: 'KeyF', alt: 'KeyG', drink: 'KeyQ', drop: 'KeyR', cam: 'KeyV', map: 'KeyM', chat: 'Enter' };
+  const KEY_ROWS = [['Move', ['fwd', 'Forward'], ['back', 'Back'], ['left', 'Left'], ['right', 'Right'], ['run', 'Run'], ['jump', 'Jump']], ['Do', ['use', 'Use, talk, ride'], ['hit', 'Hit, ring the bell'], ['alt', 'Fist bump, wave, nap'], ['drink', 'Drink or eat'], ['drop', 'Drop what you carry']], ['Camera', ['cam', 'Next view']], ['World', ['map', 'Open map']], ['Online', ['chat', 'Campus chat']]];
   const keyName = c => ({ ShiftLeft: 'L Shift', ShiftRight: 'R Shift', ControlLeft: 'L Ctrl', AltLeft: 'L Alt', Space: 'Space', Enter: 'Enter', Backquote: '`', Slash: '/', ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→' }[c] || c.replace(/^Key|^Digit/, ''));
   const showKeys = () => {
     $('m-keys').innerHTML = KEY_ROWS.map(([title, ...rows]) => `<h3>${title}</h3>` + rows.map(([act, label]) => `<div class="key"><span>${label}</span><button data-act="${act}">${keyName(opts.keys[act])}</button></div>`).join('')).join('');
@@ -671,7 +685,7 @@ async function main() {
 
   const info = { traffic: traffic.count, cars: cars.count, buildings: buildings.stats, trees: trees.stats, lamps: ground.lamps.length, panes: panes.length };
   installDebug({ renderer, frame, player, heightAt, info });
-  Object.assign(window.toolkit, { nyu, heat, confront, confronts: () => confronts, escorts: () => opts.escorts || 0, hitAnything, ban: () => banLeft, bark, nyuId: NYU_ID, camera, buildings, endDrop, toast, chatLine, fakeOnline: () => { online ||= { count: 1, say: t => chatLine(cleanLook(opts.look).name, t, true), update() {}, relook() {}, leave() {} }; $('chat-n').textContent = 1; }, press: id => ({ 't-use': doUse, 't-hit': doHit, 't-drop': doDrop, 't-jump': () => player.jump() })[id]?.(), glass, setTime, play, panes, interior, world, action, useLift, vend, people, talk, order, street, shop, drop: () => drop, state: () => mode });
+  Object.assign(window.toolkit, { nyu, altAction, heat, confront, confronts: () => confronts, escorts: () => opts.escorts || 0, hitAnything, ban: () => banLeft, bark, nyuId: NYU_ID, camera, buildings, endDrop, toast, chatLine, fakeOnline: () => { online ||= { count: 1, say: t => chatLine(cleanLook(opts.look).name, t, true), update() {}, relook() {}, leave() {} }; $('chat-n').textContent = 1; }, press: id => ({ 't-use': doUse, 't-hit': doHit, 't-drop': doDrop, 't-jump': () => player.jump() })[id]?.(), glass, setTime, play, panes, interior, world, action, useLift, vend, people, talk, order, street, shop, drop: () => drop, state: () => mode });
 
   let last = performance.now();
   renderer.setAnimationLoop(t => { frame(Math.min(0.1, (t - last) / 1000)); last = t; });

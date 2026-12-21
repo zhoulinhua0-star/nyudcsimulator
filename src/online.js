@@ -12,7 +12,7 @@ export function cleanLook(o = {}) {
   return { name: String(o.name || 'Student').replace(/[^\p{L}\p{N} .'-]/gu, '').slice(0, 20) || 'Student', top: c(o.top, '#57068c'), legs: c(o.legs, '#23252c'), skin: c(o.skin, '#d9a784'), hair: c(o.hair, '#2a2220'),
     style: STYLES.includes(o.style) ? o.style : 'short', hood: o.hood !== false, build: o.build === 0.92 || o.build === 1.06 ? o.build : 1 };
 }
-function nameTag(text) {
+export function nameTag(text) {
   const c = document.createElement('canvas'); c.width = 512; c.height = 96; const x = c.getContext('2d');
   x.font = '600 44px "Avenir Next", "Helvetica Neue", Arial, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
   x.lineWidth = 8; x.strokeStyle = 'rgba(10,6,18,0.75)'; x.strokeText(text, 256, 50); x.fillStyle = '#ffffff'; x.fillText(text, 256, 50);

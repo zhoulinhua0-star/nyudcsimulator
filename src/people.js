@@ -11,6 +11,7 @@ import * as THREE from 'three';
 import { makePerson } from './player.js';
 import { pose } from './figure.js';
 import { paint, solidMaterial } from './look.js';
+import { nameTag } from './online.js';
 
 const pick = a => a[Math.floor(Math.random() * a.length)];
 const shuffle = a => { const b = [...a]; for (let i = b.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [b[i], b[j]] = [b[j], b[i]]; } return b; };
@@ -31,7 +32,11 @@ export function cast() {
     { id: 'guard', name: 'Security guard', role: 'guard', level: 0, x: 5.5, z: 9.6, yaw: Math.PI * 0.85, seated: true, look: look({ top: '#1f2a44', legs: '#161a24' }) },
     { id: 'cheng', name: 'Dr. Cheng', role: 'prof', subject: 'Global Works', level: 2, x: -2.6, z: -14.1, yaw: Math.PI, look: look({ top: '#3a3f4a', legs: '#23252c' }) },
     { id: 'sam', name: 'Professor Sam', role: 'prof', subject: 'Writing as Exploration', level: -2, x: -7.4, z: 0.4, yaw: -Math.PI / 2, look: look({ top: '#6d7f5a' }) },
-    { id: 'rubin', name: 'Dr. Rubin', role: 'prof', subject: 'the seminar', level: 2, x: -5.6, z: 11.4, yaw: -Math.PI / 2, wheelchair: true, look: look({ top: '#44506b' }) },
+    // the professors are found in their own classrooms and nowhere else: Cheng and Rubin share the one on the 3rd floor, Sam has B205, Volpe has B109
+    { id: 'rubin', name: 'Dr. Rubin', role: 'prof', subject: 'Arts and Culture', level: 2, x: 1.4, z: -13.6, yaw: Math.PI, wheelchair: true, look: look({ top: '#44506b' }),
+      own: { class: ['This week in Arts and Culture: one painting, ninety minutes. Bring opinions.', 'Look at it for a full minute before you say anything. Then say less than you planned.', 'The slides will not be posted. The painting was not posted either. You had to go and see it.'] } },
+    { id: 'volpe', name: 'Dr. Volpe', role: 'prof', subject: 'International Economics', level: -1, x: 7.1, z: -12.9, yaw: Math.PI / 2, look: look({ top: '#5a4632', legs: '#2f3440', style: 'short', hair: '#8a8a8a' }),
+      own: { class: ['Supply, demand, and why a slice costs what it costs across the street.', 'Today: comparative advantage. You are comparatively advantaged at arriving late.', 'International Economics. Yes, you chose it. No, you cannot return it.', 'Everything is a trade-off. Including this conversation.'], hi: ['Ah, a market participant.', 'Good {day}. Did you bring a calculator, or only optimism?', 'Hello. The elective welcomes you.'] } },
     { id: 'drame', name: 'Ms. Drame', role: 'advisor', level: 1, x: -2.1, z: 8.7, yaw: Math.PI, mood: 'bright', look: look({ skin: '#6b4630', hair: '#1c1917', style: 'bun', top: '#b5536b', legs: '#2f3440', build: 0.96 }) },
     { id: 'anderson', name: 'Mr. Charles Anderson', role: 'director', level: 1, x: 4.1, z: -7.2, yaw: Math.PI, beat: [4.6, 4.6], look: look({ top: '#2c3340', legs: '#23252c', style: 'short', hair: '#3b3b3b', build: 1.04, shoes: '#2b2d33' }) },
     { id: 'linhua', name: 'Linhua Zhou', role: 'maker', level: 5, x: 0.9, z: 2.6, yaw: Math.PI / 2, mood: 'bright', look: look({ top: '#57068c', hood: true, style: 'short', hair: '#1c1917', skin: '#e3b58f', legs: '#23252c', shoes: '#e9e9ea' }), pack: true },
@@ -85,6 +90,9 @@ const TITLE = { guard: 'officer', staff: 'there', rla: 'there', prof: 'Professor
 // ---- what they say back: R[role][topic], with 'any' as the fallback role
 const R = {
   any: {
+    // a fist bump for students, a wave for everyone else, and what you get instead from someone you hit
+    wave: ['Oh, hello!', 'Hi there.', 'Good {day}!', '*waves back*'],
+    leftHanging: ['Not after earlier.', '...No.', 'You hit me. I remember.'],
     // catching you at it: calling out, the confrontation, and how each answer lands
     hey: ['Hey! Stop right there.', 'Excuse me! You. Yes, you.', 'Hold on. Don\'t move.'],
     confront: ['I saw that. Do you want to explain yourself?', 'So. Are we going to talk about what you just did?', 'That was not okay, and you know it. Well?'],
@@ -115,6 +123,7 @@ const R = {
     done: ['Anyway, I should get back to it.', 'I\'ve got to get on with things. Good talking to you.', 'Right, back to work for me.'],
   },
   guard: {
+    wave: ['*nods*', 'Evening. Swipe in.', 'Hello. Still watching you.'],
     hey: ['HEY. Do not move.', 'Stop. Right. There.'],
     confront: ['I\'ve got you on four cameras. Start talking.', 'I watch this lobby for a living. Explain.'],
     caught: ['I ran track in school. Two write-ups.', 'Nobody outruns the front desk. Two.'],
@@ -143,6 +152,7 @@ const R = {
     hi: ['Hi! Can I help you find something?', 'Hello! You look lost. Are you lost?', 'Oh hi. Good {day}.'],
   },
   rla: {
+    wave: ['Hey hey!', 'Hi! Quiet hours at eleven.', 'Oh hi! Floor event Thursday.'],
     confront: ['Okay. Floor meeting, just you and me, right now. What was that?', 'I am required to ask: what are you doing?'],
     cSorry: ['Thank you. I still have to write it up. I hate this part.', 'Okay. One write-up. Please don\'t make me do another.'],
     blamed: ['Your roommate is on thin ice with me already. Fine.'],
@@ -161,6 +171,7 @@ const R = {
     late: ['I\'m on duty. Why are you up? It\'s {time}.', 'Rounds. Go to bed.'],
   },
   advisor: { // the academic advisor: warm, and on your side
+    wave: ['Hi, sweetheart!', 'Well, hello there!'],
     hit: ['Baby. No.', 'Oh! Now who taught you that? Not me.', 'We do NOT do that. Come here. Why are we doing that?', 'I am going to count to ten, and then we\'re going to talk.'],
     bonk: ['Did you just bop me with a mattress? Child.'],
     grudge: ['Mm-hm. Look who it is.', 'You and I are having a conversation today.'],
@@ -178,6 +189,7 @@ const R = {
     late: ['I\'m finishing up. You should be resting, you have class tomorrow.'],
   },
   director: { // head of staff: every student activity, and every dollar for one, crosses his desk
+    wave: ['Hello. Is this about a form?', 'Good {day}. Keep the receipts.'],
     confront: ['That is going to need a form, a meeting and an apology. Start with the apology.', 'I have ten minutes before my next meeting. Explain it in two.'],
     caughtLying: ['I read budgets for a living. I know a made-up story when I hear one. Two.'],
     sawGlass: ['Do you know what that pane costs? I do. Write-up.'],
@@ -200,6 +212,8 @@ const R = {
     late: ['Budgets don\'t balance themselves.', 'Signing things. I\'ll go home when the pile does.'],
   },
   peer: { // other students: they have the same classes, the same Domino's, the same opinions about the 9th floor
+    bump: ['Ayy.', 'Respect.', 'My guy.', 'Bet.', 'W.', 'We move.', 'Real one.'],
+    leftHanging: ['Nah. Not after that.', 'You are on fist bump probation.', 'Hand\'s busy. Being hurt.'],
     hit: ['OW. What was that for?!', 'Bro?!', 'Okay, okay, I\'ll do the reading!', 'What is WRONG with you?', 'Not the face, I have a presentation!'],
     bonk: ['Did you just bonk me with a MATTRESS?', 'Okay, that was actually funny.', 'Pillow fight rules: I get one back.'],
     grudge: ['Oh great, it\'s the puncher.', 'You owe me a slice.', 'Are we cool, or are you going to swing again?'],
@@ -219,6 +233,7 @@ const R = {
     done: ['Okay I actually have to go do my reading.', 'Anyway. I should go pretend to study.'],
   },
   maker: { // Linhua Zhou, who asked for all of this to exist
+    bump: ['Ayy! Thanks for playing.', 'Respect. Go break something.', 'W. Tell your friends.'],
     hit: ['You hit the person who made the building. Bold.', 'I can delete you, you know.', 'Ow! I gave you a double jump!', 'That\'s going in the patch notes.'],
     bonk: ['The mattresses were MY idea, and this is how you use them?'],
     grudge: ['Oh, it\'s the one who hits the developer.', 'I\'m adding a rule about you.'],
@@ -230,6 +245,7 @@ const R = {
     bye: ['See ya! Break a window for me.', 'Later! Tell your friends to play.', 'You too! Go steal a mattress.'],
   },
   prof: {
+    wave: ['Hello. See you in class.', 'Ah, hello.', 'Good {day}. Have you done the reading?'],
     hit: ['That will be reflected in participation.', 'I see we\'ve moved past office hours.', 'In thirty years of teaching, that is a first.', 'I\'m going to assume that was a metaphor.'],
     bonk: ['Was that... bedding?', 'An unusual rebuttal.'],
     grudge: ['Ah. The student with the strong opinions.', 'I trust today will be a discussion, not a demonstration.'],
@@ -267,7 +283,7 @@ export function createPeople({ interior, origin }) {
   }
   const bag = (p, key, lines) => { let b = p.bags[key]; if (!b || !b.length) b = p.bags[key] = shuffle(lines); return b.pop(); };
   const fill = (s, p, ctx) => s.replaceAll(', {t}', TITLE[p.role] ? `, ${TITLE[p.role]}` : '').replaceAll('{t}', TITLE[p.role]).replaceAll('{wish}', ctx.day === 'evening' ? 'night' : 'day').replaceAll('{day}', ctx.day).replaceAll('{time}', ctx.time).replaceAll('{n}', ctx.windows).replaceAll('{subject}', p.subject || 'class').replaceAll('{next}', ctx.day === 'morning' ? 'lunch' : ctx.day === 'afternoon' ? 'five' : 'bedtime');
-  const lines = (p, topic) => R[p.role][topic] || ((p.role === 'maker' || p.role === 'peer') && R.peer[topic]) || ((p.role === 'advisor' || p.role === 'director') && R.staff[topic]) || R.any[topic];
+  const lines = (p, topic) => p.own?.[topic] || R[p.role][topic] || ((p.role === 'maker' || p.role === 'peer') && R.peer[topic]) || ((p.role === 'advisor' || p.role === 'director') && R.staff[topic]) || R.any[topic];
   // a goodbye answers the one it was given: "you too" follows a wish ("have a good day"), never a plain "see ya"
   const WISH = /have a good|take care/i, YOU_TOO = /\byou (too|as well)\b|^likewise/i;
 
@@ -318,6 +334,12 @@ export function createPeople({ interior, origin }) {
       return [...first, ...rest].slice(0, 3).concat('bye').map(topic => ({ topic, text: fill(pick(topic === 'sorry' && p.ran ? RAN_SORRY : ask(topic)), p, ctx) })); // you apologise for what you actually did
     },
     pool: (p, topic) => lines(p, topic),
+    // the friendly thing: a fist bump between students, a wave to anyone else. Someone you hit leaves you hanging.
+    greet(p, ctx = {}, from = null) {
+      const kind = p.grudge > 0 ? 'left' : p.role === 'peer' || p.role === 'maker' ? 'bump' : 'wave';
+      if (from) this.face(p, from); if (kind !== 'left') p.greet = 1; p.greetWave = kind === 'wave';
+      return { kind, line: this.say(p, kind === 'left' ? 'leftHanging' : kind, ctx) };
+    },
     say: (p, topic, ctx = {}) => fill(bag(p, topic, lines(p, topic)), p, { day: 'day', time: '', windows: 0, ...ctx }), // one line on a topic, outside a conversation
     // Walk over to the player (2.2 m/s, around what is in the way, never through it). Resolves true on arrival, false if
     // it takes more than 4 s, the player leaves the floor, or this is someone who stays where they are (the guard at the desk).
@@ -365,6 +387,8 @@ export function createPeople({ interior, origin }) {
           else { p.g.position.x = nx; p.g.position.z = nz; if ((p.shove.left -= step) <= 1e-4) p.shove = null; }
         }
         p.away = Math.max(0, (p.away || 0) - dt);
+        if (dist < 6.5 && p.level === level && !p.talking) { if (!p.tag) { p.tag = nameTag(p.name); p.tag.position.y = p.seated || p.wheelchair ? 1.72 : 2.02; p.g.add(p.tag); } p.tag.visible = true; } else if (p.tag) p.tag.visible = false; // who this is, once you are close enough to care
+        p.greet = Math.max(0, (p.greet || 0) - dt * 1.3);
         const wary = close && p.grudge > 0 && !p.talking ? 0.4 : 0; p.flinch = Math.max(wary, (p.flinch || 0) - dt * 1.5); // hands stay half up around someone who hit them
         if (p.off && !p.talking && !p.shove && !p.away && !close) { // somewhere they went after you: walk back (around the walls), or simply be back once nobody is looking
           const dx = p.home[0] - p.g.position.x, dz = p.home[1] - p.g.position.z, d = Math.hypot(dx, dz);
@@ -390,7 +414,7 @@ export function createPeople({ interior, origin }) {
         }
         p.g.rotation.y += Math.atan2(Math.sin(p.faceYaw - p.g.rotation.y), Math.cos(p.faceYaw - p.g.rotation.y)) * Math.min(1, dt * (p.wheelchair ? 2.5 : 6));
         p.phase = (p.phase + speed * dt / 2.9) % 1; p.amp += ((speed ? 0.75 : 0) - p.amp) * Math.min(1, dt * 8);
-        pose(p.fig, { phase: p.phase, amp: p.amp, sit: p.seated || p.wheelchair, talk: p.talking, flinch: p.flinch, t: t + p.voice });
+        pose(p.fig, { phase: p.phase, amp: p.amp, sit: p.seated || p.wheelchair, talk: p.talking, flinch: p.flinch, greet: p.greet, wave: p.greetWave, t: t + p.voice });
       }
     },
   };
