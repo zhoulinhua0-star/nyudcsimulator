@@ -132,7 +132,7 @@
   #stats { top: calc(max(16px, env(safe-area-inset-top)) + 180px) !important; }
   #chat { left: 16px; bottom: 16px; display: grid; gap: 8px; justify-items: start; width: min(380px, 80vw); }
   body[data-mode="play"] #chat { pointer-events: auto; }
-  #chat-open, #chat-go { color: inherit; font-family: inherit; cursor: pointer; transition: background-color .2s var(--ease), transform .2s var(--ease); } #chat-open kbd { font: inherit; margin-left: 1em; padding: 3px 9px; border-radius: 6px; border: 1px solid rgb(255 255 255 / .3); letter-spacing: .04em; text-transform: none; }
+  #chat-open, #chat-go { color: inherit; font-family: inherit; cursor: pointer; transition: background-color .2s var(--ease), transform .2s var(--ease); } #chat-open kbd, #chat-go kbd { font: inherit; margin-left: 1em; padding: 3px 9px; border-radius: 6px; border: 1px solid rgb(255 255 255 / .3); letter-spacing: .04em; text-transform: none; }
   @media (hover: hover) { #chat-open:hover, #chat-go:hover { background: rgb(138 63 209 / .55); } } #chat-open:active, #chat-go:active { transform: scale(.97); }
   #chat-in { width: 100%; height: 46px; padding: 0 16px; border-radius: 14px; border: 1px solid rgb(255 255 255 / .22); background: rgb(24 13 40 / .82); color: inherit; font: inherit; font-size: 15px; backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
   #chat-in:focus-visible { outline: 2px solid #d9b8ff; outline-offset: 2px; }
@@ -229,7 +229,7 @@
   <div id="chat-log" aria-live="polite"></div>
   <button type="button" id="chat-open" class="chip">Campus chat<kbd id="chat-key">Enter</kbd></button>
   <input id="chat-in" maxlength="140" placeholder="Say something to everyone on campus" autocomplete="off" hidden>
-  <button type="button" id="chat-go" class="chip" hidden>Go online to chat</button>
+  <button type="button" id="chat-go" class="chip" hidden>Go online to chat<kbd id="chat-go-key">Enter</kbd></button>
 </div>
 <div id="online" class="hud chip"></div>
 <button id="hand" class="hud chip"><kbd>Q</kbd><span id="hand-text"></span></button>

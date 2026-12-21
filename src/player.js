@@ -127,7 +127,7 @@ export function createPlayer({ camera, dom, world, look, keymap = () => ({ fwd: 
 
   return {
     rig, pos, vel, state: st, update, jump, fwd, get limbs() { return { ...person.limbs, hand: person.handR }; },
-    setLook(o) { rig.remove(person.group); person = makePerson(o); rig.add(person.group); },
+    setLook(o) { rig.remove(person.group); person.group.traverse(n => n.geometry?.dispose()); person = makePerson(o); rig.add(person.group); }, // the old figure's shapes go back to the graphics card
     go(x, z, y = 0.6) { pos.set(x, world.groundAt(x, z, y), z); vel.set(0, 0, 0); st.vy = 0; st.ground = true; },
     look(yaw, pitch = st.camPitch) { st.camYaw = yaw; st.camPitch = pitch; },
   };

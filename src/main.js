@@ -113,7 +113,7 @@ async function main() {
   const atDoor = () => { const p = player.pos; return doors.some(g => !g.broken) && Math.abs(p.x - nyu.front[0]) < 1.6 && Math.abs(p.z - nyu.front[1]) < 2.0 && p.y < 1; };
   const nearMattress = () => {
     let best = null, bd = 1.8;
-    for (const m of interior.mattresses) { if (m.held || !m.mesh.parent?.visible) continue; m.mesh.getWorldPosition(tmp); const d = Math.hypot(tmp.x - player.pos.x, tmp.z - player.pos.z) - tmp.y * 0.25, dy = tmp.y - player.pos.y; if (d < bd && dy > -0.6 && dy < 2.8) { bd = d; best = m; } } // the top of a pile comes off first
+    for (const m of interior.mattresses) { if (m.held || !m.mesh.parent?.visible) continue; m.mesh.getWorldPosition(tmp); const dy = tmp.y - player.pos.y, d = Math.hypot(tmp.x - player.pos.x, tmp.z - player.pos.z) - dy * 0.25; if (d < bd && dy > -0.6 && dy < 2.8) { bd = d; best = m; } } // the top of a pile comes off first: height above your feet, not above the street
     return best;
   };
   const action = () => { // what E would do right now: [label, function]
@@ -213,7 +213,7 @@ async function main() {
   // ---- the Mattress Drop. Nobody dies in this building. Leave by a window and time slows, you tumble, and you are
   // judged. Land on a mattress (carry one, or throw one down first) and you bounce; land on L Street and you lie
   // there a while, then limp. Either way three judges hold up their cards.
-  let drop = null;
+  let drop = null, cardNo = 0;
   const card = $('score'), SAY_GOOD = ['Stuck it. The mattress did all the work.', 'A clean dismount. Housing would like its mattress back.', 'Textbook. Do not put this on your résumé.', 'The mattress tradition finally makes sense.'], SAY_BAD = ['Technically a dismount.', 'The pavement wins on points.', 'Brave. Wrong, but brave.', 'Next time, send a mattress down first.', 'L Street is undefeated.'];
   const pileUnder = () => (held ? 1 : 0) + loose.children.filter(m => m.userData.mattress && Math.hypot(m.position.x - player.pos.x, m.position.z - player.pos.z) < 1.25 && m.position.y < player.pos.y + 0.6).length, onMattress = () => pileUnder() > 0;
   // a pile on the street is something to stand on if you come down onto it, and something in the way if you walk into it
@@ -238,8 +238,9 @@ async function main() {
     [['sc-h', H], ['sc-s', S], ['sc-l', L]].forEach(([id, n]) => { $(id).textContent = n.toFixed(1); });
     $('sc-total').textContent = total.toFixed(1); $('sc-best').textContent = `Personal best ${opts.best.toFixed(1)}`; $('sc-say').textContent = (d.bounced ? SAY_GOOD : SAY_BAD)[Math.floor(Math.random() * (d.bounced ? SAY_GOOD : SAY_BAD).length)];
     card.classList.remove('on'); void card.offsetWidth; card.classList.add('on'); audio.ding();
-    drop = null; await tween(7, () => {}); if (!drop) card.classList.remove('on');
+    const mine = ++cardNo; drop = null; await tween(7, () => {}); if (mine === cardNo && !drop) card.classList.remove('on'); // a later drop's card is not this one's to take away
   }
+  const endDrop = () => { drop = null; cardNo++; player.state.tumble = player.state.lying = 0; card.classList.remove('on'); }; // leaving mid-fall: no landing will come to finish it
   const ordinal = n => (n === 1 ? 'st' : n === 2 ? 'nd' : n === 3 ? 'rd' : 'th');
 
   async function knockOut() { // a fall nobody walks away from: everything goes dark, and you come round on the pavement
@@ -305,7 +306,7 @@ async function main() {
       const o = script ? opts[Math.min(script[turn] ?? opts.length - 1, opts.length - 1)] : await choose(opts);
       used.add(o.topic);
       await say('You', o.text, 0, Math.min(1.5, 0.45 + o.text.length * 0.014));
-      if (o.topic === 'bye') { line = people.reply(p, 'bye', ctx()); heard.push(line); await say(p.name, line, p.voice, 1.0); break; }
+      if (o.topic === 'bye') { line = people.reply(p, 'bye', { ...ctx(), said: o.text }); heard.push(line); await say(p.name, line, p.voice, 1.0); break; }
       line = people.reply(p, o.topic, ctx()) + (turn === 3 ? ' ' + people.reply(p, 'done', ctx()) : '');
     }
     body.classList.remove('talking'); optsEl.classList.remove('on'); p.talking = false; talking = false; release();
@@ -425,18 +426,19 @@ async function main() {
     if (mode === 'title') { flyPos.copy(camera.position); flyQuat.copy(camera.quaternion); blend = 0; mode = 'play'; }
     player.state.active = true; body.dataset.mode = 'play';
     if (menu.open) menu.close();
+    if (custom.open) custom.close(); // Play pressed with the character editor still up: it does not follow you into the game
     lock();
   };
   const openMenu = () => { if (menu.open || busy) return; player.state.active = false; document.exitPointerLock?.(); menu.dataset.from = mode; $('m-resume').textContent = mode === 'title' ? 'Done' : 'Resume'; menu.showModal(); };
   $('b-play').addEventListener('click', play);
   $('b-settings').addEventListener('click', () => { audio.unlock(); audio.tick(); openMenu(); });
   $('m-resume').addEventListener('click', () => { if (mode === 'title') { audio.tick(); menu.close(); } else play(); });
-  $('m-title').addEventListener('click', () => { audio.tick(440); menu.close(); mode = 'title'; body.dataset.mode = 'title'; spawn(); });
+  $('m-title').addEventListener('click', () => { audio.tick(440); menu.close(); mode = 'title'; body.dataset.mode = 'title'; endDrop(); spawn(); });
   menu.addEventListener('close', () => { if (mode === 'play' && !player.state.active) play(); });
   menu.addEventListener('click', e => { if (e.target === menu) menu.close(); }); // click the backdrop to close
   document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement && mode === 'play' && player.state.active && !coarse) openMenu(); });
-  canvas.addEventListener('click', () => { if (mode === 'play' && !menu.open && !coarse && document.pointerLockElement !== canvas) { player.state.active = true; lock(); } });
-  canvas.addEventListener('mousedown', e => { if (e.button === 0 && document.pointerLockElement === canvas && mode === 'play' && !player.state.ride) glass.hit(); });
+  canvas.addEventListener('click', () => { if (mode === 'play' && !busy && !menu.open && !coarse && document.pointerLockElement !== canvas) { player.state.active = true; lock(); } }); // not mid-conversation: there a click only hurries the line along
+  canvas.addEventListener('mousedown', e => { if (e.button === 0 && document.pointerLockElement === canvas && mode === 'play' && !busy && !player.state.ride) glass.hit(); });
   const cycle = () => { const order = ['auto', 'third', 'first']; setCam(order[(order.indexOf(opts.camera) + 1) % 3]); toast(`Camera: ${{ auto: 'auto', third: 'third person', first: 'first person' }[opts.camera]}`); };
   addEventListener('keydown', e => {
     if (e.target?.tagName === 'INPUT') return;
@@ -451,7 +453,7 @@ async function main() {
     else if (e.code === K.chat) { e.preventDefault(); openChat(); }
     else if (e.code === 'KeyP') openMenu();
   });
-  $('t-hit').addEventListener('click', () => (player.state.ride ? audio.bell() : glass.hit()));
+  $('t-hit').addEventListener('click', () => { if (!busy) player.state.ride ? audio.bell() : glass.hit(); });
   $('t-use').addEventListener('click', () => action()?.[1]());
   $('t-jump').addEventListener('click', () => player.jump());
   $('t-menu').addEventListener('click', openMenu);
@@ -477,11 +479,10 @@ async function main() {
   custom.addEventListener('close', () => { customizing = false; online?.relook(); });
   $('b-custom').addEventListener('click', () => { audio.unlock(); audio.tick(); spawn(); player.state.yaw = Math.PI; customizing = true; showLook(); custom.show(); });
   applyLook();
-  const goOnline = async () => {
-    if (online) return;
-    online = await createOnline({ scene, interior, toast, onChat: chatLine, onCount: n => { $('online').textContent = `${n} on campus`; $('online').classList.add('on'); },
-      me: { look: () => cleanLook(opts.look), at: () => [+player.pos.x.toFixed(2), +player.pos.y.toFixed(2), +player.pos.z.toFixed(2), +player.state.yaw.toFixed(2), +Math.hypot(player.vel.x, player.vel.z).toFixed(1), where.inside ? where.level : -9, held ? 1 : 0] } });
-  };
+  let joining = null; // the connection being made, so a second press joins that one and not the room twice
+  const goOnline = () => (online ? Promise.resolve() : joining ||= createOnline({ scene, interior, toast, onChat: chatLine, onCount: n => { $('online').textContent = `${n} on campus`; $('online').classList.add('on'); },
+    me: { look: () => cleanLook(opts.look), at: () => [+player.pos.x.toFixed(2), +player.pos.y.toFixed(2), +player.pos.z.toFixed(2), +player.state.yaw.toFixed(2), +Math.hypot(player.vel.x, player.vel.z).toFixed(1), where.inside ? where.level : -9, held ? 1 : 0] } })
+    .then(o => { online = o; }).finally(() => { joining = null; }));
   const onlineUi = () => { $('m-online-status').textContent = online ? `Online · ${online.count} on campus` : 'Offline'; $('m-online').textContent = online ? 'Leave' : 'Go online'; };
   $('m-online').addEventListener('click', async () => { audio.tick(); if (online) { online.leave(); online = null; $('online').classList.remove('on'); } else { $('m-online').textContent = 'Connecting...'; await goOnline(); } onlineUi(); });
   menu.addEventListener('toggle', onlineUi);
@@ -493,21 +494,26 @@ async function main() {
   const keyName = c => ({ ShiftLeft: 'L Shift', ShiftRight: 'R Shift', ControlLeft: 'L Ctrl', AltLeft: 'L Alt', Space: 'Space', Enter: 'Enter', Backquote: '`', Slash: '/', ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→' }[c] || c.replace(/^Key|^Digit/, ''));
   const showKeys = () => {
     $('m-keys').innerHTML = KEY_ROWS.map(([title, ...rows]) => `<h3>${title}</h3>` + rows.map(([act, label]) => `<div class="key"><span>${label}</span><button data-act="${act}">${keyName(opts.keys[act])}</button></div>`).join('')).join('');
-    $('chat-key').textContent = keyName(opts.keys.chat); document.querySelector('#hand kbd').textContent = keyName(opts.keys.drink);
+    $('chat-key').textContent = $('chat-go-key').textContent = keyName(opts.keys.chat); document.querySelector('#hand kbd').textContent = keyName(opts.keys.drink);
   };
+  let rebind = null; // the box that is waiting for a key, if one is: only ever one, and it stops waiting when you move on
+  const stopRebind = () => { if (!rebind) return; rebind.abort(); rebind = null; showKeys(); };
   $('m-keys').addEventListener('click', e => { // rebind: click the box, press the key
-    const b = e.target.closest('button[data-act]'); if (!b) return;
+    const act = e.target.closest('button[data-act]')?.dataset.act; if (!act) return;
+    stopRebind(); const b = $('m-keys').querySelector(`button[data-act="${act}"]`);
     audio.tick(); b.classList.add('wait'); b.textContent = 'Press a key';
+    rebind = new AbortController();
     addEventListener('keydown', ev => {
-      ev.preventDefault(); ev.stopImmediatePropagation();
-      if (ev.code !== 'Escape') { for (const k of Object.keys(opts.keys)) if (opts.keys[k] === ev.code && k !== b.dataset.act) opts.keys[k] = opts.keys[b.dataset.act]; opts.keys[b.dataset.act] = ev.code; save(); } // a key already in use swaps places
+      ev.preventDefault(); ev.stopImmediatePropagation(); rebind = null;
+      if (ev.code !== 'Escape') { for (const k of Object.keys(opts.keys)) if (opts.keys[k] === ev.code && k !== act) opts.keys[k] = opts.keys[act]; opts.keys[act] = ev.code; save(); } // a key already in use swaps places
       showKeys();
-    }, { capture: true, once: true });
+    }, { capture: true, once: true, signal: rebind.signal });
   });
-  $('m-keys-reset').addEventListener('click', () => { audio.tick(440); Object.assign(opts.keys, KEYS0); save(); showKeys(); });
+  $('m-keys-reset').addEventListener('click', () => { audio.tick(440); stopRebind(); Object.assign(opts.keys, KEYS0); save(); showKeys(); });
+  menu.addEventListener('close', stopRebind);
   showKeys();
   const tabs = [...document.querySelectorAll('.tabs button')];
-  const showTab = name => { tabs.forEach(b => b.setAttribute('aria-selected', b.dataset.tab === name)); document.querySelectorAll('#menu section').forEach(s => { s.hidden = s.dataset.panel !== name; }); };
+  const showTab = name => { stopRebind(); tabs.forEach(b => b.setAttribute('aria-selected', b.dataset.tab === name)); document.querySelectorAll('#menu section').forEach(s => { s.hidden = s.dataset.panel !== name; }); };
   tabs.forEach(b => b.addEventListener('click', () => { audio.tick(); showTab(b.dataset.tab); }));
   const minimap = createMinimap({ data, field, nyuId: NYU_ID, shopId: DOMINOS_ID }), mapDlg = $('map');
   let mapOpen = false;
@@ -526,16 +532,21 @@ async function main() {
     chatLog.append(p); while (chatLog.children.length > 6) chatLog.firstChild.remove(); setTimeout(() => p.remove(), 16000); if (!mine) audio.tick(760);
   };
   const closeChat = () => { if (chatIn.hidden) return; chatIn.hidden = true; chatIn.value = ''; chatIn.blur(); $('chat-open').hidden = false; release(); };
+  let offer = 0; // the timer that takes the offer to go online away again
+  const connectChat = async () => { clearTimeout(offer); $('chat-go').hidden = true; $('chat-open').hidden = !chatIn.hidden; toast('Going online...'); await goOnline(); if (online) openChat(); };
   const openChat = () => {
     if (busy || mode !== 'play') return;
-    if (!online) { $('chat-go').hidden = false; $('chat-open').hidden = true; setTimeout(() => { $('chat-go').hidden = true; $('chat-open').hidden = false; }, 6000); return; }
-    $('chat-go').hidden = true;
+    if (!online) { // offline: the first press offers to connect, the second accepts (the mouse is busy steering, so it has to work from the keyboard)
+      if (!$('chat-go').hidden) return connectChat();
+      $('chat-go').hidden = false; $('chat-open').hidden = true; clearTimeout(offer); offer = setTimeout(() => { $('chat-go').hidden = true; $('chat-open').hidden = !chatIn.hidden; }, 6000); return;
+    }
+    clearTimeout(offer); $('chat-go').hidden = true;
     hold(); document.exitPointerLock?.(); $('chat-open').hidden = true; chatIn.hidden = false; chatIn.focus();
   };
   chatIn.addEventListener('keydown', e => { e.stopPropagation(); if (e.code === 'Enter') { if (chatIn.value.trim()) online?.say(chatIn.value); closeChat(); } else if (e.code === 'Escape') { e.preventDefault(); closeChat(); } });
   chatIn.addEventListener('blur', () => setTimeout(closeChat, 0));
   $('chat-open').addEventListener('click', openChat);
-  $('chat-go').addEventListener('click', async () => { $('chat-go').hidden = true; $('chat-open').hidden = false; toast('Going online...'); await goOnline(); if (online) openChat(); });
+  $('chat-go').addEventListener('click', connectChat);
   $('gear').addEventListener('click', () => openMenu());
 
   // settings controls

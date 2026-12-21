@@ -207,6 +207,8 @@ export function createPeople({ interior, origin }) {
   const bag = (p, key, lines) => { let b = p.bags[key]; if (!b || !b.length) b = p.bags[key] = shuffle(lines); return b.pop(); };
   const fill = (s, p, ctx) => s.replaceAll(', {t}', TITLE[p.role] ? `, ${TITLE[p.role]}` : '').replaceAll('{t}', TITLE[p.role]).replaceAll('{wish}', ctx.day === 'evening' ? 'night' : 'day').replaceAll('{day}', ctx.day).replaceAll('{time}', ctx.time).replaceAll('{n}', ctx.windows).replaceAll('{subject}', p.subject || 'class').replaceAll('{next}', ctx.day === 'morning' ? 'lunch' : ctx.day === 'afternoon' ? 'five' : 'bedtime');
   const lines = (p, topic) => R[p.role][topic] || ((p.role === 'maker' || p.role === 'peer') && R.peer[topic]) || ((p.role === 'advisor' || p.role === 'director') && R.staff[topic]) || R.any[topic];
+  // a goodbye answers the one it was given: "you too" follows a wish ("have a good day"), never a plain "see ya"
+  const WISH = /have a good|take care/i, YOU_TOO = /\byou (too|as well)\b|^likewise/i;
 
   return {
     people,
@@ -219,7 +221,9 @@ export function createPeople({ interior, origin }) {
     // their answer to a topic: opener for today's mood + a line for this role and topic + sometimes a tag
     reply(p, topic, ctx) {
       const m = MOOD[p.mood], plain = topic === 'bye' || topic === 'hi' || topic === 'done';
-      const core = bag(p, topic, lines(p, topic));
+      let pool = lines(p, topic), key = topic;
+      if (topic === 'bye' && ctx.said) { const wished = WISH.test(ctx.said), fit = pool.filter(l => YOU_TOO.test(l) === wished); if (fit.length) { pool = fit; key = wished ? 'bye+' : 'bye-'; } }
+      const core = bag(p, key, pool);
       if (p.role !== 'guard' && p.role !== 'staff' && p.role !== 'rla' && p.role !== 'prof') return fill(core + (!plain && p.role !== 'peer' && p.role !== 'maker' && Math.random() < 0.2 ? pick(m.tag) : ''), p, ctx); // they speak for themselves
       return fill(plain ? core : pick(m.open) + core + (Math.random() < 0.35 ? pick(m.tag) : ''), p, ctx);
     },
