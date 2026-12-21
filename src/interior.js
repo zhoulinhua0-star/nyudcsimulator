@@ -22,15 +22,21 @@ export const FLOOR_LIST = Array.from({ length: HIGH - LOW + 1 }, (_, k) => HIGH 
 export function buildInterior({ nyu, panes }) {
   const { W, D, IN } = nyu, [ox, oz] = nyu.centre, XI = IN - 0.03, ZN = D - 0.33;
   const group = new THREE.Group(); group.position.set(ox, 0, oz); group.name = 'interior';
-  const mat = interiorMaterial(), levels = {}, mattresses = [];
+  const mat = interiorMaterial(), levels = {}, mattresses = [], beds = [];
   const mp = new Parts(); mp.box(-0.45, -0.1, -0.97, 0.45, 0.1, 0.97, '#1d2738'); mp.box(-0.3, 0.1, -0.9, 0.3, 0.2, -0.52, '#eceae4'); // navy vinyl, one pillow
   const mattressGeo = mp.mesh(null).geometry;
   const leafGeo = paint(new THREE.BoxGeometry(0.04, 2.2, 0.8), C.steel); leafGeo.deleteAttribute('uv');
   const CARS = [-1.9, 1.9]; // the two elevator cars: where their doors are centred along the east wall
   const holed = i => i >= -1 && i <= 1, welled = i => i >= -2 && i <= 1; // a hole in this floor / the stair passes this floor
 
+  // a mattress with no bed under it. On the 9th floor each one remembers its place in the stash, so the stash can refill.
+  function addSpare(i, x, y, z, ry = 0, lean = 0) {
+    const mesh = new THREE.Mesh(mattressGeo, mat); mesh.position.set(x, Y(i) + y, z); mesh.rotation.set(lean, ry, 0, 'YXZ'); mesh.layers.set(NO_CAST); mesh.userData.mattress = true; (levels[i]?.group || pending[i]).add(mesh);
+    const rec = { mesh, level: i, taken: false, held: false, home: i === HIGH ? [x, y, z, ry, lean] : null }; mattresses.push(rec); return rec;
+  }
+  const pending = {};
   function makeLevel(i, floorCol) {
-    const L = { i, y: Y(i), P: new Parts(), walls: [], rooms: [], tiers: [], group: new THREE.Group(), bag: null };
+    const L = { i, y: Y(i), P: new Parts(), walls: [], rooms: [], tiers: [], group: new THREE.Group(), bag: null }; pending[i] = L.group;
     const b = (x0, y0, z0, x1, y1, z1, col, k = 1) => L.P.box(Math.min(x0, x1), L.y + y0, Math.min(z0, z1), Math.max(x0, x1), L.y + y1, Math.max(z0, z1), col, k);
     const block = (x0, z0, x1, z1) => L.walls.push([Math.min(x0, x1), Math.min(z0, z1), Math.max(x0, x1), Math.max(z0, z1)]);
     const wall = (x0, z0, x1, z1, col = C.wall, h = CH) => { b(x0, 0, z0, x1, h, z1, col); block(x0, z0, x1, z1); };
@@ -96,10 +102,11 @@ export function buildInterior({ nyu, panes }) {
       for (const [dx, dz] of [[0.02, 0.04], [0.87, 0.04], [0.02, 1.9], [0.87, 1.9]]) b(x + dx, 0, z + dz, x + dx + 0.06, 0.29, z + dz + 0.06, '#8b9198');
       for (let k = 1; k < 8; k++) b(x + 0.04, 0.35, z + k * 0.25, x + 0.91, 0.356, z + k * 0.25 + 0.02, '#c9ced3');
       const mesh = new THREE.Mesh(mattressGeo, mat); mesh.position.set(x + 0.475, L.y + 0.46, z + 1.0); mesh.rotation.y = headNorth ? 0 : Math.PI; mesh.layers.set(NO_CAST);
-      mesh.userData.mattress = true; L.group.add(mesh); mattresses.push({ mesh, level: i, taken: false, held: false });
+      mesh.userData.mattress = true; L.group.add(mesh);
+      const rec = { mesh, level: i, taken: false, held: false }, slot = { level: i, x: x + 0.475, y: L.y + 0.46, z: z + 1.0, ry: mesh.rotation.y, m: rec }; rec.slot = slot; beds.push(slot); mattresses.push(rec); // the frame remembers what is on it
     };
     // a mattress with no bed under it: flat on a pile, or stood on end against a wall (lean), as they are found in real life
-    const spare = (x, y, z, ry = 0, lean = 0) => { const mesh = new THREE.Mesh(mattressGeo, mat); mesh.position.set(x, L.y + y, z); mesh.rotation.set(lean, ry, 0, 'YXZ'); mesh.layers.set(NO_CAST); mesh.userData.mattress = true; L.group.add(mesh); mattresses.push({ mesh, level: i, taken: false, held: false }); };
+    const spare = (x, y, z, ry = 0, lean = 0) => addSpare(i, x, y, z, ry, lean);
     // a bedroom, furnished from photos of the real ones: a bed down each side wall with a grey fabric panel behind it,
     // nightstands under the far wall, then a desk with a tall lit hutch and a mesh chair, then a wooden wardrobe by the door
     const bedroom = (x0, z0, x1, z1, far, n = 2) => {
@@ -452,7 +459,9 @@ export function buildInterior({ nyu, panes }) {
   }
 
   return {
-    group, levels, mattresses, levelOf, Y, groundAt, collide, solid, roomAt, update,
+    group, levels, mattresses, beds, addSpare, levelOf, Y,
+    // the nearest empty bed frame on this floor, if the player is standing by one
+    freeBed(pos) { const i = levelOf(pos.y + 0.3); let best = null, bd = 1.9; for (const b of beds) { if (b.m || b.level !== i) continue; const d = Math.hypot(b.x - (pos.x - ox), b.z - (pos.z - oz)); if (d < bd) { bd = d; best = b; } } return best; }, groundAt, collide, solid, roomAt, update,
     isInside: pos => within(pos.x, pos.z, 0.2),
     atLift: pos => within(pos.x, pos.z) && pos.x - ox > CORE - 2.0 && pos.x - ox < CORE && Math.abs(pos.z - oz) < 3.4 && Math.abs(pos.y - Y(levelOf(pos.y))) < 0.3,
     // elevators: which car is nearer, where to stand in front of it and inside it, and how far its doors are open

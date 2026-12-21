@@ -151,6 +151,9 @@ Mattresses, lots of them: about 130 in the building, including a stash of forty-
 stood against the walls, and spares propped in the dorm common rooms, as in the student's photos. They stack flat
 on each other, and a mattress thrown through a broken window falls to the street and clears the balcony.
 A broken Domino's window can be stepped through.
+Carrying a mattress: next to an empty bed frame, E puts it back on the bed (any mattress, any empty frame) and R
+drops it where you stand; elsewhere E puts it down, never into a wall or furniture. The 9th floor is where the
+mattresses come from: every one taken from its stash is replaced a moment later, so the supply is infinite.
 
 Mechanics built: breakable glass on every street-front pane (break out of a dorm room and you fall to L Street),
 mattresses you can carry anywhere, the punching bag, elevators to every floor.

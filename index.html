@@ -66,6 +66,7 @@
   #stats { top: max(16px, env(safe-area-inset-top)); left: 16px; transform: translateX(-8px); }
   #stats b { font-weight: 600; margin-left: .5em; }
   #prompt { bottom: 96px; left: 50%; translate: -50% 0; transform: translateY(8px); }
+  #prompt-more { font-style: normal; opacity: .6; margin-left: 1.6em; } #prompt-more:empty { display: none; }
   #prompt kbd { font: inherit; padding: 4px 10px; margin-right: .6em; border-radius: 6px; background: rgb(255 255 255 / .16); }
   #toast { bottom: 148px; left: 50%; translate: -50% 0; transform: translateY(8px); letter-spacing: .01em; text-indent: 0; text-transform: none; font-size: 13px; max-width: 90vw; white-space: normal; text-align: center; }
   #hint { left: 16px; bottom: 16px; font-size: 12px; letter-spacing: .03em; opacity: 0; }
@@ -208,7 +209,7 @@
 <div id="stats" class="hud chip">Windows<b id="stat-glass">0</b> &nbsp;·&nbsp; Mattresses<b id="stat-beds">0</b></div>
 <div id="clock" class="hud chip always">--:--</div>
 <div id="toast" class="hud chip"></div>
-<div id="prompt" class="hud chip"><kbd id="prompt-key">F</kbd><span id="prompt-text">Break the glass</span></div>
+<div id="prompt" class="hud chip"><kbd id="prompt-key">F</kbd><span id="prompt-text">Break the glass</span><em id="prompt-more"></em></div>
 <div id="ride" class="hud chip"></div>
 <aside id="score" aria-live="polite">
   <h2>The Drop</h2>

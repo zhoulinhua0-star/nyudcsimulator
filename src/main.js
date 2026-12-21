@@ -33,7 +33,7 @@ const coarse = matchMedia('(pointer: coarse)').matches;
 
 const saved = (() => { try { return JSON.parse(localStorage.getItem('nyudc') || '{}'); } catch { return {}; } })();
 const opts = { camera: 'auto', shadows: !coarse, sound: true, street: true, flow: true, mini: true, ...saved };
-opts.keys = { fwd: 'KeyW', back: 'KeyS', left: 'KeyA', right: 'KeyD', run: 'ShiftLeft', jump: 'Space', use: 'KeyE', hit: 'KeyF', drink: 'KeyQ', cam: 'KeyV', map: 'KeyM', chat: 'Enter', ...(saved.keys || {}) };
+opts.keys = { fwd: 'KeyW', back: 'KeyS', left: 'KeyA', right: 'KeyD', run: 'ShiftLeft', jump: 'Space', use: 'KeyE', hit: 'KeyF', drink: 'KeyQ', drop: 'KeyR', cam: 'KeyV', map: 'KeyM', chat: 'Enter', ...(saved.keys || {}) };
 const save = () => { try { localStorage.setItem('nyudc', JSON.stringify(opts)); } catch { /* private mode */ } };
 
 async function load(name) {
@@ -109,7 +109,7 @@ async function main() {
   // ---- things to do with E: the front door, the elevators, mattresses
   const doors = panes.filter(g => g.door), loose = new THREE.Group(), tmp = new THREE.Vector3();
   scene.add(loose);
-  let held = null, stolen = 0, where = { inside: false, level: 0 }, busy = false;
+  let dropFn = null, stashTold = false, held = null, stolen = 0, where = { inside: false, level: 0 }, busy = false;
   const atDoor = () => { const p = player.pos; return doors.some(g => !g.broken) && Math.abs(p.x - nyu.front[0]) < 1.6 && Math.abs(p.z - nyu.front[1]) < 2.0 && p.y < 1; };
   const nearMattress = () => {
     let best = null, bd = 1.8;
@@ -128,9 +128,10 @@ async function main() {
     const machine = vend.near(player.pos);
     if (machine && !held) return [`Buy from the ${machine.title} machine`, () => useVend(machine)];
     if (atDoor()) return ['Swipe your card', () => { for (const g of doors) { g.broken = true; g.mesh.visible = false; } audio.ding(); toast('Card accepted. Welcome back.'); }];
-    if (held) return ['Put the mattress down', () => {
+    const dropHere = dropFn = () => {
       const m = held, yaw = player.state.yaw, at = d => [player.pos.x - Math.sin(yaw) * d, player.pos.z - Math.cos(yaw) * d];
       let [x, z] = at(1.25);
+      for (const d of [1.25, 0.95, 0.65, 0.35]) { [x, z] = at(d); if (!where.inside || !interior.solid(x, player.pos.y + 0.4, z, player.pos.y)) break; } // never into a wall or a wardrobe
       if (where.inside && !interior.isInside({ x, z })) { // putting it down would put it through the outside wall
         const open = panes.some(g => g.level === where.level && g.broken && x > g.x0 && x < g.x1);
         [x, z] = at(open ? 2.9 : 0.45); // through a broken window it is a throw, and clears the balcony; against glass it stays in the room
@@ -142,10 +143,19 @@ async function main() {
       const fall = player.pos.y + 1.9 - m.mesh.position.y; // out of a window: it falls, turning over, and hits the street
       if (fall > 2.5) { const y1 = m.mesh.position.y; tween(Math.sqrt(2 * fall / 9.81), t => { m.mesh.position.y = y1 + fall * (1 - t * t); m.mesh.rotation.x = (1 - t) * 4.2; }, false).then(() => { m.mesh.rotation.x = 0; audio.thud(); }); }
       m.held = false; held = null; player.state.carry = false; player.state.slow = 1; audio.thud();
-    }];
+    };
+    if (held) { // next to an empty frame it goes back on the bed; anywhere else it goes on the floor
+      const slot = where.inside && interior.freeBed(player.pos);
+      return slot ? ['Put it back on the bed', () => {
+        const m = held; interior.levels[slot.level].group.add(m.mesh); m.mesh.position.set(slot.x, slot.y, slot.z); m.mesh.rotation.set(0, slot.ry, 0); slot.m = m; m.slot = slot;
+        m.held = false; held = null; player.state.carry = false; player.state.slow = 1; audio.thud(); toast('Back on the bed. Nobody saw anything.');
+      }, true] : ['Put the mattress down', dropHere];
+    }
     const m = nearMattress();
     if (m) return ['Take the mattress', () => {
       player.rig.add(m.mesh); m.mesh.position.set(0, 2.06, 0.1); m.mesh.rotation.set(0, 0, 0); m.held = true; held = m; player.state.carry = true; player.state.slow = 0.8;
+      if (m.slot) { m.slot.m = null; m.slot = null; } // its frame is empty now
+      if (m.home) { const home = m.home; m.home = null; tween(1.4, () => {}).then(() => { interior.addSpare(8, ...home); if (!stashTold) { stashTold = true; toast('The pile on the 9th floor never gets smaller. Nobody knows why.'); } }); } // the 9th-floor stash refills itself: infinite mattresses
       if (!m.taken) { m.taken = true; stolen++; $('stat-beds').textContent = stolen; $('stats').classList.add('on'); toast(stolen === 1 ? 'One mattress, liberated.' : `${stolen} mattresses. Someone is sleeping on the floor tonight.`); }
       audio.tick(300);
     }];
@@ -352,7 +362,7 @@ async function main() {
     if (name !== placeName) { placeName = name; $('place').classList.toggle('on', !!name); if (name) $('place').textContent = name; }
     const act = mode === 'play' && action(), hit = !act && !busy && mode === 'play' && (glass.target() ? 'Break the glass' : interior.bagNear(p) ? 'Hit the bag' : '');
     $('prompt').classList.toggle('on', !!(act || hit));
-    if (act || hit) { $('prompt-key').textContent = keyName(act ? opts.keys.use : opts.keys.hit); $('prompt-text').textContent = act ? act[0] : hit; }
+    if (act || hit) { $('prompt-more').textContent = act && act[2] ? `${keyName(opts.keys.drop)}  drop it here` : ''; $('prompt-key').textContent = keyName(act ? opts.keys.use : opts.keys.hit); $('prompt-text').textContent = act ? act[0] : hit; }
     if (performance.now() - toastAt > 3200) $('toast').classList.remove('on');
     const h = Math.floor(clock.hour), m = Math.floor((clock.hour - h) * 60);
     $('clock').textContent = `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
@@ -436,6 +446,7 @@ async function main() {
     if (e.code === K.hit) { if (player.state.ride) audio.bell(); else glass.hit(); }
     else if (e.code === K.use) action()?.[1]();
     else if (e.code === K.drink) vend.consume();
+    else if (e.code === K.drop) { if (held) { action(); dropFn?.(); } }
     else if (e.code === K.cam) cycle();
     else if (e.code === K.chat) { e.preventDefault(); openChat(); }
     else if (e.code === 'KeyP') openMenu();
@@ -477,8 +488,8 @@ async function main() {
   $('b-online').addEventListener('click', () => { play(); toast('Going online. Anyone else playing right now will appear as they connect.'); goOnline(); });
 
   // ---- keys you can change, the minimap and full map, settings tabs, campus chat
-  const KEYS0 = { fwd: 'KeyW', back: 'KeyS', left: 'KeyA', right: 'KeyD', run: 'ShiftLeft', jump: 'Space', use: 'KeyE', hit: 'KeyF', drink: 'KeyQ', cam: 'KeyV', map: 'KeyM', chat: 'Enter' };
-  const KEY_ROWS = [['Move', ['fwd', 'Forward'], ['back', 'Back'], ['left', 'Left'], ['right', 'Right'], ['run', 'Run'], ['jump', 'Jump']], ['Do', ['use', 'Use, talk, ride'], ['hit', 'Hit, ring the bell'], ['drink', 'Drink or eat']], ['Camera', ['cam', 'Next view']], ['World', ['map', 'Open map']], ['Online', ['chat', 'Campus chat']]];
+  const KEYS0 = { fwd: 'KeyW', back: 'KeyS', left: 'KeyA', right: 'KeyD', run: 'ShiftLeft', jump: 'Space', use: 'KeyE', hit: 'KeyF', drink: 'KeyQ', drop: 'KeyR', cam: 'KeyV', map: 'KeyM', chat: 'Enter' };
+  const KEY_ROWS = [['Move', ['fwd', 'Forward'], ['back', 'Back'], ['left', 'Left'], ['right', 'Right'], ['run', 'Run'], ['jump', 'Jump']], ['Do', ['use', 'Use, talk, ride'], ['hit', 'Hit, ring the bell'], ['drink', 'Drink or eat'], ['drop', 'Drop what you carry']], ['Camera', ['cam', 'Next view']], ['World', ['map', 'Open map']], ['Online', ['chat', 'Campus chat']]];
   const keyName = c => ({ ShiftLeft: 'L Shift', ShiftRight: 'R Shift', ControlLeft: 'L Ctrl', AltLeft: 'L Alt', Space: 'Space', Enter: 'Enter', Backquote: '`', Slash: '/', ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→' }[c] || c.replace(/^Key|^Digit/, ''));
   const showKeys = () => {
     $('m-keys').innerHTML = KEY_ROWS.map(([title, ...rows]) => `<h3>${title}</h3>` + rows.map(([act, label]) => `<div class="key"><span>${label}</span><button data-act="${act}">${keyName(opts.keys[act])}</button></div>`).join('')).join('');
