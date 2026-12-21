@@ -57,7 +57,35 @@ selectable at any time.
 ## Devices and host
 Phones too. Hosted free on GitHub Pages for now; a proper domain later.
 
+## Interior, as built from the student's walkthrough and dorm sketch
+Orientation worked out from the descriptions: the two elevators are on the east wall and open west, so "left out of
+the elevator" is the L Street side (the 3rd-floor balcony faces the Domino's). A spiral stair with rectangular treads
+in the south-west links B2, B1, the 1st and the 2nd floor only.
+- B3: entertainment room straight ahead (beanbags left, ping-pong centre, the bag at the back, big printer and the
+  stinky junk corner on the right); hallway to the right with the mailroom ("condom room": wall of steel mailboxes,
+  free supplies, key return), bathrooms opposite, laundry at the end on the right (three washers, dryers stacked,
+  the table of pods and abandoned clothes).
+- B2: B205 (Writing as Exploration) facing the elevator, classrooms on the street side, the covered piano on the way
+  to the stair, the water fountain round two lefts, alumni photos and the staff room to the right.
+- B1: open space with a table, the tiered auditorium on the right (cinema seats with tablet arms, speaker at the
+  bottom), the narrow hallway with bathrooms on its right and B109 at the end.
+- 1st: card swipe at the door, guard station on the right, tables and a couch, the two elevators, the mail desk
+  ahead, the vending room through the door at the back, the stair on the left.
+- 2nd: a ring corridor round a block of staff offices with offices outside it too, alumni photos, a small counter,
+  and the meeting room (big table, big TV) on the street side.
+- 3rd: left to the reading room (seminar table, a seat and small desk each, lectern with mic, whiteboard, glass to
+  the balcony: break it and walk out); right to the hallway with bathrooms on the right and the classroom on the
+  left, rows of tables facing a teacher who faces the street.
+- 4th to 8th: the U-shaped dorm floor from the sketch. Lounge in the middle (Mac and TV with a Switch on the left,
+  beanbags ahead, table in the middle, chairs on the right), common room, RLA room, dorm rooms 1 to 5 (2, 3 and 5
+  are suites of two double bedrooms, 4 is a single).
+- 9th: a closed, stripped floor with a stash of mattresses. A placeholder until the student says what is really there.
+
+Mechanics built: breakable glass on every street-front pane (break out of a dorm room and you fall to L Street),
+mattresses you can carry anywhere, the punching bag, elevators to every floor.
+Left out on purpose: instructors' names on whiteboards (real people, public site). Course names only.
+
 ## Status
-Built: downtown from OpenStreetMap, the building's exterior, the Domino's storefront, day/night and shadows,
-character and cameras, breakable street-level glass, title and settings, touch controls.
-Waiting on the student: floor plans and details for every floor, and what is on the 9th floor.
+Built: downtown, the building inside and out (12 levels), the Domino's storefront, day/night and shadows, character
+and cameras, glass, mattresses, elevators, the spiral stair, title and settings, touch controls.
+Waiting on the student: what is on the 9th floor; corrections after walking through it.

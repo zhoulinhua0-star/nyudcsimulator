@@ -27,7 +27,7 @@ export function makePerson({ top = palette.nyu, legs = '#23252c', skin = '#d9a78
 
 export function createPlayer({ camera, dom, world }) {
   const pos = new THREE.Vector3(), vel = new THREE.Vector3();
-  const st = { yaw: 0, camYaw: 0, camPitch: -0.12, vy: 0, ground: true, phase: 0, amp: 0, boom: BOOM, mode: 'auto', punch: 0, active: false, slow: 1 };
+  const st = { carry: false, yaw: 0, camYaw: 0, camPitch: -0.12, vy: 0, ground: true, phase: 0, amp: 0, boom: BOOM, mode: 'auto', punch: 0, active: false, slow: 1 };
   const keys = new Set(), touch = { x: 0, y: 0, id: null, ox: 0, oy: 0, look: null, lx: 0, ly: 0 };
   const person = makePerson(), rig = person.group, L = person.limbs;
 
@@ -104,12 +104,13 @@ export function createPlayer({ camera, dom, world }) {
     L.legL.rotation.x = sw * 0.75 * runK; L.legR.rotation.x = -sw * 0.75 * runK;
     L.armL.rotation.x = -sw * 0.6 * runK; L.armR.rotation.x = sw * 0.6 * runK - Math.sin(st.punch * Math.PI) * 2.1;
     L.armL.rotation.z = -0.06; L.armR.rotation.z = 0.06;
+    if (st.carry) L.armL.rotation.x = L.armR.rotation.x = -2.95; // both arms up, holding it overhead
     if (!st.ground) { L.legL.rotation.x = 0.5; L.legR.rotation.x = -0.3; L.armL.rotation.x = L.armR.rotation.x = -0.9; }
 
     // camera
     pivot.set(pos.x, pos.y + EYE, pos.z);
     dir.set(Math.sin(st.camYaw) * Math.cos(st.camPitch), -Math.sin(st.camPitch), Math.cos(st.camYaw) * Math.cos(st.camPitch));
-    let free = first ? 0 : BOOM * (run && speed > WALK ? 1.1 : 1);
+    let free = first ? 0 : (world.boom?.() ?? BOOM) * (run && speed > WALK ? 1.1 : 1);
     for (let d = 0.25; d <= free; d += 0.2) { p.copy(pivot).addScaledVector(dir, d); if (world.solid(p.x, p.y, p.z)) { free = Math.max(0, d - 0.45); break; } }
     if (st.mode === 'auto' && free < 1.0) free = 0; // auto: no room for a body in front of the lens, so go to the eyes
     st.boom += (free - st.boom) * (1 - Math.exp(-dt * (free < st.boom ? 16 : 3.5)));
@@ -123,7 +124,7 @@ export function createPlayer({ camera, dom, world }) {
 
   return {
     rig, pos, vel, state: st, update, jump, fwd,
-    go(x, z) { pos.set(x, world.groundAt(x, z, 1e3), z); vel.set(0, 0, 0); st.vy = 0; },
+    go(x, z, y = 0.6) { pos.set(x, world.groundAt(x, z, y), z); vel.set(0, 0, 0); st.vy = 0; st.ground = true; },
     look(yaw, pitch = st.camPitch) { st.camYaw = yaw; st.camPitch = pitch; },
   };
 }

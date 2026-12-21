@@ -5,14 +5,16 @@ import { NO_CAST } from './shadows.js';
 
 // What the player and the camera can and cannot pass through: building footprints, plus a few extra boxes
 // (storefronts that stand proud of their wall).
-export function createWorld({ heightAt, buildings, blockers = [] }) {
+export function createWorld({ heightAt, buildings, blockers = [], interior, skipId }) {
+  const self = { focus: null };
   const near = (x, z, R) => { const s = new Set(); for (const [a, b] of [[R, R], [-R, R], [R, -R], [-R, -R]]) for (const r of buildings.grid.at(x + a, z + b)) s.add(r); return s; };
-  return {
-    groundAt: (x, z) => heightAt(x, z),
+  return Object.assign(self, {
+    groundAt: (x, z, y = 0.6) => interior.groundAt(x, z, y) ?? heightAt(x, z),
+    boom: () => (self.focus && interior.isInside(self.focus) ? 2.5 : null),
     collide(pos, R) {
       for (let pass = 0; pass < 2; pass++) { // twice, so a corner between two buildings settles
         for (const b of near(pos.x, pos.z, R)) {
-          if (pos.y > b.top - 0.2 || pos.y + 1.8 < b.base - 2) continue;
+          if (b.id === skipId || pos.y > b.top - 0.2 || pos.y + 1.8 < b.base - 2) continue;
           let best = null;
           for (const r of b.rings) for (let i = 0; i < r.length; i++) {
             const c = closest(pos.x, pos.z, ...r[i], ...r[(i + 1) % r.length]);
@@ -32,11 +34,12 @@ export function createWorld({ heightAt, buildings, blockers = [] }) {
           else pos.z = pos.z - z0 < z1 - pos.z ? z0 - R : z1 + R;
         }
       }
+      interior.collide(pos, R);
     },
-    solid: (x, y, z) => y < heightAt(x, z) + 0.25
+    solid: (x, y, z) => (self.focus && interior.isInside(self.focus) ? interior.solid(x, y, z, self.focus.y) : y < heightAt(x, z) + 0.25
       || buildings.grid.at(x, z).some(b => y < b.top + 0.7 && y > b.base - 3 && inside(b.rings, x, z))
-      || blockers.some(b => y < 4.2 && x > b[0] - 0.2 && x < b[2] + 0.2 && z > b[1] - 0.2 && z < b[3] + 0.2),
-  };
+      || blockers.some(b => y < 4.2 && x > b[0] - 0.2 && x < b[2] + 0.2 && z > b[1] - 0.2 && z < b[3] + 0.2)),
+  });
 }
 
 // ---- sound: all synthesised, nothing to download
@@ -64,6 +67,14 @@ export function createAudio() {
         o.connect(og).connect(c.destination); o.start(at); o.stop(at + 0.12);
       }
     },
+    thud() {
+      const c = ready(); if (!c) return;
+      const t = c.currentTime, o = c.createOscillator(), g = c.createGain();
+      o.frequency.setValueAtTime(120, t); o.frequency.exponentialRampToValueAtTime(42, t + 0.14);
+      g.gain.setValueAtTime(0.6, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.2);
+      o.connect(g).connect(c.destination); o.start(t); o.stop(t + 0.22);
+    },
+    ding() { for (const [f, d] of [[1046, 0], [784, 0.16]]) { const c = ready(); if (!c) return; const t = c.currentTime + d, o = c.createOscillator(), g = c.createGain(); o.type = 'sine'; o.frequency.value = f; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.12, t + 0.015); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.7); o.connect(g).connect(c.destination); o.start(t); o.stop(t + 0.75); } },
     tick(f = 520) { // a soft blip for menus
       const c = ready(); if (!c) return;
       const t = c.currentTime, o = c.createOscillator(), g = c.createGain();
@@ -74,7 +85,7 @@ export function createAudio() {
 }
 
 // ---- breaking glass
-export function createGlass({ scene, panes, player, audio, onBreak }) {
+export function createGlass({ scene, panes, player, audio, world, interior, onBreak }) {
   const mat = new THREE.MeshBasicMaterial({ color: '#cfe6f2', transparent: true, opacity: 0.6, side: THREE.DoubleSide, depthWrite: false });
   const live = [], rand = rng(7), q = new THREE.Quaternion(), v = new THREE.Vector3();
   let count = 0;
@@ -108,7 +119,7 @@ export function createGlass({ scene, panes, player, audio, onBreak }) {
     }
     const mesh = new THREE.Mesh(geo, mat); mesh.frustumCulled = false; mesh.layers.set(NO_CAST); mesh.renderOrder = 3;
     scene.add(mesh);
-    live.push({ mesh, shards, pos, t: 0, floor: 0.02 });
+    live.push({ mesh, shards, pos, t: 0 });
     write(live[live.length - 1], 0);
     audio.glass(); player.state.punch = 1;
     player.state.yaw = Math.atan2(-((g.x0 + g.x1) / 2 - player.pos.x) * 0.3, -(g.z - player.pos.z)); // face the glass
@@ -121,8 +132,9 @@ export function createGlass({ scene, panes, player, audio, onBreak }) {
       if (!s.rest && L.t >= s.delay) {
         s.v.y -= 11 * dt; s.c.addScaledVector(s.v, dt);
         q.setFromAxisAngle(s.axis, s.spin * dt); for (const o of s.o) o.applyQuaternion(q);
-        if (s.c.y <= L.floor) { // lie flat where it lands
-          s.c.y = L.floor + i * 0.00002; s.rest = true;
+        const floor = s.v.y < 0 ? world.groundAt(s.c.x, s.c.z, s.c.y + 0.4) + 0.02 : -1e3;
+        if (s.c.y <= floor) { // lie flat where it lands
+          s.c.y = floor + i * 0.00002; s.rest = true;
           for (const o of s.o) { const r = Math.hypot(o.x, o.y, o.z), a = Math.atan2(o.z, o.x); o.set(Math.cos(a) * r, 0, Math.sin(a) * r); }
         }
       }
@@ -135,7 +147,12 @@ export function createGlass({ scene, panes, player, audio, onBreak }) {
 
   return {
     target, get count() { return count; },
-    hit() { const g = target(); if (g) shatter(g); else player.state.punch = 1; return !!g; },
+    hit() {
+      const g = target(); player.state.punch = 1;
+      if (g) { shatter(g); return 'glass'; }
+      if (interior.bagNear(player.pos)) { interior.hitBag(player.pos); audio.thud(); return 'bag'; }
+      return null;
+    },
     update(dt) { for (let i = live.length - 1; i >= 0; i--) { const L = live[i]; L.t += dt; if (!write(L, dt) && L.t > 0.5) live.splice(i, 1); } },
     reset() { for (const g of panes) { g.broken = false; g.mesh.visible = true; } },
   };

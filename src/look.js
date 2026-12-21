@@ -166,3 +166,23 @@ export function paint(geo, hex, k = 1) {
   geo.setAttribute('color', new THREE.BufferAttribute(a, 3));
   return geo;
 }
+
+// Indoors there is no sun: soft light from the ceiling plus ambient. Vertex colours above 1 read as light fittings.
+let indoor = null;
+export function interiorMaterial() {
+  return indoor ??= new THREE.ShaderMaterial({
+    vertexColors: true,
+    vertexShader: /* glsl */`
+      varying vec3 vCol, vN, vW;
+      void main() { vCol = color; vN = normalize(mat3(modelMatrix) * normal); vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
+    fragmentShader: /* glsl */`
+      varying vec3 vCol, vN, vW;
+      void main() {
+        vec3 n = normalize(vN);
+        float l = 0.60 + 0.30 * max(n.y, 0.0) + 0.11 * abs(n.x) + 0.04 * abs(n.z) - 0.05 * max(-n.y, 0.0);
+        l *= 1.0 - 0.07 * smoothstep(8.0, 30.0, distance(vW, cameraPosition)); // far ends of a room fall off a little
+        gl_FragColor = vec4(min(vCol * l, vec3(1.0)), 1.0);
+        #include <colorspace_fragment>
+      }`,
+  });
+}

@@ -75,7 +75,14 @@
   .tbtn { position: fixed; width: 60px; height: 60px; border-radius: 50%; border: 1px solid var(--line); background: var(--panel); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); font-size: 10px; letter-spacing: .12em; text-transform: uppercase; display: none; touch-action: manipulation; transition: transform .12s var(--ease), background-color .12s; }
   .tbtn:active { transform: scale(.92); background: rgb(138 63 209 / .6); }
   @media (pointer: coarse) { body[data-mode="play"] .tbtn { display: block; } #hint, #prompt kbd { display: none; } #prompt { bottom: 170px; } #toast { bottom: 220px; } }
-  #t-hit { right: max(22px, env(safe-area-inset-right)); bottom: 96px; width: 72px; height: 72px; } #t-jump { right: 106px; bottom: 40px; }
+  #t-hit { right: max(22px, env(safe-area-inset-right)); bottom: 96px; width: 72px; height: 72px; } #t-jump { right: 106px; bottom: 40px; } #t-use { right: 110px; bottom: 116px; }
+  #fade { position: fixed; inset: 0; background: #0b0612; opacity: 0; pointer-events: none; transition: opacity .45s var(--ease); }
+  #fade.on { opacity: 1; }
+  #lift-list { display: grid; gap: 6px; max-height: min(62dvh, 560px); overflow: auto; margin: 0 -8px; padding: 2px 8px; scrollbar-width: thin; }
+  #lift-list button { display: flex; align-items: center; gap: 16px; min-height: 46px; padding: 0 16px; border-radius: 14px; border: 1px solid rgb(255 255 255 / .1); background: rgb(255 255 255 / .05); text-align: left; transition: background-color .18s var(--ease), border-color .18s var(--ease), transform .18s var(--ease); }
+  #lift-list b { width: 2.2em; font-size: 17px; font-weight: 600; } #lift-list span { opacity: .7; font-size: 12.5px; }
+  @media (hover: hover) { #lift-list button:hover { background: rgb(255 255 255 / .14); border-color: rgb(255 255 255 / .4); } }
+  #lift-list button:active { transform: scale(.985); } #lift-list button[aria-current="true"] { background: rgb(138 63 209 / .5); border-color: rgb(200 160 255 / .55); }
   #t-menu { right: 16px; top: 60px; width: 44px; height: 44px; } #t-cam { right: 70px; top: 60px; width: 44px; height: 44px; }
 
   /* ---- menu dialog */
@@ -108,15 +115,17 @@
 <canvas id="view" tabindex="0"></canvas>
 
 <div id="place" class="hud chip"></div>
-<div id="stats" class="hud chip">Windows broken<b id="stat-glass">0</b></div>
+<div id="stats" class="hud chip">Windows<b id="stat-glass">0</b> &nbsp;·&nbsp; Mattresses<b id="stat-beds">0</b></div>
 <div id="clock" class="hud chip always">--:--</div>
 <div id="toast" class="hud chip"></div>
-<div id="prompt" class="hud chip"><kbd>F</kbd>Break the glass</div>
-<div id="hint" class="hud always">WASD move · Shift run · Space jump · F or click hit · V camera · Esc menu</div>
+<div id="prompt" class="hud chip"><kbd id="prompt-key">F</kbd><span id="prompt-text">Break the glass</span></div>
+<div id="fade"></div>
+<div id="hint" class="hud always">WASD move · Shift run · Space jump · E use · F or click hit · V camera · Esc menu</div>
 <div id="credit">© OpenStreetMap contributors · Not affiliated with New York University</div>
 <div id="stick"><div id="knob"></div></div>
 <button class="tbtn" id="t-hit" aria-label="Hit">Hit</button>
 <button class="tbtn" id="t-jump" aria-label="Jump">Jump</button>
+<button class="tbtn" id="t-use" aria-label="Use">Use</button>
 <button class="tbtn" id="t-cam" aria-label="Switch camera">Cam</button>
 <button class="tbtn" id="t-menu" aria-label="Menu">≡</button>
 
@@ -140,8 +149,12 @@
   <div class="row"><span>Clock runs</span><input type="checkbox" class="switch" id="m-flow" aria-label="Clock runs"></div>
   <div class="row"><span>Shadows</span><input type="checkbox" class="switch" id="m-shadows" aria-label="Shadows"></div>
   <div class="row"><span>Sound</span><input type="checkbox" class="switch" id="m-sound" aria-label="Sound"></div>
-  <p class="keys">WASD or arrows to move · Shift to run · Space to jump<br>F or click to hit · V to switch camera · Esc for this menu</p>
+  <p class="keys">WASD or arrows to move · Shift to run · Space to jump<br>E to use doors, elevators and mattresses · F or click to hit · V to switch camera · Esc for this menu</p>
   <div class="actions"><button class="pill main" id="m-resume" autofocus>Resume</button><button class="pill" id="m-title">Title screen</button></div>
+</dialog>
+<dialog id="lift" aria-labelledby="l-h">
+  <h2 id="l-h">Elevator</h2>
+  <div id="lift-list"></div>
 </dialog>
 <script type="module" src="src/main.js"></script>
 </body>

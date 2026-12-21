@@ -9,7 +9,8 @@ Domino's sign is there because there is a Domino's across the street.
 
 ## Controls
 
-WASD or arrows to move, Shift to run, Space to jump, F or click to hit glass, V to switch camera, Esc for the menu.
+WASD or arrows to move, Shift to run, Space to jump, E to use doors, elevators and mattresses, F or click to hit,
+V to switch camera, Esc for the menu.
 On a phone: drag the left side to walk, the right side to look.
 
 ## Run it locally

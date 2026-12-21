@@ -14,7 +14,7 @@ export function installDebug({ renderer, frame, player, heightAt, info }) {
   const step = (n = 1) => { for (let i = 0; i < n; i++) frame(1 / 30); };
   window.toolkit = {
     info, renderer, player, heightAt, step, freeCam: null,
-    go: (x, z) => { player.go(x, z); step(2); return [x, +heightAt(x, z).toFixed(2), z]; },
+    go: (x, z, y) => { player.go(x, z, y); step(2); return player.pos.toArray().map(v => +v.toFixed(2)); },
     look: (yaw, pitch) => { player.look(yaw, pitch); step(2); },
     async snap(name = 'snap', frames = 30) {
       step(frames);
