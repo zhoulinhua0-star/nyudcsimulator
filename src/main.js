@@ -22,6 +22,7 @@ import { createWorld, createAudio, createGlass } from './game.js';
 import { buildNYU, buildDominos, NYU_ID, DOMINOS_ID } from './nyu.js';
 import { installDebug } from './debug.js';
 import { createHeat } from './heat.js';
+import { tap } from './tap.js';
 import { clock, setTime, tickLook } from './look.js';
 import { toPts, inside, area } from './geom.js';
 
@@ -123,7 +124,7 @@ async function main() {
     if (busy) return null;
     if (player.state.ride) return ['Get off the bike', () => { street.dismount(player); audio.tick(300); }, false, 'Get off'];
     const bike = !held && !where.inside && street.nearBike(player.pos);
-    if (bike) return ['Ride the bike', () => { street.mount(bike, player); audio.bell(); toast('W to pedal, Shift to go faster, F rings the bell, E gets off.'); }, false, 'Ride'];
+    if (bike) return ['Ride the bike', () => { street.mount(bike, player); audio.bell(); toast(document.body.classList.contains('touch') ? 'Push the stick to pedal, all the way to go faster. Hit rings the bell, Use gets off.' : 'W to pedal, Shift to go faster, F rings the bell, E gets off.'); }, false, 'Ride'];
     if (shop && world.inShop(player.pos) && Math.hypot(player.pos.x - shop.till[0], player.pos.z - shop.till[1]) < 1.7) return ['Order at the counter', () => order(), false, 'Order'];
     if (interior.atLift(player.pos)) return ['Take the elevator', openLift, false, 'Elevator'];
     const who = where.inside && people.near(player.pos, where.level);
@@ -173,9 +174,12 @@ async function main() {
   // show a dialog of choices; resolves with the chosen button's data-v, or null if it was dismissed
   const ask = dlg => new Promise(res => {
     document.exitPointerLock?.(); dlg.returnValue = ''; dlg.showModal();
-    const click = e => { const b = e.target.closest('button[data-v]'); if (b) { audio.tick(700); dlg.close(b.dataset.v); } else if (e.target === dlg) dlg.close(''); };
-    dlg.addEventListener('click', click);
-    dlg.addEventListener('close', () => { dlg.removeEventListener('click', click); res(dlg.returnValue === '' ? null : dlg.returnValue); }, { once: true });
+    const opened = performance.now(); let handled = 0; // a panel that opens under a finger must not take that finger's own tap, or the click that trails it, as a choice or as a tap outside
+    const pick = b => { audio.tick(700); dlg.close(b.dataset.v); };
+    const up = e => { const b = e.pointerType !== 'mouse' && e.target.closest('button[data-v]'); if (b && performance.now() - opened > 250) { handled = performance.now(); pick(b); } }; // works with a thumb still on the stick (see tap.js)
+    const click = e => { if (performance.now() - handled < 600) return; const b = e.target.closest('button[data-v]'); if (b) pick(b); else if (e.target === dlg && performance.now() - opened > 400) dlg.close(''); };
+    dlg.addEventListener('click', click); dlg.addEventListener('pointerup', up);
+    dlg.addEventListener('close', () => { dlg.removeEventListener('click', click); dlg.removeEventListener('pointerup', up); res(dlg.returnValue === '' ? null : dlg.returnValue); }, { once: true });
   });
   const hold = () => { busy = true; player.state.active = false; document.body.classList.add('busy'); }, release = () => { busy = false; player.state.active = true; document.body.classList.remove('busy'); lock(); };
 
@@ -261,7 +265,7 @@ async function main() {
   // letterbox, what is said appears as subtitles, and your choices are a short stack of one-word prompts at the
   // lower right, each standing for a whole line that you see before you commit to it.
   const subWho = $('sub-who'), subLine = $('sub-line'), sayEl = $('say'), optsEl = $('opts');
-  let pickLine = null, moveLine = null, skipLine = false, talking = false, talkMix = 0;
+  let pickLine = null, moveLine = null, skipLine = false, talking = false, talkMix = 0, optsAt = 0;
   const esc = t => t.replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
   // one spoken line: the words arrive in a quick run, with the murmur of a voice under them; a key or click finishes it
   const say = async (who, text, voice, hold = 0) => {
@@ -275,14 +279,14 @@ async function main() {
   const choose = opts => new Promise(res => {
     let hi = -1;
     optsEl.innerHTML = opts.map((o, k) => `<button data-k="${k}"${o.topic === 'bye' ? ' class="leave"' : ''}><i>${k + 1}</i><span>${esc(o.label || LABEL[o.topic])}</span></button>`).join('');
-    optsEl.classList.add('on'); document.body.style.setProperty('--rows', matchMedia('(orientation: landscape)').matches ? Math.ceil(opts.length / 2) : opts.length); // the subtitle sits just above however many rows there are
+    optsEl.classList.add('on'); optsAt = performance.now(); document.body.style.setProperty('--rows', matchMedia('(orientation: landscape)').matches ? Math.ceil(opts.length / 2) : opts.length); // the subtitle sits just above however many rows there are
     const mark = k => { hi = k; [...optsEl.children].forEach((b, j) => b.classList.toggle('hi', j === k)); sayEl.textContent = k < 0 ? '' : `“${opts[k].text}”`; sayEl.classList.toggle('on', k >= 0); };
     moveLine = d => { mark(hi < 0 ? (d > 0 ? 0 : opts.length - 1) : (hi + d + opts.length) % opts.length); audio.tick(480); };
     pickLine = k => { if (k === 'hi') k = hi; if (!opts[k]) return; pickLine = moveLine = null; optsEl.classList.remove('on'); sayEl.classList.remove('on'); audio.tick(660); res(opts[k]); };
     optsEl.onpointerover = e => { const b = e.target.closest('button[data-k]'); if (b && +b.dataset.k !== hi) mark(+b.dataset.k); };
     optsEl.onpointerleave = () => mark(-1);
   });
-  optsEl.addEventListener('click', e => { const b = e.target.closest('button[data-k]'); if (b) pickLine?.(+b.dataset.k); });
+  tap(optsEl, (e, b, touch) => { if (touch && performance.now() - optsAt < 350) return; pickLine?.(+b.dataset.k); }, e => e.target.closest('button[data-k]')); // a thumb that was mashing Hit a moment ago does not get to say a line it has not read
   addEventListener('pointerdown', e => { if (talking && !e.target.closest('#opts')) skipLine = true; });
   addEventListener('keydown', e => {
     if (!talking) return;
@@ -334,20 +338,20 @@ async function main() {
     if (heat.muted || escorting) return;
     const w = people.witnesses(p, player.pos, where.level);
     if (p.role === 'guard') heat.add(3); else if (p.role === 'prof' && w.any) heat.add(2); // the guard is his own witness
-    if (heat.n >= 3) { escort(); return; }
+    if (heat.n >= 3) return; // that was the third: no word, just the door (frame() sees to it)
     if (w.any || w.authority) confront(w.authority || p, 'hit');
   }
   function glassSeen() { // a window, with someone in charge watching
     if (heat.muted || escorting || !where.inside) return;
     const a = people.witnesses(null, player.pos, where.level).authority; if (!a) return;
     heat.add(1); bark(a.name, people.say(a, 'sawGlass', ctx()), a.voice);
-    if (heat.n >= 3 && !confronting) escort();
   }
   async function confront(a, reason = 'hit', script) { // script: for tests, the option number to pick
     if (confronting || escorting || busy) return null;
     confronting = true; confronts++;
     bark(a.name, people.say(a, 'hey', ctx()), a.voice);
     await people.approach(a, player.pos);
+    if (menu.open) await new Promise(res => menu.addEventListener('close', res, { once: true })); // they wait for you to come out of Settings
     if (!where.inside || where.level !== a.level || busy || mode !== 'play') { a.grudge = Math.max(a.grudge || 0, 1); confronting = false; return 'lost'; } // you were gone before they got there
     hold(); endBark(); document.exitPointerLock?.(); a.talking = true; talking = true; people.face(a, player.pos);
     const aim = Math.atan2(-(a.g.position.x + nyu.centre[0] - player.pos.x), -(a.g.position.z + nyu.centre[1] - player.pos.z)), from = player.state.camYaw, view = aim + 0.42, pitch0 = player.state.camPitch;
@@ -370,12 +374,11 @@ async function main() {
       else { out = 'lost'; a.grudge = Math.max(a.grudge || 0, 1); toast('You lost them. They will remember.'); }
     }
     confronting = false;
-    if (heat.n >= 3) escort();
     return out;
   }
   async function escort() { // three write-ups: the lights go down, and you are on L Street with the doors shut behind you
     if (escorting) return; escorting = true;
-    if (!busy) hold(); endBark(); body.classList.add('ko');
+    hold(); endBark(); body.classList.add('ko'); player.state.auto = null; player.state.noclip = false;
     if (held) { loose.add(held.mesh); held.mesh.position.set(player.pos.x, player.pos.y + 0.11, player.pos.z); held.mesh.rotation.set(0, 0, 0); held.held = false; held = null; player.state.carry = false; player.state.slow = 1; }
     await tween(1.4, () => {});
     endDrop(); spawn(); for (const g of doors) { g.broken = false; g.mesh.visible = true; }
@@ -409,7 +412,7 @@ async function main() {
       vend.give({ name, col, shape: 'slice', fx: 'pizza' });
     } else await line(any(['No problem. We are open late.', 'Sure. You know where to find us.']), 0.9);
     body.classList.remove('talking'); optsEl.classList.remove('on'); talking = false; release();
-    if (o.item) toast(`You have ${o.item[2]}. Press Q to eat.`);
+    if (o.item) toast(`You have ${o.item[2]}. ${document.body.classList.contains('touch') ? 'Tap it to eat' : 'Press Q to eat'}.`);
     return heard;
   }
   const talkCamera = dt => { // a slow push-in while you talk
@@ -486,7 +489,7 @@ async function main() {
     tickLook();
     if (mode === 'title') { player.update(0.0001); if (customizing) { const p = player.pos; camera.position.set(p.x + 1.15, p.y + 1.35, p.z + 3.1); camera.lookAt(p.x - 0.55, p.y + 1.0, p.z); if (camera.fov !== 42) { camera.fov = 42; camera.updateProjectionMatrix(); } } else fly(dt); }
     else {
-      people.collide(player.pos, where.level);
+      { const px = player.pos.x, pz = player.pos.z, py = player.pos.y + 1; people.collide(player.pos, where.level); if (world.solid(player.pos.x, py, player.pos.z) && !world.solid(px, py, pz)) { player.pos.x = px; player.pos.z = pz; } } // people make room for themselves, but nobody shoulders you into a wall
       player.update(dt);
       liftCamera(dt); talkCamera(dt);
       if (blend < 1) { blend = Math.min(1, blend + dt / 1.9); const e = ease(blend); camera.position.lerpVectors(flyPos, camera.position, e); camera.quaternion.slerpQuaternions(flyQuat, camera.quaternion, e); }
@@ -494,7 +497,9 @@ async function main() {
     const fc = window.toolkit?.freeCam;
     if (fc) { camera.position.set(...fc.pos); camera.lookAt(...fc.at); }
     where = interior.update(player.pos, Math.min(dt, 0.05));
-    runTweens(Math.min(dt, 0.05)); vend.update(); people.update(Math.min(dt, 0.05), player.pos, where.inside ? where.level : -99); if (mode === 'play') heat.tick(dt);
+    runTweens(Math.min(dt, 0.05)); vend.update(); people.update(Math.min(dt, 0.05), player.pos, where.inside ? where.level : -99, mode !== 'play' ? 'gone' : busy || talking || menu.open ? 'busy' : 'free'); if (mode === 'play') heat.tick(dt);
+    // Three write-ups means the door, but only once you are free to be walked to it: never in the middle of a conversation, a panel, or an elevator ride.
+    if (heat.n >= 3 && !escorting && !confronting && !busy && !talking && !player.state.auto && !menu.open && mode === 'play') escort();
     street.update(Math.min(dt, 0.05), player.pos, !where.inside || where.level === 0 || where.level === 2, world, () => audio.clatter());
     if (player.state.impact) { // a landing. A hop is nothing; a storey hurts; several storeys and you wake up outside.
       const v = player.state.impact; player.state.impact = 0; audio.thud();
@@ -523,13 +528,14 @@ async function main() {
     if (custom.open) custom.close(); // Play pressed with the character editor still up: it does not follow you into the game
     lock();
   };
-  const openMenu = () => { if (menu.open || busy) return; player.state.active = false; document.exitPointerLock?.(); menu.dataset.from = mode; $('m-resume').textContent = mode === 'title' ? 'Done' : 'Resume'; menu.showModal(); };
+  let menuAt = 0, mapAt = 0; // when each panel opened: the tap that opened it is not also a tap outside it
+  const openMenu = () => { if (menu.open || busy) return; menuAt = performance.now(); player.state.active = false; document.exitPointerLock?.(); menu.dataset.from = mode; $('m-resume').textContent = mode === 'title' ? 'Done' : 'Resume'; menu.showModal(); };
   $('b-play').addEventListener('click', play);
   $('b-settings').addEventListener('click', () => { audio.unlock(); audio.tick(); openMenu(); });
   $('m-resume').addEventListener('click', () => { if (mode === 'title') { audio.tick(); menu.close(); } else play(); });
   $('m-title').addEventListener('click', () => { audio.tick(440); menu.close(); mode = 'title'; body.dataset.mode = 'title'; endDrop(); spawn(); });
-  menu.addEventListener('close', () => { if (mode === 'play' && !player.state.active) play(); });
-  menu.addEventListener('click', e => { if (e.target === menu) menu.close(); }); // click the backdrop to close
+  menu.addEventListener('close', () => { if (mode === 'play' && !player.state.active && !busy) play(); }); // not if something took hold of you while it was open
+  menu.addEventListener('click', e => { if (e.target === menu && performance.now() - menuAt > 400) menu.close(); }); // click the backdrop to close
   document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement && mode === 'play' && player.state.active && !coarse) openMenu(); });
   canvas.addEventListener('click', () => { if (mode === 'play' && !busy && !menu.open && !coarse && document.pointerLockElement !== canvas) { player.state.active = true; lock(); } }); // not mid-conversation: there a click only hurries the line along
   canvas.addEventListener('mousedown', e => { if (e.button === 0 && document.pointerLockElement === canvas && mode === 'play' && !busy && !player.state.ride) doHit(); });
@@ -547,17 +553,16 @@ async function main() {
     else if (e.code === K.chat) { e.preventDefault(); openChat(); }
     else if (e.code === 'KeyP') openMenu();
   });
-  // Hit and Jump act the moment the thumb lands. Use waits for the tap to finish: it can open a panel, and a panel
-  // that opened under a finger still coming up would take that tap as a tap outside it and close again.
+  // Hit and Jump act the moment the thumb lands. Use waits for the finger to come up (tap.js): it can open a panel,
+  // and a panel that opened under a finger still coming down would take the rest of that tap as a tap outside it.
   const doHit = () => { hitAnything(); };
   const doUse = () => { if (mode === 'play') action()?.[1](); };
   const doDrop = () => { if (mode === 'play' && !busy && held) { action(); dropFn?.(); } };
   const down = (id, fn) => $(id).addEventListener('pointerdown', e => { e.preventDefault(); fn(); });
   down('t-hit', doHit); down('t-jump', () => player.jump());
   for (const type of ['pointerup', 'pointercancel', 'pointerleave']) $('t-jump').addEventListener(type, () => player.jumpEnd()); // let go early for a hop
-  $('t-use').addEventListener('click', doUse); $('t-drop').addEventListener('click', doDrop);
-  $('t-menu').addEventListener('click', openMenu);
-  $('t-cam').addEventListener('click', cycle);
+  tap($('t-use'), doUse); tap($('t-drop'), doDrop);
+  tap($('t-menu'), openMenu); tap($('t-cam'), cycle);
 
   // ---- your character, and other people
   const DEF = { name: '', top: '#57068c', legs: '#23252c', skin: '#d9a784', hair: '#2a2220', style: 'short', hood: true, build: 1 };
@@ -620,11 +625,11 @@ async function main() {
   const toggleMap = () => {
     if (mapDlg.open) return mapDlg.close();
     if (busy) return;
-    hold(); document.exitPointerLock?.(); mapOpen = true; mapDlg.showModal(); minimap.drawFull(player.pos, player.state.yaw); audio.tick();
+    hold(); document.exitPointerLock?.(); mapOpen = true; mapAt = performance.now(); mapDlg.showModal(); minimap.drawFull(player.pos, player.state.yaw); audio.tick();
   };
   mapDlg.addEventListener('close', () => { if (mapOpen) { mapOpen = false; release(); } });
-  mapDlg.addEventListener('click', e => { if (e.target === mapDlg) mapDlg.close(); });
-  $('minimap').addEventListener('click', toggleMap);
+  mapDlg.addEventListener('click', e => { if (e.target === mapDlg && performance.now() - mapAt > 400) mapDlg.close(); });
+  tap($('minimap'), toggleMap);
   // chat: everyone online sees it. Offline, the box offers to connect instead.
   const chatIn = $('chat-in'), chatLog = $('chat-log'), chatForm = $('chat-form'), tChat = $('t-chat'), touchUi = () => body.classList.contains('touch');
   let myBubble = null, bubbleNo = 0;
@@ -654,9 +659,8 @@ async function main() {
   chatIn.addEventListener('blur', () => setTimeout(closeChat, 0)); // tap the world and it closes
   for (const id of ['chat-send', 'chat-quick']) $(id).addEventListener('pointerdown', e => e.preventDefault()); // these must not take the focus, or the field would close before the tap landed
   $('chat-quick').addEventListener('click', e => { const b = e.target.closest('button'); if (b) sendChat(b.textContent); });
-  $('chat-open').addEventListener('click', openChat); tChat.addEventListener('click', openChat);
-  $('chat-go').addEventListener('click', connectChat);
-  $('gear').addEventListener('click', () => openMenu());
+  $('chat-open').addEventListener('click', openChat); tap(tChat, openChat); tap($('chat-go'), connectChat);
+  tap($('gear'), () => openMenu());
 
   // settings controls
   const seg = [...document.querySelectorAll('#m-cam button')];

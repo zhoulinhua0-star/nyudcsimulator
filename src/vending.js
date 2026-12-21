@@ -1,5 +1,6 @@
 // vending.js: the four machines in the 1st-floor vending room. Walk up, press E, pick something; it drops into the
 // tray, you grab it, and it does a little something. The fronts are drawn into canvases: names only, no logos.
+import { tap } from './tap.js';
 import * as THREE from 'three';
 import { NO_CAST } from './shadows.js';
 
@@ -76,7 +77,7 @@ export function createVending({ group, floorY, frontZ, origin, player, audio, to
     await tween(0.45, t => { to.set(player.pos.x - origin[0], player.pos.y + 1.15, player.pos.z - origin[1]); mesh.position.lerpVectors(from, to, t); mesh.position.y += Math.sin(t * Math.PI) * 0.25; mesh.scale.setScalar(1 - 0.5 * t); });
     group.remove(mesh); geo.dispose(); mesh.material.dispose();
     audio.tick(300); have.push(it); show();
-    toast(`${it.name}, in hand. Press Q to ${it.shape === 'can' ? 'drink' : 'eat'} it.`);
+    toast(`${it.name}, in hand. ${document.body.classList.contains('touch') ? 'Tap it' : 'Press Q'} to ${it.shape === 'can' ? 'drink' : 'eat'} it.`);
   }
   // raise it, tip it back, feel it: the arm does the work (player.js reads state.sip), the can rides in the hand
   async function consume() {
@@ -95,7 +96,7 @@ export function createVending({ group, floorY, frontZ, origin, player, audio, to
     if (it.fx === 'energy') { player.state.boost = 1.35; player.state.jumpBoost = 1.2; boostEnd = performance.now() + 45000; }
     else if (it.fx === 'soda' && player.state.boost < 1.3) { player.state.boost = 1.14; boostEnd = performance.now() + 20000; }
   }
-  chip.addEventListener('click', consume);
+  tap(chip, () => consume());
   return {
     near, consume, get holding() { return have.length; },
     give(it) { have.push(it); show(); },

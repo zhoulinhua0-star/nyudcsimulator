@@ -429,7 +429,7 @@ export function buildInterior({ nyu, panes }) {
       for (const w of L.walls) push(p, R, w[0], w[1], w[2], w[3]);
       for (const g of panes) { // glass stops whoever overlaps it, unless it is broken and the opening is one a standing body fits through
         if (g.level === undefined || pos.y + 1.8 <= g.y0 || pos.y >= g.y1) continue;
-        if (g.broken && pos.y >= g.y0 - 0.5 && pos.y + 1.8 <= g.y1 + 0.02) continue;
+        if (g.broken && pos.y >= g.y0 - 0.1 && pos.y + 1.8 <= g.y1 + 0.02) continue; // (these sills are at floor level: anyone lower than that is falling past the floor's edge, and the wall pushes them clear of it)
         push(p, R, g.x0 - ox, g.z - oz - 0.07, g.x1 - ox, g.z - oz + 0.07);
       }
       if (i === 2) { push(p, R, -W, D + 1.3, W, D + 1.45); push(p, R, -W - 0.1, D, -W + 0.06, D + 1.4); push(p, R, W - 0.06, D, W + 0.1, D + 1.4); }

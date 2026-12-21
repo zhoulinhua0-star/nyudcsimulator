@@ -125,6 +125,7 @@ export function createPlayer({ camera, dom, world, look, keymap = () => ({ fwd: 
       if (pos.y <= g) { if (!st.ground && st.vy < -3.6) { st.impact = -st.vy; st.dip = Math.min(1, -st.vy / 11); } pos.y = g; st.vy = 0; st.ground = true; st.jumps = 0; st.rising = false; } // landing: the speed you hit at decides what it costs
       else if (st.ground && pos.y - g < 0.45 && st.vy <= 0) { pos.y = g; st.vy = 0; }
       else st.ground = false;
+      if (!st.ground && !st.noclip && !st.ride) world.collide(pos, R); // in the air your height has just changed, and what you fit through depends on it: falling past the edge of a floor, the wall below the window is in the way now, not next frame
 
       if (!st.ground && !st.noclip && !st.ride && !st.carry && world.slot) { const g = world.slot(pos, want); if (g) { const dir = Math.sign(g.z - pos.z); st.dive = { t: 0, x0: pos.x, y0: pos.y, z0: pos.z, x: pos.x, y: g.y0 + 0.08, z: g.z + dir * (dir > 0 ? 0.75 : 1.15), dir }; } }
     }

@@ -272,13 +272,13 @@ export function createPeople({ interior, origin }) {
 
   // move someone a step in a direction, sliding along whatever the player would slide along
   const step = (p, ux, uz, len) => { probe.x = p.g.position.x + ux * len + ox; probe.y = interior.Y(p.level); probe.z = p.g.position.z + uz * len + oz; interior.collide(probe, 0.34); p.g.position.x = probe.x - ox; p.g.position.z = probe.z - oz; };
-  function drive(p, dt, level) {
-    const b = p.busy, dx = b.pos.x - ox - p.g.position.x, dz = b.pos.z - oz - p.g.position.z, d = Math.hypot(dx, dz) || 1e-3, gone = level !== p.level, end = v => { p.busy = null; p.off = !p.seated && !p.wheelchair; p.away = 1.2; b.res(v); };
-    b.t += dt;
+  function drive(p, dt, level, state) {
+    const b = p.busy, dx = b.pos.x - ox - p.g.position.x, dz = b.pos.z - oz - p.g.position.z, d = Math.hypot(dx, dz) || 1e-3, gone = level !== p.level || state === 'gone', held = state === 'busy' && b.kind !== 'approach', end = v => { p.busy = null; p.off = !p.seated && !p.wheelchair; p.away = 1.2; b.res(v); };
+    if (!held) b.t += dt; // a chase does not run down its clock, or catch anyone, while the player is in a panel or an elevator: they wait at the doors
     if (b.kind === 'approach') { if (gone || b.t > 4) return end(false); if (d < 1.25) return end(true); }
     else if (b.kind === 'shout') { if (gone || b.t > 1.2) return end('lost'); }
-    else { if (gone || b.t > 8) return end('lost'); if (d < 0.9) return end('caught'); }
-    const speed = b.kind === 'approach' ? 2.2 : b.kind === 'chase' ? 5 : 0;
+    else { if (gone || b.t > 8) return end('lost'); if (d < 0.9 && !held) return end('caught'); }
+    const speed = b.kind === 'approach' ? 2.2 : b.kind === 'chase' && !(held && d < 1.4) ? 5 : 0;
     if (speed) step(p, dx / d, dz / d, Math.min(d, speed * dt));
     p.faceYaw = Math.atan2(-dx, -dz); p.g.rotation.y += Math.atan2(Math.sin(p.faceYaw - p.g.rotation.y), Math.cos(p.faceYaw - p.g.rotation.y)) * Math.min(1, dt * 9);
     p.phase = (p.phase + speed * dt / 2.9) % 1; p.amp += ((speed ? 1 : 0) - p.amp) * Math.min(1, dt * 8); p.flinch = Math.max(0, (p.flinch || 0) - dt * 1.5);
@@ -326,7 +326,7 @@ export function createPeople({ interior, origin }) {
     // the person a swing would land on: close, on this floor, and roughly ahead
     target(pos, fwd, level) {
       let best = null, bd = 1.5;
-      for (const p of people) { if (p.level !== level || !p.g.parent.visible) continue; const dx = p.g.position.x - (pos.x - ox), dz = p.g.position.z - (pos.z - oz), d = Math.hypot(dx, dz); if (d < bd && (d < 0.7 || (dx * fwd.x + dz * fwd.z) / d > 0.25)) { bd = d; best = p; } }
+      for (const p of people) { if (p.level !== level || p.wheelchair || !p.g.parent.visible) continue; const dx = p.g.position.x - (pos.x - ox), dz = p.g.position.z - (pos.z - oz), d = Math.hypot(dx, dz); if (d < bd && (d < 0.7 || (dx * fwd.x + dz * fwd.z) / d > 0.25)) { bd = d; best = p; } }
       return best;
     },
     // Hit them. They flinch, step back if there is room, remember it, and say something. With a mattress it is a bonk:
@@ -335,7 +335,7 @@ export function createPeople({ interior, origin }) {
       const bonk = !!ctx.carrying, topic = bonk ? 'bonk' : 'hit';
       if (!bonk) p.grudge = Math.max(p.grudge || 0, ['guard', 'director', 'prof'].includes(p.role) ? 2 : 1);
       p.flinch = 1; p.away = 2.5;
-      if (from) { this.face(p, from); const dx = p.g.position.x - (from.x - ox), dz = p.g.position.z - (from.z - oz), d = Math.hypot(dx, dz) || 1; if (!p.seated && !p.wheelchair) p.shove = { x: dx / d, z: dz / d, left: bonk ? 0.25 : 0.5 }; }
+      if (from) { this.face(p, from); const dx = p.g.position.x - (from.x - ox), dz = p.g.position.z - (from.z - oz), d = Math.hypot(dx, dz) || 1; if (!p.seated && !p.wheelchair) { p.shove = { x: dx / d, z: dz / d, left: bonk ? 0.25 : 0.5 }; p.off = true; } } // off their spot: they find their own way back, around the walls
       return fill(bag(p, topic, lines(p, topic)), p, { day: 'day', time: '', windows: 0, ...ctx });
     },
     // who saw it: is anyone else within 12 m on this floor, and which of them (if any) can do something about it
@@ -350,10 +350,10 @@ export function createPeople({ interior, origin }) {
     collide(pos, level) {
       for (const p of people) { if (p.level !== level) continue; const dx = pos.x - ox - p.g.position.x, dz = pos.z - oz - p.g.position.z, d = Math.hypot(dx, dz), r = p.wheelchair ? 0.75 : 0.62; if (d < r && d > 1e-4) { pos.x += dx / d * (r - d); pos.z += dz / d * (r - d); } }
     },
-    update(dt, pos, level) {
+    update(dt, pos, level, state = 'free') { // state: is the player 'free', 'busy' (in a panel, a conversation, the elevator) or 'gone' (title screen)
       const t = performance.now() / 1000;
       for (const p of people) {
-        if (p.busy) { drive(p, dt, level); continue; } // coming over, or coming after you: this goes on whether or not their floor is being drawn
+        if (p.busy) { drive(p, dt, level, state); continue; } // coming over, or coming after you: this goes on whether or not their floor is being drawn
         if (!p.g.parent.visible) { if (p.off) { p.g.position.x = p.home[0]; p.g.position.z = p.home[1]; p.off = false; } continue; }
         const dist = Math.hypot(p.g.position.x - (pos.x - ox), p.g.position.z - (pos.z - oz)), close = p.level === level && dist < 2.3;
         let speed = 0;
@@ -365,7 +365,7 @@ export function createPeople({ interior, origin }) {
         }
         p.away = Math.max(0, (p.away || 0) - dt);
         const wary = close && p.grudge > 0 && !p.talking ? 0.4 : 0; p.flinch = Math.max(wary, (p.flinch || 0) - dt * 1.5); // hands stay half up around someone who hit them
-        if (p.off && !p.talking && !p.shove && !p.away) { // somewhere they went after you: walk back (around the walls), or simply be back once nobody is looking
+        if (p.off && !p.talking && !p.shove && !p.away && !close) { // somewhere they went after you: walk back (around the walls), or simply be back once nobody is looking
           const dx = p.home[0] - p.g.position.x, dz = p.home[1] - p.g.position.z, d = Math.hypot(dx, dz);
           if (d < 0.08 || p.level !== level || dist > 14) { p.g.position.x = p.home[0]; p.g.position.z = p.home[1]; p.off = false; p.faceYaw = p.yaw; }
           else { speed = 1.3; step(p, dx / d, dz / d, Math.min(d, speed * dt)); p.faceYaw = Math.atan2(-dx, -dz); }
@@ -375,13 +375,9 @@ export function createPeople({ interior, origin }) {
           else {
             const goal = p.to ? p.beat : p.home, dx = goal[0] - p.g.position.x, dz = goal[1] - p.g.position.z, d = Math.hypot(dx, dz);
             if (d < 0.08) { p.to = 1 - p.to; p.wait = 2 + Math.random() * 5; }
-            else { speed = 1.15; p.g.position.x += dx / d * speed * dt; p.g.position.z += dz / d * speed * dt; p.faceYaw = Math.atan2(-dx, -dz); }
+            else { speed = 1.15; step(p, dx / d, dz / d, Math.min(d, speed * dt)); p.faceYaw = Math.atan2(-dx, -dz); }
           }
         } else if (close && !p.seated) this.face(p, pos); // look at whoever walks up
-        else if (!p.beat && !p.talking && !p.shove && !p.away && !p.busy) { // knocked off their spot: walk back to it
-          const dx = p.home[0] - p.g.position.x, dz = p.home[1] - p.g.position.z, d = Math.hypot(dx, dz);
-          if (d > 0.05) { speed = 1.0; p.g.position.x += dx / d * Math.min(d, speed * dt); p.g.position.z += dz / d * Math.min(d, speed * dt); p.faceYaw = Math.atan2(-dx, -dz); } else if (d > 0 && !p.seated) { p.g.position.x = p.home[0]; p.g.position.z = p.home[1]; p.faceYaw = p.yaw; }
-        }
         p.g.rotation.y += Math.atan2(Math.sin(p.faceYaw - p.g.rotation.y), Math.cos(p.faceYaw - p.g.rotation.y)) * Math.min(1, dt * (p.wheelchair ? 2.5 : 6));
         p.phase = (p.phase + speed * dt / 2.9) % 1; p.amp += ((speed ? 0.75 : 0) - p.amp) * Math.min(1, dt * 8);
         pose(p.fig, { phase: p.phase, amp: p.amp, sit: p.seated || p.wheelchair, talk: p.talking, flinch: p.flinch, t: t + p.voice });

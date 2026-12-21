@@ -142,7 +142,7 @@
   #clock { right: 70px !important; } #online { right: 158px !important; }
   #stats { top: calc(max(16px, env(safe-area-inset-top)) + 180px) !important; }
   #chat { left: 16px; bottom: 16px; display: grid; gap: 8px; justify-items: start; width: min(380px, 80vw); }
-  body[data-mode="play"] #chat { pointer-events: auto; }
+  body[data-mode="play"] #chat > :not(#chat-log) { pointer-events: auto; } /* the controls take touches; what people said does not, so the stick still works under it */
   #chat-open, #chat-go { color: inherit; font-family: inherit; cursor: pointer; transition: background-color .2s var(--ease), transform .2s var(--ease); } #chat-open kbd, #chat-go kbd { font: inherit; margin-left: 1em; padding: 5px 10px; border-radius: 6px; border: 1px solid rgb(255 255 255 / .3); letter-spacing: .04em; text-transform: none; }
   @media (hover: hover) { #chat-open:hover, #chat-go:hover { background: rgb(138 63 209 / .55); } } #chat-open:active, #chat-go:active { transform: scale(.97); }
   #chat-form { width: 100%; } #chat-form[hidden] { display: none !important; } #chat-send, #chat-quick { display: none; }

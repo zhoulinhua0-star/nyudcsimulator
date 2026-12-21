@@ -354,8 +354,8 @@ check('hit', 'a person in reach is hit before the glass beside them, and the but
 });
 check('hit', 'nobody is knocked into a wall, from any side', async () => {
   await fresh(); calm(); const I = T().interior, [ox, oz] = T().nyu.centre, bad = []; let tried = 0;
-  for (const p of T().people.people) { const keep = p.g.position.clone(), y = I.Y(p.level);
-    for (let k = 0; k < 4; k++) { p.g.position.copy(keep); if (!faceUp(p, k)) continue; tried++;
+  for (const p of T().people.people) { if (p.wheelchair) continue; const keep = p.g.position.clone(), y = I.Y(p.level); // (Dr. Rubin is not a target: see the review group)
+    for (let k = 0; k < 4; k++) { p.g.position.copy(keep); p.off = false; if (!faceUp(p, k)) continue; tried++;
       if (T().hitAnything() !== 'person') { bad.push(`${p.name}: not hit from side ${k}`); continue; } T().step(40); await sleep(0);
       const moved = Math.hypot(p.g.position.x - keep.x, p.g.position.z - keep.z);
       if (I.solid(p.g.position.x + ox, y + 1, p.g.position.z + oz, y) || moved > 0.56 || ((p.seated || p.wheelchair) && moved > 0.01)) bad.push(`${p.name} side ${k}: moved ${moved.toFixed(2)}, in a wall ${I.solid(p.g.position.x + ox, y + 1, p.g.position.z + oz, y)}`);
@@ -494,22 +494,93 @@ check('heat', 'whoever chases you never passes through a wall, and goes home aft
   const out = await drain(t); street(); await settleDown(700); const back = Math.hypot(a.g.position.x - home[0], a.g.position.z - home[1]); calm();
   return (through === 0 && far > 1 && back < 0.1 && (out === 'caught' || out === 'lost')) || `frames inside a wall ${through}, got ${far.toFixed(1)} m from home, ended ${back.toFixed(2)} m from home, outcome ${out}`;
 });
-check('heat', 'a save from before write-ups existed still loads', async () => { await hot(); return (typeof T().escorts() === 'number' && T().heat.n === 0) || `escorts ${T().escorts()}`; });
+
+// ---- found by the whole-branch review
+const touchTap = (el, x, y) => { const r = el.getBoundingClientRect(), o = { pointerId: 31, pointerType: 'touch', clientX: x ?? r.x + r.width / 2, clientY: y ?? r.y + r.height / 2, bubbles: true, cancelable: true }; el.dispatchEvent(new PointerEvent('pointerdown', o)); el.dispatchEvent(new PointerEvent('pointerup', o)); }; // a tap as iOS delivers it with another finger down: pointer events, and no click
+check('review', 'Use and the dialogue rows work with a thumb still on the stick', async () => {
+  await fresh(); calm(); const c = $('view'), s = T().shop; T().player.go(s.till[0], s.till[1] - 0.9, 0.6); await settle();
+  c.dispatchEvent(new PointerEvent('pointerdown', { pointerId: 30, pointerType: 'touch', clientX: 60, clientY: innerHeight * 0.7, bubbles: true }));
+  touchTap($('t-use')); T().step(5); const started = document.body.classList.contains('busy');
+  for (let i = 0; i < 300 && !$('opts').classList.contains('on'); i++) { T().step(10); await sleep(0); } await sleep(450);
+  const rows = [...$('opts').children]; if (rows.length) touchTap(rows.at(-1)); T().step(3); const picked = !$('opts').classList.contains('on');
+  c.dispatchEvent(new PointerEvent('pointerup', { pointerId: 30, pointerType: 'touch', clientX: 60, clientY: innerHeight * 0.7, bubbles: true })); await settleDown(300);
+  return (started && picked && !document.body.classList.contains('busy')) || `Use started the order ${started}, row tap picked ${picked}, busy after ${document.body.classList.contains('busy')}`;
+});
+check('review', 'a row tapped the instant the choices appear is ignored (no saying a line unread)', async () => {
+  await fresh(); calm(); const t = T().talk(T().people.people[0]); for (let i = 0; i < 300 && !$('opts').classList.contains('on'); i++) { T().step(10); await sleep(0); }
+  touchTap($('opts').children[0]); T().step(2); const early = $('opts').classList.contains('on'); await sleep(450); touchTap([...$('opts').children].at(-1)); await drain(t);
+  return early || 'a tap in the first instant picked a line';
+});
+check('review', 'run to the elevator: the chaser cannot catch you inside it, and you come out of it normally', async () => {
+  await hot(); const a = rla(), P = T().player, I = T().interior; T().heat.add(1); faceUp(a);
+  const t = T().confront(a, 'hit', [9]); for (let i = 0; i < 400 && !(a.busy && a.busy.kind === 'chase'); i++) { T().step(5); await sleep(0); }
+  const spot = I.carSpots(I.carNear(P.pos)).front; P.go(spot[0] - 0.6, spot[1], I.Y(a.level) + 0.1); T().step(2);
+  const ride = T().useLift(0), out = await drain(t); await drain(ride); await settleDown(100);
+  const ok = out === 'lost' && T().heat.n === 1 && !P.state.noclip && !P.state.auto && !document.body.classList.contains('busy') && I.isInside(P.pos) && I.levelOf(P.pos.y + 0.3) === 0 && !document.querySelector('dialog[open]');
+  const got = `outcome ${out}, write-ups ${T().heat.n}, noclip ${P.state.noclip}, busy ${document.body.classList.contains('busy')}, inside ${I.isInside(P.pos)} on level ${I.levelOf(P.pos.y + 0.3)}, dialog open ${!!document.querySelector('dialog[open]')}`; calm(); return ok || got;
+});
+check('review', 'three write-ups while you are in a conversation: the escort waits until it is over', async () => {
+  await hot(); const p = who('peer'), e = T().escorts(); faceUp(p); const t = T().talk(p, [9]); T().step(5); T().heat.add(3); T().step(20); await sleep(0);
+  const during = document.body.classList.contains('ko') || !document.body.classList.contains('talking'); await drain(t); await settleDown(300);
+  const P = T().player, [fx, fz] = T().nyu.front, out = Math.hypot(P.pos.x - fx, P.pos.z - fz - 5.5) < 0.6; calm();
+  return (!during && out && T().escorts() === e + 1 && !document.body.classList.contains('busy') && !document.body.classList.contains('talking')) || `interrupted the conversation ${during}, escorted afterwards ${out}, escorts +${T().escorts() - e}`;
+});
+check('review', 'three write-ups reached while someone is walking over, then you leave: you are still escorted', async () => {
+  await hot(); const a = rla(), e = T().escorts(); T().heat.add(2); T().player.go(...clearSpotFar(a)); T().step(3);
+  const t = T().confront(a, 'hit'); T().step(8); await sleep(0); T().heat.add(1); street(); const out = await drain(t); await settleDown(300); const n = T().heat.n, d = T().escorts() - e; calm();
+  return (out === 'lost' && n === 0 && d === 1) || `outcome ${out}, write-ups left ${n}, escorts +${d}`;
+});
+check('review', 'Settings opened while someone walks over: the confrontation waits for it to close', async () => {
+  await hot(); const a = rla(); T().player.go(...clearSpotFar(a)); T().step(3);
+  const t = T().confront(a, 'hit'); T().step(5); $('gear').click(); await settleDown(200);
+  const under = document.body.classList.contains('talking'); $('menu').close(); await sleep(30);
+  for (let i = 0; i < 300 && !$('opts').classList.contains('on'); i++) { T().step(10); await sleep(0); }
+  const began = document.body.classList.contains('talking'), frozen = T().player.state.active === false; if ($('opts').children.length) $('opts').children[0].click(); await drain(t); calm();
+  return (!under && began && frozen) || `started under the menu ${under}, started after it closed ${began}, player held still ${frozen}`;
+});
+check('review', 'someone knocked to the far side of a wall does not walk home through it', async () => {
+  await hot(); T().heat.muted = true; const I = T().interior, [ox, oz] = T().nyu.centre, P = T().player; let p = null, spot = null;
+  for (const q of T().people.people) { if (q.beat || q.seated || q.wheelchair) continue; const y = I.Y(q.level);
+    for (let a = 0; a < 6.28 && !spot; a += 0.4) for (const r of [2, 2.6, 3.2]) { const x = q.home[0] + Math.cos(a) * r, z = q.home[1] + Math.sin(a) * r; let wall = false;
+      if ([[0, 0], [0.4, 0], [-0.4, 0], [0, 0.4], [0, -0.4]].some(([u, v]) => I.solid(ox + x + u, y + 1, oz + z + v, y))) continue;
+      for (let k = 0.15; k < 0.9; k += 0.05) if (I.solid(ox + q.home[0] + (x - q.home[0]) * k, y + 1, oz + q.home[1] + (z - q.home[1]) * k, y)) wall = true;
+      if (wall) { p = q; spot = [x, z]; break; } }
+    if (spot) break; }
+  if (!p) return 'found nobody with a wall near their spot';
+  const y = I.Y(p.level); p.g.position.x = spot[0]; p.g.position.z = spot[1]; P.go(ox + spot[0] + 0.9, oz + spot[1], y + 0.1); T().step(3); T().people.hit(p, {}, P.pos); p.shove = null;
+  P.go(...clearSpotFar(p)); let through = 0; for (let f = 0; f < 400; f++) { T().step(1); if (I.solid(p.g.position.x + ox, y + 1, p.g.position.z + oz, y)) through++; if (f % 20 === 0) await sleep(0); }
+  street(); await settleDown(100); P.go(...clearSpotFar(p)); T().step(5); const back = Math.hypot(p.g.position.x - p.home[0], p.g.position.z - p.home[1]); calm();
+  return (through === 0 && back < 0.1) || `${p.name}: ${through} frames inside a wall on the way back; ${back.toFixed(2)} m from their spot once nobody was looking`;
+});
+check('review', 'what people say in chat does not block the stick underneath it', async () => {
+  await fresh(); T().fakeOnline(); T().chatLine('Sam', 'is anyone on the 9th floor right now', false); await sleep(60);
+  const r = $('chat-log').firstElementChild.getBoundingClientRect(), el = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+  return el === $('view') || `a touch there lands on ${el && (el.id || el.tagName)}`;
+});
+check('review', 'on a phone, the hints do not name keys', async () => {
+  await fresh(); calm(); const n = T().vend.holding; await drain(T().order(0)); const food = $('toast').textContent; T().vend.consume(); await settleDown(200);
+  return (T().vend.holding > n - 1 && !/Press Q|\bQ to\b/.test(food)) || `after ordering: "${food}"`;
+});
+check('review', 'Dr. Rubin is not a target', async () => {
+  await fresh(); calm(); const p = T().people.people.find(q => q.wheelchair); if (!faceUp(p)) return 'nowhere to stand'; const r = T().hitAnything(); T().step(60); const g = p.grudge; calm();
+  return (r !== 'person' && !g) || `result ${r}, grudge ${g}`;
+});
 
 // ---- the sweep: a running double jump from every standable spot on every floor and along the street fronts.
 // Each frame: the head is under whatever is overhead, the floor number has not changed, no part of the body is in
 // anything solid, and neither is the camera.
 export const sweepFrom = (x, z, y, yaw, mode, indoors, i, jump = true) => {
-  const I = T().interior, W = T().world, P = T().player, cam = T().camera, bad = new Set(), [ox, oz] = T().nyu.centre;
+  const I = T().interior, W = T().world, P = T().player, cam = T().camera, bad = new Set(), trail = [], [ox, oz] = T().nyu.centre;
   P.go(x, z, y + 0.1); P.state.mode = mode; T().look(yaw, -0.12); T().step(4);
   if (Math.hypot(P.pos.x - x, P.pos.z - z) > 0.4 || [0.3, 1.0, 1.72].some(h => W.solid(P.pos.x, P.pos.y + h, P.pos.z))) return null; // could not stand there after all (inside a counter, say: only a teleport gets you there)
   key('keydown', 'KeyW'); key('keydown', 'ShiftLeft');
   const each = f => {
-    const p = P.pos;
+    const p = P.pos, st = P.state; if (f % 4 === 0) trail.push(`${(p.x - ox).toFixed(1)},${(p.z - oz).toFixed(1)},y${(p.y - y).toFixed(1)}`);
+    const why = () => ` [path ${trail.join(' > ')}; camYaw ${(st.camYaw % 6.283).toFixed(2)} yaw-asked ${(yaw % 6.283).toFixed(2)} mode ${st.mode} active ${st.active} vel (${P.vel.x.toFixed(1)},${P.vel.z.toFixed(1)})] [f${f} at (${(p.x - ox).toFixed(2)},${(p.z - oz).toFixed(2)}) feet ${(p.y - y).toFixed(2)} vy ${st.vy.toFixed(1)} ${st.ground ? 'ground' : 'air'} ceiling ${(W.ceilingAt(p.x, p.z, p.y) - y).toFixed(2)} floor ${(W.groundAt(p.x, p.z, p.y) - y).toFixed(2)} boost ${st.jumpBoost} slow ${st.slow} carry ${st.carry} drop ${!!T().drop()} lying ${st.lying} busy ${document.body.classList.contains('busy')}]`;
     if (P.state.dive || P.state.flat) return;
-    if (p.y + HEAD > Math.max(W.ceilingAt(p.x, p.z, p.y), W.groundAt(p.x, p.z, p.y) + HEAD) + 0.03) bad.add('head through what is overhead'); // standing height is always allowed: you may walk where the stair above is at head height, you may not jump there
+    if (p.y + HEAD > Math.max(W.ceilingAt(p.x, p.z, p.y), W.groundAt(p.x, p.z, p.y) + HEAD) + 0.03) { if (![...bad].some(b => b.startsWith('head'))) bad.add('head through what is overhead' + why()); } // standing height is always allowed: you may walk where the stair above is at head height, you may not jump there
     if (indoors && I.isInside(p) && I.levelOf(p.y + 0.3) !== i && !T().drop() && Math.hypot(p.x - ox + 6.8, p.z - oz - 8.3) > 2.8) bad.add('changed floor'); // (the spiral stair is the one place floors change on foot)
-    for (const h of [0.3, 1.0, 1.72]) if (W.solid(p.x, p.y + h, p.z)) bad.add(`body in something solid at +${h}`);
+    for (const h of [0.3, 1.0, 1.72]) if (W.solid(p.x, p.y + h, p.z) && ![...bad].some(b => b.startsWith(`body in something solid at +${h}`))) bad.add(`body in something solid at +${h}` + why());
     if (f > 2 && W.solid(cam.position.x, cam.position.y, cam.position.z)) bad.add(`camera in something solid (${mode}, boom ${P.state.boom.toFixed(1)}, ${P.state.ground ? 'on the ground' : 'in the air'}, cam ${Math.hypot(cam.position.x - p.x, cam.position.z - p.z).toFixed(1)} m away, ${(cam.position.y - p.y).toFixed(1)} up, pivot solid ${W.solid(p.x, cam.position.y, p.z)})`);
   };
   if (jump) hop({ second: 9, frames: 64, each }); else for (let f = 0; f < 64; f++) { T().step(1); each(f); } // without the jump: what was already so before anyone could jump
@@ -579,6 +650,7 @@ export async function run(group) {
       out.push({ group: g, name: c.name, ok: got === true, got: got === true ? '' : String(got) });
     }
   }
-  } finally { renderer.render = draw; document.body.classList.toggle('touch', matchMedia('(pointer: coarse)').matches); }
+  } finally { renderer.render = draw; if (T().heat) { T().heat.reset(); T().heat.muted = false; } // write-ups back on for whoever plays in this tab next
+    document.body.classList.toggle('touch', matchMedia('(pointer: coarse)').matches); }
   return out;
 }

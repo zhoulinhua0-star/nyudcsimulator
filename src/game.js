@@ -20,7 +20,7 @@ export function createWorld({ heightAt, buildings, blockers = [], interior, skip
   const underCanopy = (x, z, pad = 0) => !!canopy && x > canopy[0] - pad && x < canopy[2] + pad && z > canopy[1] - pad && z < canopy[3] + pad; // the entrance canopy: [x0, z0, x1, z1, underside, top]
   const near = (x, z, R) => { const s = new Set(); for (const [a, b] of [[R, R], [-R, R], [R, -R], [-R, -R]]) for (const r of buildings.grid.at(x + a, z + b)) s.add(r); return s; };
   return Object.assign(self, {
-    groundAt: (x, z, y = 0.6) => Math.max(self.pile ? self.pile(x, z, y) : -1e9, underCanopy(x, z) && y + 0.6 >= canopy[5] ? canopy[5] : -1e9, interior.groundAt(x, z, y) ?? (shop && z > shop.zf - 0.5 && z < shop.zf && x > shop.x0 && x < shop.door[0] - 0.1 ? 0.3 : heightAt(x, z))), // the window sill is a step; a pile of mattresses is a floor; so is the top of the canopy
+    groundAt: (x, z, y = 0.6) => Math.max(self.pile ? self.pile(x, z, y) : -1e9, underCanopy(x, z, 0.3) && y + 0.6 >= canopy[5] ? canopy[5] : -1e9, interior.groundAt(x, z, y) ?? (shop && z > shop.zf - 0.5 && z < shop.zf && x > shop.x0 && x < shop.door[0] - 0.1 ? 0.3 : heightAt(x, z))), // the window sill is a step; a pile of mattresses is a floor; so is the top of the canopy
     // what is overhead for someone whose feet are at y (Infinity under open sky): jumps stop here, the way falls stop at groundAt
     ceilingAt: (x, z, y) => Math.min(interior.ceilingAt(x, z, y), shop && inShop({ x, z }) ? shop.ceiling - 0.2 : Infinity, underCanopy(x, z, 0.3) && y + 0.6 < canopy[5] ? canopy[4] : Infinity),
     boom: () => (self.focus && (interior.isInside(self.focus) || (inShop(self.focus) && self.focus.z > shop.zf)) ? 2.5 : null),
@@ -267,7 +267,7 @@ export function createGlass({ scene, panes, player, audio, world, interior, onBr
     crash(pos, z0) {
       for (const g of panes) {
         if (g.broken || pos.x < g.x0 || pos.x > g.x1 || (g.z - z0) * (pos.z - z0) <= 0) continue;
-        if (g.z < Math.min(z0, pos.z) - 0.45 || g.z > Math.max(z0, pos.z) + 0.45 || pos.y < g.y0 - 0.5 || pos.y + 1.8 > g.y1 + 0.02) continue;
+        if (g.z < Math.min(z0, pos.z) - 0.45 || g.z > Math.max(z0, pos.z) + 0.45 || pos.y < g.y0 - (g.level === undefined ? 0.5 : 0.1) || pos.y + 1.8 > g.y1 + 0.02) continue; // the shop's sill is a step up; the building's are at floor level
         shatter(g, false); return g;
       }
       return null;
