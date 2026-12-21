@@ -56,10 +56,11 @@ export function createWorld({ heightAt, buildings, blockers = [], interior, skip
 
 // ---- sound: all synthesised, nothing to download
 export function createAudio() {
-  let ctx = null, on = true, cityGain = null, pat = null; const next = { siren: 80, horn: 4, voices: 3 }; let patDist = 1e9, patUntil = 0;
+  let ctx = null, on = true, street = true, cityGain = null, pat = null; const next = { siren: 80, horn: 4, voices: 3 }; let patDist = 1e9, patUntil = 0;
   const ready = () => { if (!ctx) { try { ctx = new (window.AudioContext || window.webkitAudioContext)(); } catch { return null; } } if (ctx.state === 'suspended') ctx.resume(); return on ? ctx : null; };
   return {
     set on(v) { on = v; }, get on() { return on; },
+    set street(v) { street = v; }, get street() { return street; }, // the city's own noise, separately from the game's sounds
     unlock: () => { ready(); },
     glass() {
       const c = ready(); if (!c) return;
@@ -129,8 +130,8 @@ export function createAudio() {
         hiss.buffer = buf; hiss.loop = true; hiss.playbackRate.value = 2.6; bp.type = 'bandpass'; bp.frequency.value = 1500; bp.Q.value = 0.6; hg.gain.value = 0.1; lfo.frequency.value = 0.11; lg.gain.value = 0.07;
         lfo.connect(lg).connect(hg.gain); hiss.connect(bp).connect(hg).connect(cityGain); hiss.start(); lfo.start();
       }
-      cityGain.gain.setTargetAtTime(out * 0.6, c.currentTime, 0.35);
-      if (out < 0.05) return;
+      cityGain.gain.setTargetAtTime(street ? out * 0.2 : 0, c.currentTime, 0.35); // kept low: a city heard, not a city in your ear
+      if (out < 0.05 || !street) return;
       const t = c.currentTime, pan = () => { const p = c.createStereoPanner?.() || c.createGain(); if (p.pan) p.pan.value = Math.random() * 1.6 - 0.8; p.connect(cityGain); return p; };
       // Sirens, at about the rate you would really hear them downtown. DC Fire and EMS alone make roughly 1,200 vehicle
       // responses a day across the city; within earshot of one downtown corner, with police added, that works out to a
@@ -146,12 +147,12 @@ export function createAudio() {
         o.connect(lp).connect(g).connect(p); o.start(t); lfo.start(t); o.stop(t + dur + 0.1); lfo.stop(t + dur + 0.1);
       }
       if ((next.horn -= dt) < 0) {
-        next.horn = 7 + Math.random() * 20; const len = 0.18 + Math.random() * 0.5, g = c.createGain(), p = pan(), base = 380 + Math.random() * 90;
+        next.horn = 25 + Math.random() * 55; const len = 0.18 + Math.random() * 0.5, g = c.createGain(), p = pan(), base = 380 + Math.random() * 90;
         g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.03 + Math.random() * 0.03, t + 0.02); g.gain.setValueAtTime(0.04, t + len); g.gain.exponentialRampToValueAtTime(0.0001, t + len + 0.08); g.connect(p);
         for (const f of [base, base * 1.26]) { const o = c.createOscillator(); o.type = 'square'; o.frequency.value = f; o.connect(g); o.start(t); o.stop(t + len + 0.1); }
       }
       if ((next.voices -= dt) < 0) { // people talking as they pass: no words, just the shape of it
-        next.voices = 5 + Math.random() * 12; const p = pan(), f0 = 140 + Math.random() * 160, n = 4 + Math.floor(Math.random() * 7);
+        next.voices = 14 + Math.random() * 26; const p = pan(), f0 = 140 + Math.random() * 160, n = 4 + Math.floor(Math.random() * 7);
         for (let k = 0; k < n; k++) { const at = t + k * (0.13 + Math.random() * 0.08), o = c.createOscillator(), g = c.createGain(), lp = c.createBiquadFilter(); o.type = 'triangle'; o.frequency.setValueAtTime(f0 * (0.85 + Math.random() * 0.4), at); lp.type = 'lowpass'; lp.frequency.value = 800;
           g.gain.setValueAtTime(0.0001, at); g.gain.linearRampToValueAtTime(0.022, at + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, at + 0.11); o.connect(lp).connect(g).connect(p); o.start(at); o.stop(at + 0.13); }
       }

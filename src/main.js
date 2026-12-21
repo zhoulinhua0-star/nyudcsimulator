@@ -31,7 +31,7 @@ const ease = t => t * t * (3 - 2 * t);
 const coarse = matchMedia('(pointer: coarse)').matches;
 
 const saved = (() => { try { return JSON.parse(localStorage.getItem('nyudc') || '{}'); } catch { return {}; } })();
-const opts = { camera: 'auto', shadows: !coarse, sound: true, flow: true, ...saved };
+const opts = { camera: 'auto', shadows: !coarse, sound: true, street: true, flow: true, ...saved };
 const save = () => { try { localStorage.setItem('nyudc', JSON.stringify(opts)); } catch { /* private mode */ } };
 
 async function load(name) {
@@ -94,7 +94,7 @@ async function main() {
   const traffic = buildTraffic(data, nyu.centre); scene.add(traffic.group);
   scene.add(player.rig);
   world.focus = player.pos;
-  const audio = createAudio(); audio.on = opts.sound;
+  const audio = createAudio(); audio.on = opts.sound; audio.street = opts.street;
   const spawn = () => { player.go(nyu.front[0], nyu.front[1] + 5.5, 0.6); player.look(0, -0.02); player.state.yaw = 0; };
   spawn();
   player.state.mode = opts.camera;
@@ -433,7 +433,7 @@ async function main() {
   time.addEventListener('input', () => { setTime(+time.value); showTime(); });
   menu.addEventListener('toggle', () => { time.value = clock.hour; showTime(); });
   const toggle = (id, key, apply) => { const el = $(id); el.checked = opts[key]; el.addEventListener('change', () => { opts[key] = el.checked; apply?.(el.checked); save(); audio.tick(); }); };
-  toggle('m-flow', 'flow'); toggle('m-shadows', 'shadows', v => { shadows.on = v; }); toggle('m-sound', 'sound', v => { audio.on = v; });
+  toggle('m-flow', 'flow'); toggle('m-shadows', 'shadows', v => { shadows.on = v; }); toggle('m-sound', 'sound', v => { audio.on = v; }); toggle('m-street', 'street', v => { audio.street = v; });
 
   const info = { traffic: traffic.count, cars: cars.count, buildings: buildings.stats, trees: trees.stats, lamps: ground.lamps.length, panes: panes.length };
   installDebug({ renderer, frame, player, heightAt, info });
