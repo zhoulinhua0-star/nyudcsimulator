@@ -318,6 +318,86 @@ check('glass', 'crashing through an upper window starts a Drop', async () => {
   const ok = g.broken && dropped, got = `broken ${g.broken}, drop ${dropped}, z ${(P.pos.z - g.z).toFixed(2)}`; mend(); street(); T().step(5); return ok || got;
 });
 
+// ---- hitting people: a reaction, a memory, and a few surprises
+const whereIs = p => { const [ox, oz] = T().nyu.centre; return [p.g.position.x + ox, T().interior.Y(p.level), p.g.position.z + oz]; };
+// stand in front of someone (or on side k of them), looking at them; false if there is nowhere to stand
+const faceUp = (p, k = null) => {
+  const I = T().interior, P = T().player, [x, y, z] = whereIs(p);
+  for (const j of k === null ? [0, 1, 2, 3] : [k]) { const a = j * Math.PI / 2, sx = x + Math.sin(a) * 1.05, sz = z + Math.cos(a) * 1.05;
+    if (I.solid(sx, y + 1, sz, y) || I.solid((sx + x) / 2, y + 1, (sz + z) / 2, y)) continue;
+    P.go(sx, sz, y + 0.1); T().look(Math.atan2(sx - x, sz - z), -0.1); T().step(3);
+    if (Math.hypot(P.pos.x - sx, P.pos.z - sz) < 0.3) return true; }
+  return false;
+};
+const who = role => T().people.people.find(p => p.role === role && !p.seated && !p.wheelchair) || T().people.people.find(p => p.role === role);
+const calm = () => { for (const p of T().people.people) { p.grudge = 0; p.blamed = false; } T().heat?.reset(); document.body.classList.remove('bark'); };
+const said = () => $('sub-line').textContent.trim();
+check('hit', 'a hit on someone lands, in their own words, and they hold a grudge', async () => {
+  await fresh(); calm(); const bad = [];
+  for (const [role, grudge] of [['guard', 2], ['peer', 1], ['prof', 2], ['rla', 1]]) { const p = who(role); if (!faceUp(p)) { bad.push(`${role}: nowhere to stand`); continue; }
+    const r = T().hitAnything(); T().step(2);
+    if (r !== 'person' || p.grudge !== grudge || !T().people.pool(p, 'hit').some(l => said() === l)) bad.push(`${role}: result ${r}, grudge ${p.grudge}, said "${said()}"`); await sleep(0); T().step(100); await sleep(0); }
+  calm(); return !bad.length || bad.join('; ');
+});
+check('hit', 'a person in reach is hit before the glass beside them, and the button says Hit', async () => {
+  await fresh(); calm(); mend(); const P = T().player, [ox, oz] = T().nyu.centre, g = T().panes.find(q => q.level === 0 && !q.door && !q.high), p = T().people.people.find(q => q.level === 0 && !q.seated), keep = p.g.position.clone(), x = (g.x0 + g.x1) / 2;
+  P.go(x - 0.3, g.z - 0.85, 0.1); T().look(SOUTH, -0.1); p.g.position.set(x + 0.42 - ox, keep.y, g.z - 0.42 - oz); await settle(3);
+  const label = $('t-hit').textContent.trim(), r = T().hitAnything(), broken = g.broken; T().step(90); await sleep(0); p.g.position.copy(keep); calm(); mend();
+  return (r === 'person' && !broken && label === 'Hit') || `result ${r}, glass broken ${broken}, button "${label}"`;
+});
+check('hit', 'nobody is knocked into a wall, from any side', async () => {
+  await fresh(); calm(); const I = T().interior, [ox, oz] = T().nyu.centre, bad = []; let tried = 0;
+  for (const p of T().people.people) { const keep = p.g.position.clone(), y = I.Y(p.level);
+    for (let k = 0; k < 4; k++) { p.g.position.copy(keep); if (!faceUp(p, k)) continue; tried++;
+      if (T().hitAnything() !== 'person') { bad.push(`${p.name}: not hit from side ${k}`); continue; } T().step(40); await sleep(0);
+      const moved = Math.hypot(p.g.position.x - keep.x, p.g.position.z - keep.z);
+      if (I.solid(p.g.position.x + ox, y + 1, p.g.position.z + oz, y) || moved > 0.56 || ((p.seated || p.wheelchair) && moved > 0.01)) bad.push(`${p.name} side ${k}: moved ${moved.toFixed(2)}, in a wall ${I.solid(p.g.position.x + ox, y + 1, p.g.position.z + oz, y)}`);
+      T().step(60); await sleep(0); calm(); }
+    p.g.position.copy(keep); }
+  return (tried > 30 && !bad.length) || `tried ${tried}; ${bad.slice(0, 4).join('; ')}`;
+});
+check('hit', 'next time they greet you with the grudge, Apologise comes first, and it clears it', async () => {
+  await fresh(); calm(); const p = who('peer'); faceUp(p); T().hitAnything(); T().step(100); await sleep(0);
+  const heard = await drain(T().talk(p, [0, 9])), pool = t => T().people.pool(p, t);
+  const ok = Array.isArray(heard) && pool('grudge').includes(heard[0]) && pool('sorry').includes(heard[1]) && p.grudge === 0; calm();
+  return ok || `heard ${JSON.stringify(heard).slice(0, 160)}, grudge ${p.grudge}`;
+});
+check('hit', 'some people need more than one apology', async () => {
+  await fresh(); calm(); const p = who('prof'); faceUp(p); T().hitAnything(); T().step(100); await sleep(0);
+  const heard = await drain(T().talk(p, [0, 9])), once = p.grudge; const again = await drain(T().talk(p, [0, 9])), twice = p.grudge; calm();
+  return (once === 1 && twice === 0 && T().people.pool(p, 'sorryNot').includes(heard[1]) && T().people.pool(p, 'sorry').includes(again[1])) || `grudge after one ${once}, after two ${twice}; "${heard[1]}" / "${again[1]}"`;
+});
+check('hit', 'a mattress bonk gets its own line and no grudge', async () => {
+  await fresh(); calm(); const p = who('peer'), line = T().people.hit(p, { carrying: true }); T().step(60);
+  return (T().people.pool(p, 'bonk').includes(line) && !p.grudge) || `"${line}", grudge ${p.grudge}`;
+});
+const withRandom = async (v, fn) => { const real = Math.random; Math.random = () => v; try { return await fn(); } finally { Math.random = real; } };
+check('hit', 'a vending machine gives up a can one time in six', async () => {
+  await fresh(); calm(); const P = T().player, I = T().interior, [ox, oz] = T().nyu.centre; let spot = null;
+  for (let x = -8; x <= 8 && !spot; x += 0.25) { P.pos.set(ox + x, I.Y(0), oz + I.vendZ + 0.8); if (T().vend.near(P.pos)) spot = x + 0.3; }
+  if (spot === null) return 'no vending machine found';
+  P.go(ox + spot, oz + I.vendZ + 0.8, I.Y(0) + 0.1); T().look(NORTH, -0.1); T().step(3); const n = T().vend.holding;
+  const miss = await withRandom(0.9, async () => { const r = T().hitAnything(); T().step(5); await sleep(0); return [r, $('toast').textContent, T().vend.holding - n]; });
+  const win = await withRandom(0.1, async () => { const r = T().hitAnything(); for (let k = 0; k < 12; k++) { T().step(10); await sleep(0); } return [r, T().vend.holding - n]; });
+  return (miss[0] === 'vend' && miss[1] === 'It kept your dollar and your dignity.' && miss[2] === 0 && win[0] === 'vend' && win[1] === 1) || `miss ${JSON.stringify(miss)}, win ${JSON.stringify(win)}`;
+});
+check('hit', 'hit the Domino\'s clerk and you are banned from ordering for one game hour', async () => {
+  await fresh(); calm(); const P = T().player, s = T().shop, n = T().vend.holding;
+  P.go(s.staff[0], s.staff[1] - 1.9, 0.1); T().look(SOUTH, -0.1); T().step(5);
+  const r = T().hitAnything(), line = said(), ban = T().ban(); T().step(100); await sleep(0);
+  const o = await drain(T().order(0)), got = T().vend.holding - n, refused = said(); T().step(1500); await sleep(0); const after = T().ban();
+  return (r === 'clerk' && line === "You're banned. For one hour." && ban > 40 && ban <= 50 && got === 0 && refused === 'Still banned. I have a clock.' && after === 0) || `result ${r}, "${line}", ban ${ban}, got food ${got}, refusal "${refused}", ban after an hour ${after}`;
+});
+check('hit', 'a bark is not a conversation: you can still move, and it fades after 2.6 s', async () => {
+  await fresh(); calm(); const p = who('peer'); faceUp(p); T().hitAnything(); T().step(2);
+  const on = document.body.classList.contains('bark'), busy = document.body.classList.contains('busy'), buttons = shown('t-jump'); T().step(84); await sleep(0);
+  const off = !document.body.classList.contains('bark'); calm(); return (on && !busy && buttons && off) || `bark ${on}, busy ${busy}, buttons ${buttons}, cleared ${off}`;
+});
+check('hit', 'no hitting during a conversation', async () => {
+  await fresh(); calm(); const p = who('peer'); faceUp(p); const t = T().talk(p, [9]); T().step(5); const r = T().hitAnything(), g = p.grudge; await drain(t); calm();
+  return (r === null && !g) || `result ${r}, grudge ${g}`;
+});
+
 export async function run(group) {
   const out = [], renderer = T().renderer, draw = renderer.render;
   renderer.render = () => {}; // nothing here looks at pixels, and thousands of frames are stepped: skip the drawing

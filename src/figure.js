@@ -79,6 +79,7 @@ export function pose(fig, s) {
   L.armL.rotation.set(-sw * 0.5 * k, 0, -0.07); L.armR.rotation.set(sw * 0.5 * k, 0, 0.07);
   L.foreL.rotation.x = 0.18 + s.amp * (s.run ? 1.1 : 0.3) + Math.max(0, sw) * 0.25; L.foreR.rotation.x = 0.18 + s.amp * (s.run ? 1.1 : 0.3) + Math.max(0, -sw) * 0.25;
   if (s.talk) { L.armR.rotation.x = 0.35 + Math.sin(t * 3.1) * 0.14; L.foreR.rotation.x = 1.25 + Math.sin(t * 4.3) * 0.2; } // talking with one hand
+  if (s.flinch) { const k = Math.min(1, s.flinch); B.rotation.x += 0.16 * k; L.armL.rotation.set(1.25 * k, 0, -0.28 * k); L.armR.rotation.set(1.25 * k, 0, 0.28 * k); L.foreL.rotation.x = L.foreR.rotation.x = 0.18 + 1.6 * k; fig.head.rotation.x = 0.12 * k; } // hands up, weight back
   if (s.punch) { const p = Math.sin(s.punch * Math.PI); L.armR.rotation.x = 1.55 * p + sw * 0.5 * (1 - p); L.foreR.rotation.x = 1.4 * (1 - p) * (s.punch > 0.5 ? 1 : 0.4); B.rotation.y = -0.35 * p; }
   if (s.sip) { const q = Math.min(1.12, s.sip); L.armR.rotation.set(0.75 * q, 0, -0.3 * q); L.foreR.rotation.x = 1.95 * q; fig.head.rotation.x = -0.28 * Math.max(0, s.sip - 0.6) * 2.5; }
   if (s.carry) { for (const a of [L.armL, L.armR]) a.rotation.x = 2.85; L.foreL.rotation.x = L.foreR.rotation.x = 0.25; }

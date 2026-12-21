@@ -103,6 +103,8 @@
   .talking .hud, .talking #hint, .talking #credit { opacity: 0 !important; }
   #talk { position: fixed; left: 50%; bottom: calc(9vh + 22px); translate: -50% 0; width: min(760px, 88vw); text-align: center; pointer-events: none; opacity: 0; transition: opacity .5s var(--ease); text-shadow: 0 1px 2px rgb(0 0 0 / .9), 0 0 18px rgb(0 0 0 / .55); }
   .talking #talk { opacity: 1; }
+  /* a bark: one line from someone you just hit, over the game, with no letterbox and nothing to choose */
+  .bark #talk { opacity: 1; } .bark:not(.talking) #talk { bottom: 200px; } .bark:not(.talking) #say { display: none; }
   #sub { margin: 0; font-size: clamp(17px, 1.55vw, 22px); line-height: 1.42; font-weight: 500; text-wrap: balance; min-height: 2.84em; display: flex; flex-direction: column; justify-content: flex-end; }
   #sub-who { display: block; font-size: 12px; font-weight: 600; letter-spacing: .32em; text-transform: uppercase; color: #cfa8ff; margin-bottom: 5px; }
   #sub-who.you { color: rgb(255 255 255 / .62); }
@@ -178,8 +180,9 @@
   .touch #opts button { min-height: 48px; flex-direction: row; padding: 0 4px; font-size: 13px; letter-spacing: .14em; text-align: left; opacity: .92; } .touch #opts button:nth-child(2) { border-top: 1px solid rgb(255 255 255 / .2); }
   .touch #opts button.hi, .touch #opts button:active { transform: none; } .touch #opts button:active { background: rgb(138 63 209 / .35); }
   .touch #talk { bottom: calc(26px + var(--sb) + var(--rows, 4) * 48px); } .touch #say { display: none; } .touch #sub { font-size: 17px; }
+  .touch.bark:not(.talking) #talk { bottom: calc(250px + var(--sb)); }
   .touch #bars i:last-child { height: 0; } .touch #bars::after { height: 62vh; }
-  @media (orientation: landscape) { .touch #opts { grid-template-columns: 1fr 1fr; } .touch #opts button:nth-child(2) { border-top: 0; } .touch #sub { min-height: 0; } }
+  @media (orientation: landscape) { .touch #opts { grid-template-columns: 1fr 1fr; } .touch.bark:not(.talking) #talk { bottom: calc(64px + var(--sb)); width: calc(100vw - 420px); } .touch #opts button:nth-child(2) { border-top: 0; } .touch #sub { min-height: 0; } }
   /* ---- settings tabs, key list, map */
   .tabs { display: flex; gap: 4px; margin: 0 0 14px; border-bottom: 1px solid rgb(255 255 255 / .12); }
   .tabs button { flex: 1 1 0; min-width: 0; border: 0; background: none; padding: 10px 2px; font-size: 12px; letter-spacing: .22em; text-transform: uppercase; opacity: .55; border-bottom: 2px solid transparent; margin-bottom: -1px; transition: opacity .2s var(--ease), border-color .2s var(--ease); }

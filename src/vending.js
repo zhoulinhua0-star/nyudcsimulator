@@ -98,7 +98,13 @@ export function createVending({ group, floorY, frontZ, origin, player, audio, to
   chip.addEventListener('click', consume);
   return {
     near, consume, get holding() { return have.length; },
-    give(it) { have.push(it); show(); }, // food from somewhere else (the Domino's counter)
+    give(it) { have.push(it); show(); },
+    // hit the machine: one time in six it gives something up
+    hit(m) {
+      if (Math.random() >= 1 / 6) { toast('It kept your dollar and your dignity.'); return false; }
+      const all = m.items.map((it, k) => [it, k]), cans = all.filter(([it]) => it.shape === 'can'), from = cans.length ? cans : all;
+      toast('It gave up a can. You are not proud.'); dispense(m, from[Math.floor(Math.random() * from.length)][1]); return true;
+    }, // food from somewhere else (the Domino's counter)
     async open(m) {
       title.textContent = m.title;
       list.innerHTML = m.items.map((it, k) => `<button data-v="${k}"><i style="background:${it.col}"></i><span>${it.name}</span><em>$${it.price.toFixed(2)}</em></button>`).join('');

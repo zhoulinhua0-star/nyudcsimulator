@@ -73,16 +73,23 @@ const ASK = {
   late: ['Why are you still here this late?', 'Do you ever go home?'],
   budget: ['Could student activities pay for a pizza night?', 'Is there any money left in the activities budget?', 'How much would it cost to get a ping-pong tournament approved?'],
   event: ['I want to start a club. Who approves that?', 'Can we hold an event on the 3rd floor this weekend?', 'What does it take to get an event approved around here?'],
+  sorry: ['I\'m sorry I hit you. That was not okay.', 'About earlier. I\'m sorry.', 'I owe you an apology.'],
   bye: ['Have a good {wish}!', 'See ya!', 'Alright, take care!', 'Gotta run. Have a good one!', 'Catch you later!', 'Thanks! Have a good {wish}.', 'I should get going. See you around!'],
 };
 // the short prompt shown for each topic: one or two words standing in for the whole line
-export const LABEL = { how: 'Small talk', class: 'Ask about class', where: 'Ask the way', ninth: 'The 9th floor', mattress: 'Mattresses', food: 'Food', advice: 'Ask advice', secret: 'Secrets', carrying: 'Explain yourself', glass: 'The windows', late: 'So late?', budget: 'Funding', event: 'Events', bye: 'Leave' };
-const PEER_ASK = { how: ['Hey! How\'s it going?', 'Yo, how was class?', 'Hi! Are you surviving?'], class: ['Did you do the reading?', 'What do we even have due this week?', 'Is it just me or is Global Works never leaving Antiquity?'], bye: ['See ya!', 'Later!', 'Alright, I\'m out. See you!', 'Catch you later!', 'Bye! Have a good {wish}.'] };
+export const LABEL = { how: 'Small talk', class: 'Ask about class', where: 'Ask the way', ninth: 'The 9th floor', mattress: 'Mattresses', food: 'Food', advice: 'Ask advice', secret: 'Secrets', carrying: 'Explain yourself', glass: 'The windows', late: 'So late?', budget: 'Funding', event: 'Events', sorry: 'Apologise', bye: 'Leave' };
+const PEER_ASK = { sorry: ['My bad. For real. Sorry.', 'Okay, I\'m sorry I hit you.'], how: ['Hey! How\'s it going?', 'Yo, how was class?', 'Hi! Are you surviving?'], class: ['Did you do the reading?', 'What do we even have due this week?', 'Is it just me or is Global Works never leaving Antiquity?'], bye: ['See ya!', 'Later!', 'Alright, I\'m out. See you!', 'Catch you later!', 'Bye! Have a good {wish}.'] };
 const TITLE = { guard: 'officer', staff: 'there', rla: 'there', prof: 'Professor', advisor: 'Ms. Drame', director: 'Mr. Anderson', peer: '', maker: '' };
 
 // ---- what they say back: R[role][topic], with 'any' as the fallback role
 const R = {
   any: {
+    // being hit, being bonked with a mattress, meeting you again afterwards, and being apologised to (once is not always enough)
+    hit: ['Ow! What was that for?', 'Excuse me?!', 'Did you just... hit me?', 'Hey! Hands to yourself.'],
+    bonk: ['Did you just hit me with a mattress?', 'That was... soft. Still rude.', 'Bonk. Really?', 'I have been hit with worse. Never with bedding.'],
+    grudge: ['Oh. It\'s you.', 'Keep your hands where I can see them.', 'Are you going to hit me again?', 'I remember you.'],
+    sorry: ['...Fine. Apology accepted.', 'Okay. We\'re good. Don\'t do it again.', 'Thank you. That\'s all I wanted.', 'Water under the bridge. Mostly.'],
+    sorryNot: ['That\'s one apology. I\'m going to need another.', 'Hm. Ask me again later.', 'I heard you. I\'m not there yet.'],
     how: ['Doing well, thank you for asking.', 'Can\'t complain. Well, I can, but I won\'t.', 'Busy, but the good kind of busy.', 'Better now that it\'s almost {next}.', 'I\'m good. Are you getting enough sleep?'],
     where: ['Classrooms are on B2, B1 and the 3rd floor. If it starts with B, go down.', 'B205 is right out of the elevator on B2. Everything else, follow the confused students.', 'Check your schedule, then check it again. It\'s usually the 3rd floor.'],
     ninth: ['The 9th floor is closed. That\'s all there is to say about it.', 'Nothing up there. Which is exactly why nobody needs to go.', 'I\'ve heard it\'s just storage. I have also heard other things.', 'Officially? It\'s closed. Unofficially? It\'s also closed.'],
@@ -98,6 +105,11 @@ const R = {
     done: ['Anyway, I should get back to it.', 'I\'ve got to get on with things. Good talking to you.', 'Right, back to work for me.'],
   },
   guard: {
+    hit: ['That\'s assault. On a guard. At a desk.', 'You did NOT just do that.', 'I am on camera. So are you.', 'Twenty years at this desk. Twenty.'],
+    bonk: ['A mattress. You hit a guard with a mattress.', 'Put it back, and then we talk about what just happened.'],
+    grudge: ['ID. Now. And step back.', 'You again. Hands out of your pockets.', 'I wrote your name down. In pen.'],
+    sorry: ['Alright. Clean slate. Swipe in properly.', 'Accepted. Don\'t make me regret it.'],
+    sorryNot: ['One "sorry" does not cover hitting security. Come back with another.', 'I\'ll think about it. Keep walking.'],
     how: ['All quiet. That\'s how I like it.', 'Doing fine. Did you swipe in?', 'Good. Nobody has set off the alarm today, so, very good.'],
     ninth: ['Nobody goes to the 9th floor. I check the cameras. Mostly.', 'It\'s closed. If you\'ve been up there, I don\'t want to hear about it.', 'You didn\'t hear this from me, but the elevator button still works. Don\'t.'],
     mattress: ['I watch that door all day. A mattress does not just walk out. ...Does it?', 'Every year. Every single year, somebody tries.', 'If I see one go past this desk, we\'re going to have a conversation.'],
@@ -108,6 +120,8 @@ const R = {
     advice: ['Carry your ID. Swipe in. Don\'t prop the door.', 'Don\'t lose your key. The return box is on B3.', 'Be nice to the front desk. We remember.'],
   },
   staff: {
+    hit: ['Hey! I\'m going to have to email someone about that.', 'Ow! I was being helpful!', 'That is not what "reach out" means.', 'I will be mentioning this in the newsletter.'],
+    grudge: ['Oh. Hello. From over there, please.', 'I sent an email about you.'],
     how: ['Good! It\'s been a day of emails. So many emails.', 'I\'m well. Are you finding everything okay?', 'Great, thanks. There\'s an event on the 3rd floor later, you should come.'],
     where: ['Tell me the room number and I\'ll point. B109 is at the end of the B1 hallway, if that helps.', 'Third floor for Global Works, B2 for writing. The auditorium is on B1.'],
     advice: ['Read your NYU email. We send important things. Sometimes.', 'Come to the events. There\'s usually food.', 'If you need something, ask. That\'s what we\'re here for.'],
@@ -115,6 +129,10 @@ const R = {
     hi: ['Hi! Can I help you find something?', 'Hello! You look lost. Are you lost?', 'Oh hi. Good {day}.'],
   },
   rla: {
+    hit: ['I am writing this up in my head right now.', 'That is so many violations at once.', 'We have a floor meeting about this now. Thanks.', 'Ow! I bought you snacks!'],
+    bonk: ['That mattress has a room number on it, and so do you.'],
+    grudge: ['Hey. We need to talk about boundaries.', 'I haven\'t filed it yet. Yet.', 'Oh good, the hitter.'],
+    sorry: ['Okay. Thank you. I won\'t write it up.', 'Apology accepted. Come to the floor event and we\'re even.'],
     how: ['Good! Tired. Good and tired.', 'I\'m doing well. How\'s your roommate situation?', 'Fine! Quiet hours start at eleven, just so you know.'],
     ninth: ['Residents are not allowed on the 9th floor. I have to say that.', 'Don\'t. I would have to write it up, and I hate paperwork.', 'If your roommate keeps going up there, tell them I know.'],
     mattress: ['If a mattress leaves this floor I\'m the one who gets the email.', 'Every mattress has a room. Every room has a mattress. Keep it that way.', 'I counted them on Monday. I will count them again.'],
@@ -125,6 +143,10 @@ const R = {
     late: ['I\'m on duty. Why are you up? It\'s {time}.', 'Rounds. Go to bed.'],
   },
   advisor: { // the academic advisor: warm, and on your side
+    hit: ['Baby. No.', 'Oh! Now who taught you that? Not me.', 'We do NOT do that. Come here. Why are we doing that?', 'I am going to count to ten, and then we\'re going to talk.'],
+    bonk: ['Did you just bop me with a mattress? Child.'],
+    grudge: ['Mm-hm. Look who it is.', 'You and I are having a conversation today.'],
+    sorry: ['Thank you, sweetheart. I knew you had it in you.', 'Come here. We\'re fine. Don\'t you ever.'],
     how: ['I\'m doing wonderfully, thank you, sweetheart. How are YOU doing? Really.', 'Oh, I\'m blessed. Come here, tell me how your week is going.', 'Better now that you stopped by. Have you eaten today?'],
     where: ['Come, I\'ll walk you if you need. B2 for writing, the 3rd floor for Global Works.', 'You\'re never lost in this building, baby, it only goes up and down.'],
     advice: ['Come see me before it becomes a problem, not after. My door is open.', 'Nobody expects you to have it all figured out your first year. I certainly didn\'t.', 'Call home once in a while. And drink some water.', 'Pick the classes that make you curious. The rest works itself out.'],
@@ -138,6 +160,11 @@ const R = {
     late: ['I\'m finishing up. You should be resting, you have class tomorrow.'],
   },
   director: { // head of staff: every student activity, and every dollar for one, crosses his desk
+    hit: ['There is no form for that. I checked.', 'That is coming out of somebody\'s budget.', 'I am going to pretend that was a very aggressive handshake.', 'Denied. Whatever that was: denied.'],
+    bonk: ['Is that a mattress? Do you know what those cost?'],
+    grudge: ['You. I have a line item with your name on it.', 'Before you ask: no.'],
+    sorry: ['Accepted. Put it in writing and we\'ll call it closed.', 'Fine. Approved. The apology, I mean.'],
+    sorryNot: ['I\'ll need that in writing. And then again in person.', 'Partial approval. Come back with the rest.'],
     how: ['Busy. There are eleven forms on my desk and nine of them are yours.', 'I\'m well, thank you. Did you submit the request, or are you about to ask me in the hallway?', 'Good. It\'s a good day. Nothing is over budget yet.'],
     budget: ['Approved. Keep the receipts. All of them. I mean it.', 'Put it in writing, tell me how many people are coming, and I\'ll sign it.', 'How much? ...No. Ask me again with a smaller number.', 'There is money. There is always a little money. There is never as much as you think.', 'Pizza I can approve. I approved pizza last week, and the week before. I see a pattern.', 'Denied. Kindly. Come back with a plan and I\'ll look at it properly.'],
     event: ['Everything goes through me. Fill in the form, give me a week, and don\'t put up posters before I say yes.', 'The 3rd floor is free on Saturday. If you clean up after, it\'s yours.', 'A club needs five members, a purpose, and a budget I can read. Bring me all three.', 'I like the idea. I\'ll like it more on paper.', 'Yes, with conditions. There are always conditions.'],
@@ -152,6 +179,10 @@ const R = {
     late: ['Budgets don\'t balance themselves.', 'Signing things. I\'ll go home when the pile does.'],
   },
   peer: { // other students: they have the same classes, the same Domino's, the same opinions about the 9th floor
+    hit: ['OW. What was that for?!', 'Bro?!', 'Okay, okay, I\'ll do the reading!', 'What is WRONG with you?', 'Not the face, I have a presentation!'],
+    bonk: ['Did you just bonk me with a MATTRESS?', 'Okay, that was actually funny.', 'Pillow fight rules: I get one back.'],
+    grudge: ['Oh great, it\'s the puncher.', 'You owe me a slice.', 'Are we cool, or are you going to swing again?'],
+    sorry: ['Fine. But you\'re buying Domino\'s.', 'It\'s cool. That was kind of funny, honestly.', 'Okay. We\'re good. Weirdo.'],
     how: ['Dead. I had Global Works at nine. Still Antiquity, by the way.', 'Honestly? Thriving. I slept six whole hours.', 'I have three essays due and I am standing here talking to you, so, great.', 'Good! I think. Ask me after Writing as Exploration.', 'Tired. Always tired. You?'],
     class: ['Did you do the Arts and Culture reading? No? Good, me neither.', 'Writing as Exploration is fine until you have to actually explore.', 'There are three core classes and I am behind in four of them.', 'The elective is the only one I picked and somehow it\'s the hardest.', 'If I hear the word Antiquity one more time I\'m moving to B3.'],
     ninth: ['My roommate goes up there all the time. I\'m not saying anything else.', 'I heard it\'s just empty. I also heard that\'s where the mattresses go.', 'Nobody\'s allowed, which is exactly why everybody wants to.', 'Take the elevator and press 9. Worst case, you get a story out of it.'],
@@ -167,6 +198,10 @@ const R = {
     done: ['Okay I actually have to go do my reading.', 'Anyway. I should go pretend to study.'],
   },
   maker: { // Linhua Zhou, who asked for all of this to exist
+    hit: ['You hit the person who made the building. Bold.', 'I can delete you, you know.', 'Ow! I gave you a double jump!', 'That\'s going in the patch notes.'],
+    bonk: ['The mattresses were MY idea, and this is how you use them?'],
+    grudge: ['Oh, it\'s the one who hits the developer.', 'I\'m adding a rule about you.'],
+    sorry: ['Okay, we\'re good. Go break a window instead.', 'Forgiven. Tell your friends to play.'],
     how: ['Good! I basically live here. Twice, now: once for real and once in here.', 'Pretty good. I asked for this whole building to be built, you know.', 'Tired, but look around. Not bad for a first-year, right?'],
     secret: ['I told them to make it like GTA 6. This is what a browser can do. I\'ll take it.', 'Every floor in here is from my memory. If a room is wrong, that\'s on me.', 'The mattresses were my idea. You\'re welcome.'],
     ninth: ['My roommate goes up there. That\'s the whole reason the 9th floor is in the game.', 'I made sure you could get up there. Officially you can\'t. Unofficially, press 9.'],
@@ -174,6 +209,11 @@ const R = {
     bye: ['See ya! Break a window for me.', 'Later! Tell your friends to play.', 'You too! Go steal a mattress.'],
   },
   prof: {
+    hit: ['That will be reflected in participation.', 'I see we\'ve moved past office hours.', 'In thirty years of teaching, that is a first.', 'I\'m going to assume that was a metaphor.'],
+    bonk: ['Was that... bedding?', 'An unusual rebuttal.'],
+    grudge: ['Ah. The student with the strong opinions.', 'I trust today will be a discussion, not a demonstration.'],
+    sorry: ['Thank you. Now we can go back to arguing about the reading.', 'Accepted. Write me five hundred words on restraint. I\'m joking. Mostly.'],
+    sorryNot: ['I appreciate it. I\'d appreciate it more twice.', 'Noted. Let\'s see how the week goes.'],
     how: ['Very well, thank you. Have you done the reading?', 'I\'m well. It\'s kind of you to ask.', 'Good, thank you. I hope the semester is treating you fairly.'],
     class: ['This week in {subject}: the reading, a discussion, and then more reading.', 'Come prepared to talk. That\'s most of it.', 'It\'s on the syllabus. It has always been on the syllabus.', 'The reading is required. It was required last week as well.', 'Ask me about an extension before the deadline, not after.'],
     where: ['{subject} meets where it always meets. I\'ll see you there.', 'If you\'re looking for my class, you\'ve found the right person and the wrong time.'],
@@ -194,7 +234,7 @@ const MOOD = {
 };
 
 export function createPeople({ interior, origin }) {
-  const [ox, oz] = origin, people = [];
+  const [ox, oz] = origin, people = [], probe = { x: 0, y: 0, z: 0 };
   for (const def of cast()) {
     const fig = makePerson(def.look), g = new THREE.Group();
     fig.pack.visible = !!def.pack; // students carry a backpack, staff do not
@@ -220,14 +260,15 @@ export function createPeople({ interior, origin }) {
     },
     // their answer to a topic: opener for today's mood + a line for this role and topic + sometimes a tag
     reply(p, topic, ctx) {
-      const m = MOOD[p.mood], plain = topic === 'bye' || topic === 'hi' || topic === 'done';
+      if (topic === 'sorry') { p.grudge = Math.max(0, (p.grudge || 0) - 1); if (p.grudge > 0) topic = 'sorryNot'; } // some people need to hear it twice
+      const m = MOOD[p.mood], plain = ['bye', 'hi', 'done', 'sorry', 'sorryNot', 'grudge', 'hit', 'bonk'].includes(topic);
       let pool = lines(p, topic), key = topic;
       if (topic === 'bye' && ctx.said) { const wished = WISH.test(ctx.said), fit = pool.filter(l => YOU_TOO.test(l) === wished); if (fit.length) { pool = fit; key = wished ? 'bye+' : 'bye-'; } }
       const core = bag(p, key, pool);
       if (p.role !== 'guard' && p.role !== 'staff' && p.role !== 'rla' && p.role !== 'prof') return fill(core + (!plain && p.role !== 'peer' && p.role !== 'maker' && Math.random() < 0.2 ? pick(m.tag) : ''), p, ctx); // they speak for themselves
       return fill(plain ? core : pick(m.open) + core + (Math.random() < 0.35 ? pick(m.tag) : ''), p, ctx);
     },
-    greeting(p, ctx) { return this.reply(p, ctx.carrying && p.role !== 'staff' ? 'carrying' : 'hi', ctx); },
+    greeting(p, ctx) { return this.reply(p, ctx.carrying && p.role !== 'staff' ? 'carrying' : p.grudge > 0 ? 'grudge' : 'hi', ctx); },
     // what the player may say next: topics that fit this person and this moment, minus the ones already used
     options(p, ctx, used) {
       const casual = p.role === 'peer' || p.role === 'maker', ask = t => (casual && PEER_ASK[t]) || ASK[t];
@@ -236,8 +277,32 @@ export function createPeople({ interior, origin }) {
       if (ctx.carrying) topics.unshift('carrying');
       if (ctx.windows > 0 && p.role !== 'prof') topics.unshift('glass');
       if (ctx.night) topics.push('late');
-      const fresh = topics.filter(t => !used.has(t)), first = fresh.filter(t => ['carrying', 'glass', 'budget', 'event'].includes(t)).slice(0, 3), rest = shuffle(fresh.filter(t => !first.includes(t)));
+      if (p.grudge > 0) topics.unshift('sorry');
+      const fresh = topics.filter(t => !used.has(t)), first = fresh.filter(t => ['sorry', 'carrying', 'glass', 'budget', 'event'].includes(t)).slice(0, 3), rest = shuffle(fresh.filter(t => !first.includes(t)));
       return [...first, ...rest].slice(0, 3).concat('bye').map(topic => ({ topic, text: fill(pick(ask(topic)), p, ctx) }));
+    },
+    pool: (p, topic) => lines(p, topic),
+    // the person a swing would land on: close, on this floor, and roughly ahead
+    target(pos, fwd, level) {
+      let best = null, bd = 1.5;
+      for (const p of people) { if (p.level !== level || !p.g.parent.visible) continue; const dx = p.g.position.x - (pos.x - ox), dz = p.g.position.z - (pos.z - oz), d = Math.hypot(dx, dz); if (d < bd && (d < 0.7 || (dx * fwd.x + dz * fwd.z) / d > 0.25)) { bd = d; best = p; } }
+      return best;
+    },
+    // Hit them. They flinch, step back if there is room, remember it, and say something. With a mattress it is a bonk:
+    // funny, and forgiven on the spot. `from` is where the swing came from.
+    hit(p, ctx = {}, from = null) {
+      const bonk = !!ctx.carrying, topic = bonk ? 'bonk' : 'hit';
+      if (!bonk) p.grudge = Math.max(p.grudge || 0, ['guard', 'director', 'prof'].includes(p.role) ? 2 : 1);
+      p.flinch = 1; p.away = 2.5;
+      if (from) { this.face(p, from); const dx = p.g.position.x - (from.x - ox), dz = p.g.position.z - (from.z - oz), d = Math.hypot(dx, dz) || 1; if (!p.seated && !p.wheelchair) p.shove = { x: dx / d, z: dz / d, left: bonk ? 0.25 : 0.5 }; }
+      return fill(bag(p, topic, lines(p, topic)), p, { day: 'day', time: '', windows: 0, ...ctx });
+    },
+    // who saw it: is anyone else within 12 m on this floor, and which of them (if any) can do something about it
+    witnesses(p, pos, level) {
+      let any = false, authority = null, bd = 1e9;
+      for (const q of people) { if (q === p || q.level !== level) continue; const d = Math.hypot(q.g.position.x - (pos.x - ox), q.g.position.z - (pos.z - oz)); if (d > 12) continue; any = true; if (['guard', 'rla', 'director'].includes(q.role) && d < bd) { bd = d; authority = q; } }
+      if (!authority && p && ['guard', 'rla', 'director'].includes(p.role)) authority = p; // hit the authority and they deal with it themselves
+      return { any, authority };
     },
     face(p, pos) { p.faceYaw = Math.atan2(-(pos.x - ox - p.g.position.x), -(pos.z - oz - p.g.position.z)); },
     // keep the player from walking through anyone on this level
@@ -250,6 +315,14 @@ export function createPeople({ interior, origin }) {
         if (!p.g.parent.visible) continue;
         const dist = Math.hypot(p.g.position.x - (pos.x - ox), p.g.position.z - (pos.z - oz)), close = p.level === level && dist < 2.3;
         let speed = 0;
+        if (p.shove) { // knocked back half a step, and never into anything: the wall test is the player's own
+          const step = Math.min(p.shove.left, dt * 3.2), nx = p.g.position.x + p.shove.x * step, nz = p.g.position.z + p.shove.z * step;
+          probe.x = nx + ox; probe.y = interior.Y(p.level); probe.z = nz + oz; interior.collide(probe, 0.34);
+          if (Math.hypot(probe.x - nx - ox, probe.z - nz - oz) > 0.004) p.shove = null;
+          else { p.g.position.x = nx; p.g.position.z = nz; if ((p.shove.left -= step) <= 1e-4) p.shove = null; }
+        }
+        p.away = Math.max(0, (p.away || 0) - dt);
+        const wary = close && p.grudge > 0 && !p.talking ? 0.4 : 0; p.flinch = Math.max(wary, (p.flinch || 0) - dt * 1.5); // hands stay half up around someone who hit them
         if (p.beat && !p.talking && !close) { // walk the beat, pausing at each end
           if (p.wait > 0) p.wait -= dt;
           else {
@@ -258,9 +331,13 @@ export function createPeople({ interior, origin }) {
             else { speed = 1.15; p.g.position.x += dx / d * speed * dt; p.g.position.z += dz / d * speed * dt; p.faceYaw = Math.atan2(-dx, -dz); }
           }
         } else if (close && !p.seated) this.face(p, pos); // look at whoever walks up
+        else if (!p.beat && !p.talking && !p.shove && !p.away && !p.busy) { // knocked off their spot: walk back to it
+          const dx = p.home[0] - p.g.position.x, dz = p.home[1] - p.g.position.z, d = Math.hypot(dx, dz);
+          if (d > 0.05) { speed = 1.0; p.g.position.x += dx / d * Math.min(d, speed * dt); p.g.position.z += dz / d * Math.min(d, speed * dt); p.faceYaw = Math.atan2(-dx, -dz); } else if (d > 0 && !p.seated) { p.g.position.x = p.home[0]; p.g.position.z = p.home[1]; p.faceYaw = p.yaw; }
+        }
         p.g.rotation.y += Math.atan2(Math.sin(p.faceYaw - p.g.rotation.y), Math.cos(p.faceYaw - p.g.rotation.y)) * Math.min(1, dt * (p.wheelchair ? 2.5 : 6));
         p.phase = (p.phase + speed * dt / 2.9) % 1; p.amp += ((speed ? 0.75 : 0) - p.amp) * Math.min(1, dt * 8);
-        pose(p.fig, { phase: p.phase, amp: p.amp, sit: p.seated || p.wheelchair, talk: p.talking, t: t + p.voice });
+        pose(p.fig, { phase: p.phase, amp: p.amp, sit: p.seated || p.wheelchair, talk: p.talking, flinch: p.flinch, t: t + p.voice });
       }
     },
   };

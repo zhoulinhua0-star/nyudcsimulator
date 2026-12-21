@@ -291,10 +291,21 @@ async function main() {
     else if (e.code === 'Escape' || e.code === 'Tab') { e.preventDefault(); pickLine?.(optsEl.children.length - 1); }
     else if (e.code === 'Space') { e.preventDefault(); if (pickLine) pickLine('hi'); else skipLine = true; }
   });
+  const ctx = () => { const h = clock.hour; return { day: h < 12 ? 'morning' : h < 18 ? 'afternoon' : 'evening', time: $('clock').textContent, windows: glass.count, carrying: !!held, night: h >= 22 || h < 6 }; };
+  // a bark: one line from someone, as a subtitle, while the game goes on. Not a conversation.
+  let barkNo = 0;
+  const bark = (who, text, voice = 0) => {
+    if (talking) return; const no = ++barkNo;
+    subWho.textContent = who; subWho.classList.remove('you'); sayEl.classList.remove('on'); $('sub').classList.remove('now');
+    subLine.innerHTML = text.split(' ').map((w, k) => `<span style="animation-delay:${(k * 0.045).toFixed(3)}s">${esc(w)}</span>`).join(' ');
+    body.classList.add('bark'); if (voice) for (let k = 0; k < 3; k++) tween(0.02 + k * 0.09, () => {}).then(() => audio.blip(voice));
+    tween(2.6, () => {}).then(() => { if (no === barkNo) body.classList.remove('bark'); });
+  };
+  const endBark = () => { barkNo++; body.classList.remove('bark'); };
   async function talk(p, script) { // script: for tests, the option numbers to pick
     if (busy) return;
+    endBark();
     hold(); document.exitPointerLock?.(); p.talking = true; talking = true; people.face(p, player.pos);
-    const ctx = () => { const h = clock.hour; return { day: h < 12 ? 'morning' : h < 18 ? 'afternoon' : 'evening', time: $('clock').textContent, windows: glass.count, carrying: !!held, night: h >= 22 || h < 6 }; };
     const aim = Math.atan2(-(p.g.position.x + nyu.centre[0] - player.pos.x), -(p.g.position.z + nyu.centre[1] - player.pos.z)), from = player.state.camYaw;
     const view = aim + 0.42, pitch0 = player.state.camPitch; // over the shoulder, a little from above, so both of you are in frame
     player.state.yaw = aim; tween(0.7, t => { player.state.camYaw = from + Math.atan2(Math.sin(view - from), Math.cos(view - from)) * t; player.state.camPitch = pitch0 + (-0.2 - pitch0) * t; });
@@ -317,8 +328,11 @@ async function main() {
   // ordering at the Domino's counter, staged exactly like any other conversation
   const MENU = [['Pepperoni', 'Can I get a pepperoni pizza, please?', 'pepperoni pizza', 7.99, '#c8102e'], ['Cheese', 'One cheese pizza, please.', 'cheese pizza', 6.99, '#e8c45a'], ['Wings', 'Could I get an order of wings?', 'wings', 8.99, '#b5651d'], ['Bread twists', 'Just the bread twists, thanks.', 'bread twists', 5.99, '#d9b98a']];
   const any = a => a[Math.floor(Math.random() * a.length)];
+  let banLeft = 0; // seconds of play until the Domino's will serve you again (one game hour is 50 of them)
   async function order(script) {
     if (busy) return;
+    if (banLeft > 0) { bark("Domino's", 'Still banned. I have a clock.', 205); return; }
+    endBark();
     hold(); document.exitPointerLock?.(); talking = true;
     const from = player.state.camYaw, pitch0 = player.state.camPitch, view = Math.PI + 0.4; player.state.yaw = Math.PI; // face the counter (south)
     tween(0.7, t => { player.state.camYaw = from + Math.atan2(Math.sin(view - from), Math.cos(view - from)) * t; player.state.camPitch = pitch0 + (-0.18 - pitch0) * t; });
@@ -357,7 +371,20 @@ async function main() {
     if (k > 0.25) player.rig.visible = true;
   };
   const tUse = $('t-use'), tHit = $('t-hit');
-  const hitVerb = () => (player.state.ride ? 'Bell' : glass.target() ? 'Break' : 'Hit'); // what the Hit button would do right now
+  // what a swing would land on, in the order it is tried: a person, the clerk over the counter, glass, the bag, a vending machine
+  const facing = (x, z, reach) => { const dx = x - player.pos.x, dz = z - player.pos.z, d = Math.hypot(dx, dz); return d < reach && (d < 0.7 || (dx * player.fwd.x + dz * player.fwd.z) / d > 0.25); };
+  const hitTarget = () => (where.inside && people.target(player.pos, player.fwd, where.level)) || null, clerkNear = () => !!shop && world.inShop(player.pos) && facing(shop.staff[0], shop.staff[1], 2.6);
+  const hitVerb = () => (player.state.ride ? 'Bell' : hitTarget() || clerkNear() ? 'Hit' : glass.target() ? 'Break' : 'Hit'); // what the Hit button would do right now
+  function hitAnything() {
+    if (busy || talking || mode !== 'play') return null;
+    if (player.state.ride) { audio.bell(); return 'bell'; }
+    const p = hitTarget();
+    if (p) { player.state.punch = 1; audio.thud(); bark(p.name, people.hit(p, ctx(), player.pos), p.voice); return 'person'; }
+    if (clerkNear()) { player.state.punch = 1; audio.thud(); banLeft = 50; bark("Domino's", "You're banned. For one hour.", 205); return 'clerk'; }
+    const r = glass.hit(); if (r) return r;
+    const m = vend.near(player.pos); if (m) { audio.thud(); vend.hit(m); return 'vend'; }
+    return null;
+  }
   const named = data.areas.filter(a => a.name).map(a => ({ name: a.name, rings: a.rings.map(toPts) })).map(a => ({ ...a, size: Math.abs(area(a.rings[0])) })).sort((a, b) => a.size - b.size);
   let placeAt = 0, placeName = '';
   const place = t => {
@@ -392,6 +419,7 @@ async function main() {
   };
   const frame = dt => {
     if (drop && !drop.done) dt *= 0.42; // the fall, in slow motion
+    if (banLeft > 0) banLeft = Math.max(0, banLeft - dt);
     dropTick(dt); player.state.noAir = !!drop; // a scored fall is judged as it is: no second jump to soften it
     if (opts.flow) setTime(clock.hour + dt * 24 / 1200); // a full day in 20 minutes
     tickLook();
@@ -460,7 +488,7 @@ async function main() {
   });
   // Hit and Jump act the moment the thumb lands. Use waits for the tap to finish: it can open a panel, and a panel
   // that opened under a finger still coming up would take that tap as a tap outside it and close again.
-  const doHit = () => { if (busy || mode !== 'play') return; if (player.state.ride) audio.bell(); else glass.hit(); };
+  const doHit = () => { hitAnything(); };
   const doUse = () => { if (mode === 'play') action()?.[1](); };
   const doDrop = () => { if (mode === 'play' && !busy && held) { action(); dropFn?.(); } };
   const down = (id, fn) => $(id).addEventListener('pointerdown', e => { e.preventDefault(); fn(); });
@@ -583,7 +611,7 @@ async function main() {
 
   const info = { traffic: traffic.count, cars: cars.count, buildings: buildings.stats, trees: trees.stats, lamps: ground.lamps.length, panes: panes.length };
   installDebug({ renderer, frame, player, heightAt, info });
-  Object.assign(window.toolkit, { nyu, nyuId: NYU_ID, camera, buildings, endDrop, toast, chatLine, fakeOnline: () => { online ||= { count: 1, say: t => chatLine(cleanLook(opts.look).name, t, true), update() {}, relook() {}, leave() {} }; $('chat-n').textContent = 1; }, press: id => ({ 't-use': doUse, 't-hit': doHit, 't-drop': doDrop, 't-jump': () => player.jump() })[id]?.(), glass, setTime, play, panes, interior, world, action, useLift, vend, people, talk, order, street, shop, drop: () => drop, state: () => mode });
+  Object.assign(window.toolkit, { nyu, hitAnything, ban: () => banLeft, bark, nyuId: NYU_ID, camera, buildings, endDrop, toast, chatLine, fakeOnline: () => { online ||= { count: 1, say: t => chatLine(cleanLook(opts.look).name, t, true), update() {}, relook() {}, leave() {} }; $('chat-n').textContent = 1; }, press: id => ({ 't-use': doUse, 't-hit': doHit, 't-drop': doDrop, 't-jump': () => player.jump() })[id]?.(), glass, setTime, play, panes, interior, world, action, useLift, vend, people, talk, order, street, shop, drop: () => drop, state: () => mode });
 
   let last = performance.now();
   renderer.setAnimationLoop(t => { frame(Math.min(0.1, (t - last) / 1000)); last = t; });
