@@ -92,7 +92,7 @@ async function main() {
   }
   const cars = buildCars(data, (x, z) => rings.some(b => inside(b.rings, x, z)), [[nyu.front[0] - 3, nyu.front[1], nyu.front[0] + 3, nyu.front[1] + 12]], nyu.centre);
   scene.add(cars.mesh);
-  const world = createWorld({ heightAt, buildings, blockers: [...street.blockers, ...cars.blockers], interior, skipId: NYU_ID, shop });
+  const world = createWorld({ heightAt, buildings, blockers: [...street.blockers, ...cars.blockers], interior, skipId: NYU_ID, shop, canopy: [nyu.front[0] - 1.9, nyu.front[1], nyu.front[0] + 1.9, nyu.front[1] + 1.1, 2.7, 2.8] });
   const player = createPlayer({ camera, dom: canvas, world, look: saved.look, keymap: () => opts.keys });
   const traffic = buildTraffic(data, nyu.centre); scene.add(traffic.group);
   scene.add(player.rig);
@@ -391,7 +391,7 @@ async function main() {
   };
   const frame = dt => {
     if (drop && !drop.done) dt *= 0.42; // the fall, in slow motion
-    dropTick(dt);
+    dropTick(dt); player.state.noAir = !!drop; // a scored fall is judged as it is: no second jump to soften it
     if (opts.flow) setTime(clock.hour + dt * 24 / 1200); // a full day in 20 minutes
     tickLook();
     if (mode === 'title') { player.update(0.0001); if (customizing) { const p = player.pos; camera.position.set(p.x + 1.15, p.y + 1.35, p.z + 3.1); camera.lookAt(p.x - 0.55, p.y + 1.0, p.z); if (camera.fov !== 42) { camera.fov = 42; camera.updateProjectionMatrix(); } } else fly(dt); }
@@ -464,6 +464,7 @@ async function main() {
   const doDrop = () => { if (mode === 'play' && !busy && held) { action(); dropFn?.(); } };
   const down = (id, fn) => $(id).addEventListener('pointerdown', e => { e.preventDefault(); fn(); });
   down('t-hit', doHit); down('t-jump', () => player.jump());
+  for (const type of ['pointerup', 'pointercancel', 'pointerleave']) $('t-jump').addEventListener(type, () => player.jumpEnd()); // let go early for a hop
   $('t-use').addEventListener('click', doUse); $('t-drop').addEventListener('click', doDrop);
   $('t-menu').addEventListener('click', openMenu);
   $('t-cam').addEventListener('click', cycle);
@@ -581,7 +582,7 @@ async function main() {
 
   const info = { traffic: traffic.count, cars: cars.count, buildings: buildings.stats, trees: trees.stats, lamps: ground.lamps.length, panes: panes.length };
   installDebug({ renderer, frame, player, heightAt, info });
-  Object.assign(window.toolkit, { nyu, toast, chatLine, fakeOnline: () => { online ||= { count: 1, say: t => chatLine(cleanLook(opts.look).name, t, true), update() {}, relook() {}, leave() {} }; $('chat-n').textContent = 1; }, press: id => ({ 't-use': doUse, 't-hit': doHit, 't-drop': doDrop, 't-jump': () => player.jump() })[id]?.(), glass, setTime, play, panes, interior, world, action, useLift, vend, people, talk, order, street, shop, drop: () => drop, state: () => mode });
+  Object.assign(window.toolkit, { nyu, nyuId: NYU_ID, camera, buildings, endDrop, toast, chatLine, fakeOnline: () => { online ||= { count: 1, say: t => chatLine(cleanLook(opts.look).name, t, true), update() {}, relook() {}, leave() {} }; $('chat-n').textContent = 1; }, press: id => ({ 't-use': doUse, 't-hit': doHit, 't-drop': doDrop, 't-jump': () => player.jump() })[id]?.(), glass, setTime, play, panes, interior, world, action, useLift, vend, people, talk, order, street, shop, drop: () => drop, state: () => mode });
 
   let last = performance.now();
   renderer.setAnimationLoop(t => { frame(Math.min(0.1, (t - last) / 1000)); last = t; });

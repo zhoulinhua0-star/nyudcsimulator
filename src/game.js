@@ -5,7 +5,7 @@ import { NO_CAST } from './shadows.js';
 
 // What the player and the camera can and cannot pass through: building footprints, plus a few extra boxes
 // (storefronts that stand proud of their wall).
-export function createWorld({ heightAt, buildings, blockers = [], interior, skipId, shop }) {
+export function createWorld({ heightAt, buildings, blockers = [], interior, skipId, shop, canopy }) {
   const self = { focus: null, dynamic: [] };
   // the shop (Domino's): through its doorway you are in a room inside another building's footprint
   // ways in: the doorway, and any window that has been broken (you step over the sill)
@@ -17,14 +17,17 @@ export function createWorld({ heightAt, buildings, blockers = [], interior, skip
     p.z = Math.min(Math.max(p.z, shop.zf + 0.3 + R), shop.z1 - R); p.x = Math.min(Math.max(p.x, shop.x0 + R), shop.x1 - R);
     for (const [x0, z0, x1, z1] of shop.blocks) { const cx = Math.min(Math.max(p.x, x0), x1), cz = Math.min(Math.max(p.z, z0), z1), dx = p.x - cx, dz = p.z - cz, d = Math.hypot(dx, dz); if (d < R && d > 1e-4) { p.x = cx + dx / d * R; p.z = cz + dz / d * R; } }
   };
+  const underCanopy = (x, z, pad = 0) => !!canopy && x > canopy[0] - pad && x < canopy[2] + pad && z > canopy[1] - pad && z < canopy[3] + pad; // the entrance canopy: [x0, z0, x1, z1, underside, top]
   const near = (x, z, R) => { const s = new Set(); for (const [a, b] of [[R, R], [-R, R], [R, -R], [-R, -R]]) for (const r of buildings.grid.at(x + a, z + b)) s.add(r); return s; };
   return Object.assign(self, {
-    groundAt: (x, z, y = 0.6) => Math.max(self.pile ? self.pile(x, z, y) : -1e9, interior.groundAt(x, z, y) ?? (shop && z > shop.zf - 0.5 && z < shop.zf && x > shop.x0 && x < shop.door[0] - 0.1 ? 0.3 : heightAt(x, z))), // the window sill is a step; a pile of mattresses is a floor
+    groundAt: (x, z, y = 0.6) => Math.max(self.pile ? self.pile(x, z, y) : -1e9, underCanopy(x, z) && y + 0.6 >= canopy[5] ? canopy[5] : -1e9, interior.groundAt(x, z, y) ?? (shop && z > shop.zf - 0.5 && z < shop.zf && x > shop.x0 && x < shop.door[0] - 0.1 ? 0.3 : heightAt(x, z))), // the window sill is a step; a pile of mattresses is a floor; so is the top of the canopy
+    // what is overhead for someone whose feet are at y (Infinity under open sky): jumps stop here, the way falls stop at groundAt
+    ceilingAt: (x, z, y) => Math.min(interior.ceilingAt(x, z, y), shop && inShop({ x, z }) ? shop.ceiling - 0.05 : Infinity, underCanopy(x, z, 0.3) && y + 0.6 < canopy[5] ? canopy[4] : Infinity),
     boom: () => (self.focus && (interior.isInside(self.focus) || (inShop(self.focus) && self.focus.z > shop.zf)) ? 2.5 : null),
     collide(pos, R) {
       for (let pass = 0; pass < 2; pass++) { // twice, so a corner between two buildings settles
         for (const b of near(pos.x, pos.z, R)) {
-          if (b.id === skipId || (shop && b.id === shop.id && inShop(pos)) || pos.y > b.top - 0.2 || pos.y + 1.8 < b.base - 2) continue;
+          if (b.id === skipId || (shop && b.id === shop.id && inShop(pos)) || pos.y + 1.8 < b.base - 2) continue; // no roof is a floor here, so being above one is no reason to pass through its walls
           let best = null;
           for (const r of b.rings) for (let i = 0; i < r.length; i++) {
             const c = closest(pos.x, pos.z, ...r[i], ...r[(i + 1) % r.length]);

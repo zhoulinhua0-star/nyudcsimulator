@@ -36,8 +36,11 @@ export function buildInterior({ nyu, panes }) {
   }
   const pending = {};
   function makeLevel(i, floorCol) {
-    const L = { i, y: Y(i), P: new Parts(), walls: [], rooms: [], tiers: [], group: new THREE.Group(), bag: null }; pending[i] = L.group;
-    const b = (x0, y0, z0, x1, y1, z1, col, k = 1) => L.P.box(Math.min(x0, x1), L.y + y0, Math.min(z0, z1), Math.max(x0, x1), L.y + y1, Math.max(z0, z1), col, k);
+    const L = { i, y: Y(i), P: new Parts(), walls: [], rooms: [], tiers: [], lows: [], group: new THREE.Group(), bag: null }; pending[i] = L.group;
+    const b = (x0, y0, z0, x1, y1, z1, col, k = 1) => {
+      const lo = Math.min(y0, y1); if (lo >= 1.85 && lo < CH - 0.25) L.lows.push([Math.min(x0, x1), Math.min(z0, z1), Math.max(x0, x1), Math.max(z0, z1), lo]); // anything you can walk under is a ceiling to someone jumping: door headers, above all
+      return L.P.box(Math.min(x0, x1), L.y + y0, Math.min(z0, z1), Math.max(x0, x1), L.y + y1, Math.max(z0, z1), col, k);
+    };
     const block = (x0, z0, x1, z1) => L.walls.push([Math.min(x0, x1), Math.min(z0, z1), Math.max(x0, x1), Math.max(z0, z1)]);
     const wall = (x0, z0, x1, z1, col = C.wall, h = CH) => { b(x0, 0, z0, x1, h, z1, col); block(x0, z0, x1, z1); };
     // a wall along x (at z) or along z (at x) with door openings centred on the given positions
@@ -402,6 +405,20 @@ export function buildInterior({ nyu, panes }) {
     const l = pos.x - x0, r = x1 - pos.x, t = pos.z - z0, bt = z1 - pos.z, m = Math.min(l, r, t, bt);
     if (m === l) pos.x = x0 - R; else if (m === r) pos.x = x1 + R; else if (m === t) pos.z = z0 - R; else pos.z = z1 + R;
   };
+  // The underside of whatever is over someone whose feet are at y: the ceiling of their floor, a door header or
+  // anything else low enough to walk under, the next turn of the stair, the balcony from the street. Infinity outdoors.
+  function ceilingAt(wx_, wz_, y) {
+    const x = wx_ - ox, z = wz_ - oz;
+    if (Math.abs(x) < W && z > D && z < D + 1.4) return y < Y(2) - 0.6 ? Y(2) - 0.3 : Infinity;
+    if (Math.abs(x) >= W || Math.abs(z) >= D) return Infinity;
+    const i = levelOf(y + 0.3), well = inWell(x, z); let j = i;
+    while (well && j < HIGH && holed(j + 1)) j++; // up the stair's own shaft the ceiling is the top of the shaft
+    let c = Y(j) + CH - 0.08;
+    if (well) { const t = theta(x, z) / TURN; for (let k = -2; k <= 0; k++) { const h = Y(k) + FLOOR_H * t; if (h > y + 1.2) c = Math.min(c, h - 0.22); } } // the treads one turn up
+    for (const l of levels[i].lows) if (x > l[0] - 0.3 && x < l[2] + 0.3 && z > l[1] - 0.3 && z < l[3] + 0.3) c = Math.min(c, levels[i].y + l[4]);
+    return c;
+  }
+
   const p = { x: 0, z: 0 };
   function collide(pos, R) {
     p.x = pos.x - ox; p.z = pos.z - oz;
@@ -461,7 +478,7 @@ export function buildInterior({ nyu, panes }) {
   return {
     group, levels, mattresses, beds, addSpare, levelOf, Y,
     // the nearest empty bed frame on this floor, if the player is standing by one
-    freeBed(pos) { const i = levelOf(pos.y + 0.3); let best = null, bd = 1.9; for (const b of beds) { if (b.m || b.level !== i) continue; const d = Math.hypot(b.x - (pos.x - ox), b.z - (pos.z - oz)); if (d < bd) { bd = d; best = b; } } return best; }, groundAt, collide, solid, roomAt, update,
+    freeBed(pos) { const i = levelOf(pos.y + 0.3); let best = null, bd = 1.9; for (const b of beds) { if (b.m || b.level !== i) continue; const d = Math.hypot(b.x - (pos.x - ox), b.z - (pos.z - oz)); if (d < bd) { bd = d; best = b; } } return best; }, groundAt, ceilingAt, collide, solid, roomAt, update,
     isInside: pos => within(pos.x, pos.z, 0.2),
     atLift: pos => within(pos.x, pos.z) && pos.x - ox > CORE - 2.0 && pos.x - ox < CORE && Math.abs(pos.z - oz) < 3.4 && Math.abs(pos.y - Y(levelOf(pos.y))) < 0.3,
     // elevators: which car is nearer, where to stand in front of it and inside it, and how far its doors are open

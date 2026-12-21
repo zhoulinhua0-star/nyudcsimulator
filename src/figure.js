@@ -82,5 +82,6 @@ export function pose(fig, s) {
   if (s.punch) { const p = Math.sin(s.punch * Math.PI); L.armR.rotation.x = 1.55 * p + sw * 0.5 * (1 - p); L.foreR.rotation.x = 1.4 * (1 - p) * (s.punch > 0.5 ? 1 : 0.4); B.rotation.y = -0.35 * p; }
   if (s.sip) { const q = Math.min(1.12, s.sip); L.armR.rotation.set(0.75 * q, 0, -0.3 * q); L.foreR.rotation.x = 1.95 * q; fig.head.rotation.x = -0.28 * Math.max(0, s.sip - 0.6) * 2.5; }
   if (s.carry) { for (const a of [L.armL, L.armR]) a.rotation.x = 2.85; L.foreL.rotation.x = L.foreR.rotation.x = 0.25; }
-  if (s.air) { L.legL.rotation.x = 0.55; L.shinL.rotation.x = -0.9; L.legR.rotation.x = -0.2; L.shinR.rotation.x = -0.5; if (!s.carry) { L.armL.rotation.set(0.6, 0, -0.5); L.armR.rotation.set(0.6, 0, 0.5); } }
+  if (s.air) { L.legL.rotation.x = 0.55; L.shinL.rotation.x = -0.9; L.legR.rotation.x = -0.2; L.shinR.rotation.x = -0.5; if (!s.carry) { L.armL.rotation.set(0.6, 0, -0.5); L.armR.rotation.set(0.6, 0, 0.5); }
+    if (s.tuck) { const k = Math.sin(Math.min(1, s.tuck) * Math.PI); L.legL.rotation.x += 0.85 * k; L.shinL.rotation.x -= 0.9 * k; L.legR.rotation.x += 1.45 * k; L.shinR.rotation.x -= 1.3 * k; if (!s.carry) { L.foreL.rotation.x = L.foreR.rotation.x = 0.3 + 1.2 * k; } } } // the second jump: knees up, arms in
 }

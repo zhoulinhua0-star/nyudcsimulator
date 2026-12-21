@@ -138,6 +138,122 @@ check('hud', 'my own line shows over my head and is gone after 5 s', async () =>
   return (during === 1 && late === 1 && after === 0) || `sprites: at once ${during}, at 4.7 s ${late}, at 5.3 s ${after}`;
 });
 
+// ---- jumping, and never through anything
+const HEAD = 1.8;
+const key = (type, code, target = window) => target.dispatchEvent(new KeyboardEvent(type, { code, key: code === 'Space' ? ' ' : code, bubbles: true, cancelable: true }));
+// jump now and follow it: o.release / o.second / o.third are frame numbers; o.each(frame) is called after every frame
+const hop = (o = {}) => {
+  const P = T().player, y0 = P.pos.y; let max = 0;
+  P.jump();
+  for (let f = 0; f < (o.frames || 120); f++) {
+    if (o.release === f) P.jumpEnd(); if (o.second === f || o.third === f) { P.jumpEnd(); P.jump(); }
+    T().step(1); o.each?.(f); max = Math.max(max, P.pos.y - y0);
+    if (P.state.ground && f > 3 && !o.frames) break;
+  }
+  P.jumpEnd(); return max;
+};
+// a spot on a floor with room around it and nobody near
+const clearSpot = i => {
+  const I = T().interior, [ox, oz] = T().nyu.centre, y = I.Y(i);
+  for (let x = -6; x <= 6; x += 0.5) for (let z = -13; z <= 13; z += 0.5) {
+    let ok = true;
+    for (const [a, b] of [[0, 0], [0.7, 0], [-0.7, 0], [0, 0.7], [0, -0.7], [0.5, 0.5], [-0.5, -0.5], [0.5, -0.5], [-0.5, 0.5]]) if (I.solid(ox + x + a, y + 1, oz + z + b, y) || Math.abs(I.groundAt(ox + x + a, oz + z + b, y + 0.2) - y) > 0.01 || I.ceilingAt(ox + x + a, oz + z + b, y) < y + 3) ok = false;
+    if (ok && !T().people.people.some(p => p.level === i && Math.hypot(p.g.position.x - x, p.g.position.z - z) < 2.5)) return [ox + x, oz + z, y];
+  }
+  return null;
+};
+const indoorJump = (i, mode = 'third') => {
+  const I = T().interior, P = T().player, s = clearSpot(i); if (!s) return { err: `no clear spot on level ${i}` };
+  P.go(s[0], s[1], s[2] + 0.1); P.state.mode = mode; T().step(20);
+  const ceil = I.ceilingAt(s[0], s[1], s[2]), levels = new Set(), cam = T().camera; let maxHead = -1e9, camBad = 0;
+  hop({ second: 9, frames: 70, each: () => { maxHead = Math.max(maxHead, P.pos.y + HEAD); levels.add(I.levelOf(P.pos.y + 0.3)); if (T().world.solid(cam.position.x, cam.position.y, cam.position.z)) camBad++; } });
+  P.state.mode = 'auto';
+  return { maxHead, ceil, levels: levels.size, camBad, rose: maxHead - HEAD - s[2] };
+};
+const LEVELS = [-3, -2, -1, 0, 1, 2, 3, 5, 8];
+check('jump', 'held jump reaches 0.9–1.1 m', async () => { await fresh(); const h = hop(); return (h > 0.9 && h < 1.1) || `${h.toFixed(2)} m`; });
+check('jump', 'tapped jump is a hop under 0.45 m', async () => { await fresh(); const h = hop({ release: 2 }); return (h > 0.15 && h < 0.45) || `${h.toFixed(2)} m`; });
+check('jump', 'double jump adds height, a third press does nothing', async () => {
+  await fresh(); const two = hop({ second: 12 }); T().step(10); const three = hop({ second: 12, third: 20 });
+  return (two > 1.5 && two < 1.95 && Math.abs(three - two) < 0.03) || `double ${two.toFixed(2)} m, with a third press ${three.toFixed(2)} m`;
+});
+check('jump', 'air jump comes back on landing', async () => { await fresh(); const a = hop({ second: 12 }); T().step(10); const b = hop({ second: 12 }); return (Math.abs(a - b) < 0.03 && T().player.state.jumps === 0) || `${a.toFixed(2)} then ${b.toFixed(2)}, jumps ${T().player.state.jumps}`; });
+check('jump', 'coyote: a jump three frames after walking off the canopy still fires from the ground', async () => {
+  await fresh(); const P = T().player, [fx, fz] = T().nyu.front; P.go(fx, fz + 0.8, 3.2); T().look(0, -0.1); T().step(5);
+  if (Math.abs(P.pos.y - 2.8) > 0.02) return `not standing on the canopy: y ${P.pos.y.toFixed(2)}`;
+  key('keydown', 'KeyS'); let f = 0; for (; f < 90 && P.state.ground; f++) T().step(1); T().step(2); P.jump(); T().step(1); key('keyup', 'KeyS');
+  const ok = P.state.vy > 0 && P.state.jumps === 0; P.jumpEnd(); T().step(90);
+  return ok || `left the edge after ${f} frames; vy ${P.state.vy.toFixed(2)}, air jumps used ${P.state.jumps}`;
+});
+check('jump', 'buffer: a press just before landing jumps on landing', async () => {
+  await fresh(); const P = T().player; let pressed = -1, relaunched = false;
+  hop({ second: 12, frames: 80, each: f => { if (pressed < 0 && P.state.jumps === 1 && P.state.vy < -3 && P.pos.y < 0.3) { P.jumpEnd(); P.jump(); pressed = f; } else if (pressed >= 0 && f > pressed && P.state.vy > 2) relaunched = true; } });
+  T().step(60); return (pressed >= 0 && relaunched) || `pressed at frame ${pressed}, relaunched ${relaunched}`;
+});
+check('jump', 'head never passes a ceiling, and the level never changes, on any floor', async () => {
+  await fresh(); const bad = [];
+  for (const i of LEVELS) { const r = indoorJump(i); if (r.err) bad.push(r.err); else if (r.maxHead > r.ceil + 1e-3 || r.levels !== 1 || r.rose < 0.9) bad.push(`level ${i}: head ${r.maxHead.toFixed(2)} ceiling ${r.ceil.toFixed(2)} levels ${r.levels} rose ${r.rose.toFixed(2)}`); }
+  return !bad.length || bad.join('; ');
+});
+check('jump', 'camera stays out of solids during a double jump, third and first person', async () => {
+  await fresh(); const bad = [];
+  for (const mode of ['third', 'first']) for (const i of [0, 2, 5, -3]) { const r = indoorJump(i, mode); if (r.err || r.camBad) bad.push(`level ${i} ${mode}: ${r.err || r.camBad + ' frames inside something'}`); }
+  return !bad.length || bad.join('; ');
+});
+check('jump', 'head stops under the canopy and under the Domino\'s ceiling', async () => {
+  await fresh(); const P = T().player, [fx, fz] = T().nyu.front, s = T().shop, bad = [];
+  P.go(fx + 1.2, fz + 0.55, 0.6); T().step(5); let top = 0; hop({ second: 6, frames: 60, each: () => { top = Math.max(top, P.pos.y + HEAD); } });
+  if (top > 2.7 + 1e-3 || top < 2.3) bad.push(`canopy: head reached ${top.toFixed(2)}`);
+  P.go(s.till[0], s.till[1] - 0.9, 0.6); T().step(5); top = 0; hop({ second: 9, frames: 70, each: () => { top = Math.max(top, P.pos.y + HEAD); } });
+  if (top > s.ceiling + 1e-3 || top < 2.5) bad.push(`Domino's: head reached ${top.toFixed(2)} under ${s.ceiling}`);
+  return !bad.length || bad.join('; ');
+});
+check('jump', 'a jump toward a doorway never puts the head through its header', async () => {
+  await fresh(); const I = T().interior, P = T().player, [ox, oz] = T().nyu.centre, bad = []; let tried = 0;
+  for (const i of [3, 0, -2]) for (const low of I.levels[i].lows.filter(l => l[4] < 2.3).slice(0, 6)) {
+    const cx = (low[0] + low[2]) / 2, cz = (low[1] + low[3]) / 2, alongX = low[2] - low[0] > low[3] - low[1], y = I.Y(i);
+    for (const side of [-1, 1]) {
+      const sx = ox + cx + (alongX ? 0 : side * 1.5), sz = oz + cz + (alongX ? side * 1.5 : 0);
+      if (I.solid(sx, y + 1, sz, y)) continue;
+      P.go(sx, sz, y + 0.1); T().look(alongX ? (side > 0 ? 0 : Math.PI) : (side > 0 ? Math.PI / 2 : -Math.PI / 2), -0.1); T().step(3); tried++;
+      key('keydown', 'KeyW'); key('keydown', 'ShiftLeft');
+      hop({ second: 8, frames: 50, each: () => { const x = P.pos.x - ox, z = P.pos.z - oz; if (x > low[0] && x < low[2] && z > low[1] && z < low[3] && P.pos.y + HEAD > y + low[4] + 0.02) bad.push(`level ${i} header at ${cx.toFixed(1)},${cz.toFixed(1)}: head ${(P.pos.y + HEAD - y).toFixed(2)} > ${low[4]}`); } });
+      key('keyup', 'KeyW'); key('keyup', 'ShiftLeft'); T().step(20);
+    }
+  }
+  return (tried > 6 && !bad.length) || `tried ${tried}; ${[...new Set(bad)].slice(0, 4).join('; ')}`;
+});
+check('jump', 'jump does nothing while talking, lying down, riding, or typing', async () => {
+  await fresh(); const P = T().player, st = P.state, bad = [], still = why => { T().step(3); if (!st.ground || st.vy > 0) bad.push(why); T().step(40); };
+  const t = T().talk(T().people.people[0], [9]); T().step(3); P.jump(); P.jumpEnd(); still('talking'); await drain(t); street(); T().step(5);
+  st.lying = 1; P.jump(); P.jumpEnd(); still('lying'); st.lying = 0;
+  st.ride = { wheels: [] }; P.jump(); P.jumpEnd(); still('riding'); st.ride = null; st.speed = 0; T().step(5);
+  const input = document.body.appendChild(document.createElement('input')); input.focus(); key('keydown', 'Space', input); key('keyup', 'Space', input); still('typing'); input.remove();
+  return !bad.length || `jumped while ${bad}`;
+});
+check('jump', 'no air jump once a scored Drop has started', async () => {
+  await fresh(); const P = T().player, st = P.state; P.pos.y = 22; st.ground = false; st.vy = -5; T().step(6);
+  if (!T().drop()) return 'no Drop started';
+  P.jump(); T().step(1); const vy = st.vy; P.jumpEnd();
+  for (let k = 0; k < 60; k++) { T().step(10); await sleep(0); } T().endDrop(); street(); T().step(5);
+  return vy < 0 || `vy ${vy.toFixed(2)} after pressing jump mid-fall`;
+});
+check('jump', 'no building can be entered from the street at the top of a jump', async () => {
+  await fresh(); const { inside } = await import('/src/geom.js'), P = T().player, [fx, fz] = T().nyu.front, bad = []; let tried = 0;
+  const near = T().buildings.records.filter(b => b.id !== T().nyuId && Math.hypot((b.box[0] + b.box[2]) / 2 - fx, (b.box[1] + b.box[3]) / 2 - fz) < 160);
+  for (const b of near) { if (tried >= 40) break; const r = b.rings[0];
+    for (let k = 0; k < r.length && tried < 40; k += Math.max(1, Math.floor(r.length / 2))) {
+      const [ax, az] = r[k], [bx, bz] = r[(k + 1) % r.length], len = Math.hypot(bx - ax, bz - az); if (len < 3) continue;
+      const mx = (ax + bx) / 2, mz = (az + bz) / 2; let nx = -(bz - az) / len, nz = (bx - ax) / len; if (inside(b.rings, mx + nx * 1.2, mz + nz * 1.2)) { nx = -nx; nz = -nz; }
+      const sx = mx + nx * 1.6, sz = mz + nz * 1.6; if (T().buildings.records.some(o => inside(o.rings, sx, sz)) || T().interior.isInside({ x: sx, z: sz })) continue; // only from places a player can actually stand
+      P.go(sx, sz, 0.6); T().look(Math.atan2(nx, nz), -0.1); T().step(2); tried++;
+      key('keydown', 'KeyW'); key('keydown', 'ShiftLeft'); let got = false;
+      hop({ second: 9, frames: 45, each: () => { if (inside(b.rings, P.pos.x, P.pos.z)) got = true; } });
+      key('keyup', 'KeyW'); key('keyup', 'ShiftLeft'); T().step(15); if (got) bad.push(`${b.name || b.id} (top ${b.top.toFixed(1)})`);
+    } }
+  return (tried >= 20 && !bad.length) || `tried ${tried}; got inside: ${bad.slice(0, 5).join(', ')}`;
+});
+
 export async function run(group) {
   const out = [], renderer = T().renderer, draw = renderer.render;
   renderer.render = () => {}; // nothing here looks at pixels, and thousands of frames are stepped: skip the drawing

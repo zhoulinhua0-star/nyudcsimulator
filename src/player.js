@@ -9,21 +9,26 @@
 import * as THREE from 'three';
 import { makePerson, pose } from './figure.js';
 
+// Jumping: a held press goes about a metre up, a tap is a hop (the rise is cut short on release), and there is one more
+// jump to be had in the air. A press just before landing, or just after walking off an edge, still counts.
+const JUMP = 4.4, AIR_JUMP = 4.0, CUT = 1.6, COYOTE = 0.12, BUFFER = 0.12, HEAD = 1.8;
 const G = 9.81, BIKE = 6.2, BIKE_FAST = 10.5, R = 0.35, WALK = 4.0, RUN = 8.2, STRIDE = 1.45, BOOM = 4.6, EYE = 1.62;
 
 export { makePerson };
 
 export function createPlayer({ camera, dom, world, look, keymap = () => ({ fwd: 'KeyW', back: 'KeyS', left: 'KeyA', right: 'KeyD', run: 'ShiftLeft', jump: 'Space' }) }) {
   const pos = new THREE.Vector3(), vel = new THREE.Vector3();
-  const st = { tumble: 0, lying: 0, impact: 0, dip: 0, crash: 0, ride: null, lean: 0, crank: 0, speed: 0, sip: 0, boost: 1, jumpV: 3.3, auto: null, noclip: false, carry: false, yaw: 0, camYaw: 0, camPitch: -0.12, vy: 0, ground: true, phase: 0, amp: 0, boom: BOOM, mode: 'auto', punch: 0, active: false, slow: 1 };
+  const st = { tumble: 0, lying: 0, impact: 0, dip: 0, crash: 0, ride: null, lean: 0, crank: 0, speed: 0, sip: 0, boost: 1, jumpV: JUMP, jumpBoost: 1, jumps: 0, coyote: 0, buffer: 0, held: false, rising: false, tuck: 0, noAir: false, camDrop: 0, auto: null, noclip: false, carry: false, yaw: 0, camYaw: 0, camPitch: -0.12, vy: 0, ground: true, phase: 0, amp: 0, boom: BOOM, mode: 'auto', punch: 0, active: false, slow: 1 };
   const keys = new Set(), touch = { x: 0, y: 0, id: null, ox: 0, oy: 0, look: null, lx: 0, ly: 0 };
   let person = makePerson(look); const rig = new THREE.Group(); rig.add(person.group);
 
   // ---- input
-  const jump = () => { if (st.active && st.ground && !st.ride) { st.vy = st.jumpV; st.ground = false; } };
+  const jump = () => { if (st.active && !st.ride && !st.lying && !st.auto) { st.buffer = BUFFER; st.held = true; } }; // the press; update() decides what it becomes
+  const jumpEnd = () => { st.held = false; if (st.rising && st.vy > CUT) st.vy = CUT; };                              // the release: let go early and it is a hop
+  const launch = (v, air) => { st.vy = st.held ? v : Math.max(CUT, v * 0.62); st.ground = false; st.coyote = st.buffer = 0; st.rising = true; if (air) { st.jumps++; st.tuck = 1; } };
   addEventListener('keydown', e => { if (e.repeat) return; keys.add(e.code); if (e.target?.tagName === 'INPUT') return; if (e.code === keymap().jump) { e.preventDefault(); jump(); } });
-  addEventListener('keyup', e => keys.delete(e.code));
-  addEventListener('blur', () => keys.clear());
+  addEventListener('keyup', e => { keys.delete(e.code); if (e.code === keymap().jump) jumpEnd(); });
+  addEventListener('blur', () => { keys.clear(); jumpEnd(); });
   addEventListener('mousemove', e => {
     if (document.pointerLockElement !== dom || !st.active) return;
     st.camYaw -= e.movementX * 0.0023;
@@ -91,9 +96,21 @@ export function createPlayer({ camera, dom, world, look, keymap = () => ({ fwd: 
     if (!st.noclip) world.collide(pos, st.ride ? 0.5 : R);
     if (st.ride && world.noRide(pos)) { pos.x = x0; pos.z = z0; st.speed *= 0.2; } // bikes stay outside
     if (st.ride && st.speed > 5.2 && Math.hypot(pos.x - x0, pos.z - z0) < st.speed * dt * 0.35) st.crash = st.speed; // rode into something solid, fast
-    const g = world.groundAt(pos.x, pos.z, pos.y);
+    let g = world.groundAt(pos.x, pos.z, pos.y);
+    const head = HEAD + (st.carry ? 0.45 : 0); // a mattress on your head makes you taller
+    // in the air, something lower than your head is a wall: a door header, the edge of the canopy. You stop, drop, and walk under.
+    if (!st.noclip && pos.y > g + 0.05 && pos.y + head > world.ceilingAt(pos.x, pos.z, pos.y) + 0.02) { pos.x = x0; pos.z = z0; vel.x *= 0.2; vel.z *= 0.2; g = world.groundAt(pos.x, pos.z, pos.y); }
+    st.buffer = Math.max(0, st.buffer - dt); st.coyote = st.ground ? COYOTE : Math.max(0, st.coyote - dt);
+    if (st.buffer > 0 && st.active && !st.ride && !st.auto) {
+      if (st.ground || (st.coyote > 0 && !st.noAir)) launch(st.jumpV * st.jumpBoost, false);
+      else if (st.jumps < 1 && !st.noAir) launch(AIR_JUMP, true);
+    }
+    const feet = pos.y;
     st.vy -= G * dt; pos.y += st.vy * dt;
-    if (pos.y <= g) { if (!st.ground && st.vy < -3.6) { st.impact = -st.vy; st.dip = Math.min(1, -st.vy / 11); } pos.y = g; st.vy = 0; st.ground = true; } // landing: the speed you hit at decides what it costs
+    if (st.vy <= 0) st.rising = false;
+    const c = st.noclip ? Infinity : world.ceilingAt(pos.x, pos.z, feet);
+    if (pos.y + head > c && c - head >= g) { pos.y = c - head; if (st.vy > 0) st.vy = 0; } // a ceiling stops a jump the way the ground stops a fall
+    if (pos.y <= g) { if (!st.ground && st.vy < -3.6) { st.impact = -st.vy; st.dip = Math.min(1, -st.vy / 11); } pos.y = g; st.vy = 0; st.ground = true; st.jumps = 0; st.rising = false; } // landing: the speed you hit at decides what it costs
     else if (st.ground && pos.y - g < 0.45 && st.vy <= 0) { pos.y = g; st.vy = 0; }
     else st.ground = false;
 
@@ -103,16 +120,19 @@ export function createPlayer({ camera, dom, world, look, keymap = () => ({ fwd: 
     else if (!st.ride && speed > 0.3 && vel.lengthSq() > 0.09) { const a = Math.atan2(-vel.x, -vel.z); st.yaw += Math.atan2(Math.sin(a - st.yaw), Math.cos(a - st.yaw)) * Math.min(1, dt * 11); }
     st.phase = (st.phase + moved / (STRIDE * (speed > WALK * 1.2 ? 1.55 : 1) * 2)) % 1;
     st.amp += (Math.min(1, speed / WALK) - st.amp) * Math.min(1, dt * 10);
-    st.punch = Math.max(0, st.punch - dt * 3.2); st.dip = Math.max(0, st.dip - dt * 1.5);
+    st.punch = Math.max(0, st.punch - dt * 3.2); st.tuck = Math.max(0, st.tuck - dt * 2.4); st.dip = Math.max(0, st.dip - dt * 1.5);
     const t = performance.now() / 1000;
     rig.position.copy(pos); rig.rotation.set(0, st.yaw, st.ride ? st.lean : 0, 'YXZ');
-    pose(person, { phase: st.phase, amp: st.amp, run: speed > WALK * 1.2, air: !st.ground && !st.ride, ride: st.ride ? st.crank : null, carry: st.carry, punch: st.punch, sip: st.sip, t });
+    pose(person, { phase: st.phase, amp: st.amp, run: speed > WALK * 1.2, air: !st.ground && !st.ride, tuck: st.tuck, ride: st.ride ? st.crank : null, carry: st.carry, punch: st.punch, sip: st.sip, t });
 
     // camera
     person.body.position.y -= st.dip * 0.24; person.limbs.shinL.rotation.x -= st.dip * 0.7; person.limbs.shinR.rotation.x -= st.dip * 0.7; person.limbs.legL.rotation.x += st.dip * 0.5; person.limbs.legR.rotation.x += st.dip * 0.5; // knees take the landing
     person.group.rotation.x = st.lying ? -Math.PI / 2 * st.lying : st.tumble; person.group.position.y = st.lying ? 0.14 * st.lying : st.tumble ? 0.5 : 0; // head over heels in the air, flat on the pavement after
     pivot.set(pos.x, pos.y + EYE - st.dip * 0.3 - st.lying * 1.0, pos.z);
     dir.set(Math.sin(st.camYaw) * Math.cos(st.camPitch), -Math.sin(st.camPitch), Math.cos(st.camYaw) * Math.cos(st.camPitch));
+    // jumping under a ceiling: the camera stays below it and lets the figure rise in the frame, instead of following it up into the plaster
+    const cap = world.ceilingAt(pos.x, pos.z, pos.y) - 0.34 - Math.max(0, dir.y) * st.boom, over = !st.ground && Number.isFinite(cap) ? Math.max(0, pivot.y - cap) : 0;
+    st.camDrop = over > st.camDrop ? over : st.camDrop + (over - st.camDrop) * Math.min(1, dt * 9); pivot.y -= st.camDrop;
     let free = first ? 0 : (world.boom?.() ?? (st.ride ? BOOM * 1.25 : BOOM)) * (run && speed > WALK ? 1.1 : 1);
     for (let d = 0.25; d <= free; d += 0.2) { p.copy(pivot).addScaledVector(dir, d); if (world.solid(p.x, p.y, p.z)) { free = Math.max(0, d - 0.45); break; } }
     if (st.mode === 'auto' && free < 1.0) free = 0; // auto: no room for a body in front of the lens, so go to the eyes
@@ -126,7 +146,7 @@ export function createPlayer({ camera, dom, world, look, keymap = () => ({ fwd: 
   }
 
   return {
-    rig, pos, vel, state: st, update, jump, fwd, get limbs() { return { ...person.limbs, hand: person.handR }; },
+    rig, pos, vel, state: st, update, jump, jumpEnd, fwd, get limbs() { return { ...person.limbs, hand: person.handR }; },
     setLook(o) { rig.remove(person.group); person.group.traverse(n => n.geometry?.dispose()); person = makePerson(o); rig.add(person.group); }, // the old figure's shapes go back to the graphics card
     go(x, z, y = 0.6) { pos.set(x, world.groundAt(x, z, y), z); vel.set(0, 0, 0); st.vy = 0; st.ground = true; },
     look(yaw, pitch = st.camPitch) { st.camYaw = yaw; st.camPitch = pitch; },
