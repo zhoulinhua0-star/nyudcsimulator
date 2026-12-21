@@ -107,8 +107,8 @@ async function main() {
   player.state.mode = opts.camera;
 
   // ---- HUD
-  let toastAt = 0;
-  const toast = text => { $('toast').textContent = text; $('toast').classList.add('on'); toastAt = performance.now(); };
+  let toastAt = 0, toastFor = 3200;
+  const toast = text => { $('toast').textContent = text; $('toast').classList.add('on'); toastAt = performance.now(); toastFor = Math.max(3200, text.length * 55); }; // a long one (a painting's label) stays long enough to read
   const glass = createGlass({ scene, panes, player, audio, world, interior, onBreak: (g, n) => { $('stat-glass').textContent = n; $('stats').classList.add('on'); toast(n === 1 ? `First window down at ${g.place}.` : `${n} windows. ${g.place} will remember this.`); glassSeen(); } });
 
   world.crash = (pos, z0) => glass.crash(pos, z0); world.slot = (pos, want) => glass.slot(pos, want);
@@ -155,21 +155,27 @@ async function main() {
       if (fall > 2.5) { const y1 = m.mesh.position.y; tween(Math.sqrt(2 * fall / 9.81), t => { m.mesh.position.y = y1 + fall * (1 - t * t); m.mesh.rotation.x = (1 - t) * 4.2; }, false).then(() => { m.mesh.rotation.x = 0; audio.thud(); }); }
       m.held = false; held = null; player.state.carry = false; player.state.slow = 1; audio.thud();
     };
-    if (held) { // next to an empty frame it goes back on the bed; anywhere else it goes on the floor
-      const slot = where.inside && interior.freeBed(player.pos);
-      return slot ? ['Put it back on the bed', () => {
-        const m = held; interior.levels[slot.level].group.add(m.mesh); m.mesh.position.set(slot.x, slot.y, slot.z); m.mesh.rotation.set(0, slot.ry, 0); slot.m = m; m.slot = slot;
-        m.held = false; held = null; player.state.carry = false; player.state.slow = 1; audio.thud(); toast('Back on the bed. Nobody saw anything.');
-      }, true, 'Put back'] : ['Put the mattress down', dropHere, false, 'Drop'];
+    if (held) { // by a bed it goes on the bed: square on it, the way the bed lies, on top of whatever is already there. Anywhere else, on the floor where you stand.
+      const bed = where.inside && interior.bedNear(player.pos), n = bed ? (bed.m ? 1 : 0) + (bed.stack ? bed.stack.length : 0) : 0;
+      return bed && n < 9 ? [n ? 'Put it on the bed' : 'Put it back on the bed', () => {
+        const m = held, y = bed.y + n * 0.2; interior.levels[bed.level].group.add(m.mesh); m.mesh.position.set(bed.x, y + 0.3, bed.z); m.mesh.rotation.set(0, bed.ry, 0);
+        if (n) { (bed.stack ||= []).push(m); m.on = bed; } else { bed.m = m; m.slot = bed; }
+        m.held = false; held = null; player.state.carry = false; player.state.slow = 1;
+        tween(0.16, t => { m.mesh.position.y = y + 0.3 * (1 - t * t); }, false).then(() => { m.mesh.position.y = y; audio.thud(); }); // it drops the last hand's width and settles
+        if (bed.sleeper) { const p = bed.sleeper; people.wake(p); bark(p.name, any(['Mmf! Did you just put a mattress ON me?', 'I am IN this bed!', 'Why is it dark? Why is it heavy?']), p.voice); }
+        toast(n === 0 ? 'Back on the bed. Nobody saw anything.' : n === 1 ? 'Two mattresses on one bed. Somebody is going to sleep very well.' : n < 5 ? `${n + 1} mattresses high. The princess would not feel the pea.` : `${n + 1} mattresses. You will need a ladder to get in.`);
+      }, true, n ? 'Stack' : 'Put back'] : ['Put the mattress down', dropHere, false, 'Drop'];
     }
     const m = nearMattress();
     if (m) return ['Take the mattress', () => takeMattress(m), false, 'Take'];
     const asleep = who && who.asleep ? who : null; if (asleep) return [`Wake ${asleep.name}`, () => talk(asleep), false, 'Wake']; // nothing else to do here but wake them
     return null;
   };
-  const takeMattress = m => {
+  const takeMattress = m => { // (m is reassigned below to the top of a pile)
     {
       if (busy || held || m.held) return false;
+      if (m.slot && m.slot.stack && m.slot.stack.length) m = m.slot.stack[m.slot.stack.length - 1]; // off a pile on a bed it is always the top one that comes
+      if (m.on) { const st = m.on.stack; st.splice(st.indexOf(m), 1); m.on = null; }
       player.rig.add(m.mesh); m.mesh.position.set(0, 2.06, 0.1); m.mesh.rotation.set(0, 0, 0); m.held = true; held = m; player.state.carry = true; player.state.slow = 0.8;
       if (m.slot) { const woke = people.bedTaken(m.slot); m.slot.m = null; m.slot = null; if (woke) bark(woke.p.name, woke.line, woke.p.voice); } // its frame is empty now, and so is whoever was asleep on it
       if (m.home) { const home = m.home; m.home = null; tween(1.4, () => {}).then(() => { interior.addSpare(8, ...home); if (!stashTold) { stashTold = true; toast('The pile on the 9th floor never gets smaller. Nobody knows why.'); } }); } // the 9th-floor stash refills itself: infinite mattresses
@@ -502,7 +508,7 @@ async function main() {
     $('prompt').classList.toggle('on', !!(act || hit));
     if (act || hit) { { const alt = altAction(); $('prompt-more').textContent = act && act[2] ? `${keyName(opts.keys.drop)}  drop it here` : alt ? `${keyName(opts.keys.alt)}  ${alt[0]}` : ''; } $('prompt-key').textContent = keyName(act ? opts.keys.use : opts.keys.hit); $('prompt-text').textContent = act ? act[0] : hit; }
     if (mode === 'play') { const use = act ? act[3] : 'Use', hv = hitVerb(); if (tUse.textContent !== use) tUse.textContent = use; tUse.classList.toggle('idle', !act); if (tHit.textContent !== hv) tHit.textContent = hv; $('t-drop').hidden = !(act && act[2]); const alt = altAction(); $('t-alt').hidden = !alt; if (alt && $('t-alt').textContent !== alt[2]) { $('t-alt').textContent = alt[2]; $('t-alt').setAttribute('aria-label', alt[0]); } }
-    if (performance.now() - toastAt > 3200) $('toast').classList.remove('on');
+    if (performance.now() - toastAt > toastFor) $('toast').classList.remove('on');
     const h = Math.floor(clock.hour), m = Math.floor((clock.hour - h) * 60);
     $('clock').textContent = `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
   };
@@ -600,7 +606,7 @@ async function main() {
   // and a panel that opened under a finger still coming down would take the rest of that tap as a tap outside it.
   const doHit = () => { hitAnything(); };
   const doUse = () => { if (mode === 'play') action()?.[1](); };
-  const doDrop = () => { if (mode === 'play' && !busy && held) { action(); dropFn?.(); } };
+  const doDrop = () => { if (mode !== 'play' || busy || !held) return; const a = action(); if (a && a[2]) a[1](); else dropFn?.(); }; // by a bed, dropping it is putting it on the bed
   const down = (id, fn) => $(id).addEventListener('pointerdown', e => { e.preventDefault(); fn(); });
   down('t-hit', doHit); down('t-jump', () => player.jump());
   for (const type of ['pointerup', 'pointercancel', 'pointerleave']) $('t-jump').addEventListener(type, () => player.jumpEnd()); // let go early for a hop
@@ -719,7 +725,7 @@ async function main() {
 
   const info = { traffic: traffic.count, cars: cars.count, buildings: buildings.stats, trees: trees.stats, lamps: ground.lamps.length, panes: panes.length };
   installDebug({ renderer, frame, player, heightAt, info });
-  Object.assign(window.toolkit, { nyu, takeMattress, dropHeld: () => doDrop(), rooms, clock, gpa: () => rooms.gpa(), altAction, heat, confront, confronts: () => confronts, escorts: () => opts.escorts || 0, hitAnything, ban: () => banLeft, bark, nyuId: NYU_ID, camera, buildings, endDrop, toast, chatLine, fakeOnline: () => { online ||= { count: 1, say: t => chatLine(cleanLook(opts.look).name, t, true), update() {}, relook() {}, leave() {} }; $('chat-n').textContent = 1; }, press: id => ({ 't-use': doUse, 't-hit': doHit, 't-drop': doDrop, 't-jump': () => player.jump() })[id]?.(), glass, setTime, play, panes, interior, world, action, useLift, vend, people, talk, order, street, shop, drop: () => drop, state: () => mode });
+  Object.assign(window.toolkit, { nyu, THREE, takeMattress, dropHeld: () => doDrop(), rooms, clock, gpa: () => rooms.gpa(), altAction, heat, confront, confronts: () => confronts, escorts: () => opts.escorts || 0, hitAnything, ban: () => banLeft, bark, nyuId: NYU_ID, camera, buildings, endDrop, toast, chatLine, fakeOnline: () => { online ||= { count: 1, say: t => chatLine(cleanLook(opts.look).name, t, true), update() {}, relook() {}, leave() {} }; $('chat-n').textContent = 1; }, press: id => ({ 't-use': doUse, 't-hit': doHit, 't-drop': doDrop, 't-jump': () => player.jump() })[id]?.(), glass, setTime, play, panes, interior, world, action, useLift, vend, people, talk, order, street, shop, drop: () => drop, state: () => mode });
 
   let last = performance.now();
   renderer.setAnimationLoop(t => { frame(Math.min(0.1, (t - last) / 1000)); last = t; });

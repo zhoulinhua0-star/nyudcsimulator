@@ -804,6 +804,31 @@ check('dorm', 'nobody asleep can be hit, bumped or napped beside', async () => {
   const hit = T().hitAnything(), alt = T().altAction(), g = p.grudge; T().step(60); calm(); return (hit !== 'person' && !alt && !g && p.asleep) || `hit ${hit}, second button ${alt && alt[2]}, grudge ${g}, still asleep ${p.asleep}`;
 });
 
+// ---- a mattress put on a bed, and the paintings on the dorm walls
+const carryOne = () => { const m = T().interior.mattresses.find(q => !q.slot && !q.held && !q.on && q.level === 8); return T().takeMattress(m) ? m : null; };
+check('dorm', 'a mattress dropped by a bed lands square on it, the way the bed lies, and the bed gets higher each time', async () => {
+  await quiet(); everyoneOut(); const I = T().interior, [ox, oz] = T().nyu.centre, P = T().player, b = I.beds.find(q => q.level === 6 && q.m), bad = [], put = [];
+  const unstack = () => { while (b.stack && b.stack.length) { P.go(ox + b.x + 1.0, oz + b.z, I.Y(6) + 0.1); T().step(3); T().takeMattress(b.m); P.go(ox + 4.6, oz - 5.0, I.Y(6) + 0.1); T().step(3); T().dropHeld(); T().step(10); } }; unstack(); // start from a bed with one mattress, whatever an earlier run left
+  for (let n = 1; n <= 3; n++) { P.go(ox + 0, oz + 9.6, I.Y(8) + 0.1); T().step(3); const m = carryOne(); if (!m) return 'nothing to carry'; P.go(ox + b.x + 1.0, oz + b.z + 0.3, I.Y(6) + 0.1); T().look(1.1, -0.1); T().step(4); await settle(3);
+    const a = T().action(), label = $('t-use').textContent.trim(); if (n === 2) T().dropHeld(); else a[1](); T().step(20); await sleep(0); const pos = new (T().THREE.Vector3)(); m.mesh.getWorldPosition(pos); put.push(m);
+    const off = Math.hypot(pos.x - ox - b.x, pos.z - oz - b.z), up = pos.y - (b.y + n * 0.2), turned = Math.abs(Math.atan2(Math.sin(m.mesh.rotation.y - b.ry), Math.cos(m.mesh.rotation.y - b.ry)));
+    if (label !== 'Stack' || off > 0.02 || Math.abs(up) > 0.02 || turned > 0.02 || m.held) bad.push(`#${n}: button "${label}", ${off.toFixed(2)} m off centre, ${up.toFixed(2)} m off height, turned ${turned.toFixed(2)}`); }
+  const top = T().interior.mattresses.filter(q => q.on === b).length; P.go(ox + b.x + 1.0, oz + b.z, I.Y(6) + 0.1); T().step(4); T().takeMattress(b.m); const took = put.findIndex(m => m.held); P.go(ox + 4.6, oz - 5.0, I.Y(6) + 0.1); T().step(3); T().dropHeld(); T().step(10); unstack();
+  return (!bad.length && top === 3 && took === 2) || `${bad.join('; ')}; stacked ${top}; taking from the bed took #${took + 1} (want the top one, #3)`;
+});
+check('dorm', 'away from any bed a dropped mattress still lands where you stand, facing the way you face', async () => {
+  await quiet(); everyoneOut(); const I = T().interior, [ox, oz] = T().nyu.centre, P = T().player; P.go(ox + 0, oz + 9.6, I.Y(8) + 0.1); T().step(3); const m = carryOne(); if (!m) return 'nothing to carry';
+  P.go(ox + 4.6, oz - 5.0, I.Y(5) + 0.1); T().look(0.7, -0.1); T().step(4); P.state.yaw = 0.7; await settle(3); const label = $('t-use').textContent.trim(); T().dropHeld(); T().step(10); const pos = new (T().THREE.Vector3)(); m.mesh.getWorldPosition(pos);
+  return (label === 'Drop' && !m.held && !m.on && Math.hypot(pos.x - P.pos.x, pos.z - P.pos.z) < 1.6 && Math.abs(m.mesh.rotation.y - 0.7) < 0.05) || `button "${label}", held ${m.held}, on a bed ${!!m.on}, turned ${m.mesh.rotation.y.toFixed(2)}`;
+});
+check('dorm', 'the pictures on the dorm walls are real paintings, hung clear of the panel, and tell you what they are', async () => {
+  await quiet(); everyoneOut(); const A = R_().art, I = T().interior, [ox, oz] = T().nyu.centre; if (!A || !A.length) return 'no paintings';
+  for (let i = 0; i < 60 && A.some(a => !a.mesh.material.map || !a.mesh.material.map.image); i++) await sleep(100);
+  const bad = A.filter(a => !a.mesh.material.map?.image?.width || Math.abs(a.mesh.position.x - a.panelX) < 0.012 || !a.work.title || !a.work.artist || !a.work.where).map(a => `${a.work.title} on L${a.level}`);
+  const a = A.find(q => q.level === 5), P = T().player; P.go(ox + a.x - 1.5, oz + a.z, I.Y(5) + 0.1); T().look(-Math.PI / 2, 0); T().step(5); R_().update(0.1); const label = $('toast').textContent;
+  return (new Set(A.map(q => q.work.title)).size >= 5 && !bad.length && label.includes(a.work.title) && label.includes(a.work.artist)) || `${new Set(A.map(q => q.work.title)).size} different works; bad: ${bad.slice(0, 4)}; label "${label}"`;
+});
+
 // ---- the small things
 check('small', 'on a phone the Controls tab explains the thumbs, not the keyboard', async () => {
   await fresh(); $('gear').click(); [...$('menu').querySelectorAll('.tabs button')].find(b => b.dataset.tab === 'controls').click(); await sleep(30);

@@ -42,6 +42,16 @@ const CLASS = {
   ],
 };
 const BOARD = [['Antiquity', 'Week 9: still Antiquity'], ['Free pizza', 'Free pizza in B109 (not true)'], ['My mattress', 'Who took my mattress?'], ['The 9th floor', 'The 9th floor is open (it is not)']]; // [the short word on the button, what gets written]
+// The pictures over the beds: six paintings everyone knows, each long out of copyright (the files in assets/art are
+// small copies from Wikimedia Commons, marked public domain there). What the label says is what a museum label would.
+const ART = [
+  { file: 'mona-lisa', title: 'Mona Lisa', artist: 'Leonardo da Vinci', when: 'about 1503 to 1519', what: 'oil on a poplar panel, 77 × 53 cm', where: 'the Louvre, Paris', quip: 'She is smaller than you expected. Everyone says that.' },
+  { file: 'starry-night', title: 'The Starry Night', artist: 'Vincent van Gogh', when: 'June 1889', what: 'oil on canvas, 74 × 92 cm', where: 'the Museum of Modern Art, New York', quip: 'Painted from memory, by day. The village was made up.' },
+  { file: 'great-wave', title: 'The Great Wave off Kanagawa', artist: 'Katsushika Hokusai', when: 'about 1831', what: 'a colour woodblock print, 26 × 38 cm', where: 'many museums: it is a print, and thousands were pulled', quip: 'Mount Fuji is the small thing in the middle. Look again.' },
+  { file: 'pearl-earring', title: 'Girl with a Pearl Earring', artist: 'Johannes Vermeer', when: 'about 1665', what: 'oil on canvas, 44 × 39 cm', where: 'the Mauritshuis, The Hague', quip: 'Nobody knows who she was. The pearl may be tin.' },
+  { file: 'the-scream', title: 'The Scream', artist: 'Edvard Munch', when: '1893', what: 'tempera and crayon on cardboard, 91 × 74 cm', where: 'the National Museum, Oslo', quip: 'Draft three is due. You understand this painting now.' },
+  { file: 'sunday-afternoon', title: 'A Sunday on La Grande Jatte', artist: 'Georges Seurat', when: '1884 to 1886', what: 'oil on canvas, about 2 × 3 m, all of it dots', where: 'the Art Institute of Chicago', quip: 'Two years of dots. Your essay can survive one more draft.' },
+];
 const FLYERS = ['Open mic, 3rd floor, Thursday. Bring a poem or a grievance.', 'LOST: one sock, grey. Last seen in the laundry room. Reward: the other sock.', 'Study group for Global Works. We are also still in Antiquity.', 'Floor event: snacks. That is the whole event.', 'Housing reminder: mattresses are counted. Somebody is counting them.', 'For sale: one textbook, never opened, spiritually used.'];
 
 export function createRooms({ interior, people, player, origin, audio, toast, bark, tween, say, choose, staged, hold, release, heat, vend, opts, save, onGpa, where, skip, keys }) {
@@ -106,6 +116,18 @@ export function createRooms({ interior, people, player, origin, audio, toast, ba
   box(-2, -6.35, 0.85, -15.33, -5.85, 1.35, -14.95, '#2b2d33'); box(-2, -6.25, 0.9, -14.95, -5.95, 1.05, -14.9, '#c9ccd1'); box(-2, -6.18, 0.85, -14.93, -6.02, 0.97, -14.82, '#f4f3ef'); // the staff coffee machine, and a cup
   for (let i = 3; i <= 7; i++) { box(i, -7.5, 0.74, 2.35, -7.0, 1.04, 2.75, '#eceff1'); box(i, -7.01, 0.79, 2.4, -7.0, 0.99, 2.62, '#2b2d33'); corkboard(i, 6.38, -5.0, false); } // a microwave in each common room, and the floor's notice board
   corkboard(-3, 2.69, -10.2, false); corkboard(-2, 6.38, 8.3, false); corkboard(-1, 2.69, -7.5, false); corkboard(2, 3.29, -10, false); corkboard(2, -3.5, 3.71, true);
+  // ---- the paintings in the dorm rooms: a real picture in a dark frame, hung a finger's width clear of the fabric panel
+  const art = [], loader = new THREE.TextureLoader();
+  for (let i = 3; i <= 7; i++) interior.levels[i].posters.forEach((spot, j) => {
+    const work = ART[(i * 2 + j) % ART.length], y = interior.Y(i) + 1.72, mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ color: '#d8d4cc' })), frame = box(i, spot.x - 0.016, -0.5, spot.z - 0.5, spot.x, 0.5, spot.z + 0.5, '#3b2a1e');
+    mesh.position.set(spot.x - 0.02, y, spot.z); mesh.rotation.y = -Math.PI / 2; mesh.layers.set(NO_CAST); interior.levels[i].group.add(mesh);
+    // the frame's box was made a metre square about the floor's own height: move its middle to the picture's, then size both to the painting's proportions
+    frame.geometry.translate(0, -interior.Y(i), -spot.z); frame.position.set(0, y, spot.z);
+    const size = aspect => { const h = Math.min(0.62, 0.7 / aspect), w = h * aspect; mesh.scale.set(w, h, 1); frame.scale.set(1, h + 0.07, w + 0.07); }; size(0.75);
+    loader.load(`assets/art/${work.file}.jpg`, tex => { tex.colorSpace = THREE.SRGBColorSpace; mesh.material.map = tex; mesh.material.color.set('#f2efe9'); mesh.material.needsUpdate = true; size(tex.image.width / tex.image.height); });
+    art.push({ level: i, x: spot.x, z: spot.z, panelX: spot.x, work, mesh });
+  });
+  let looking = null;
   const fort = new THREE.Group(); interior.levels[8].group.add(fort); fort.visible = false; // four mattresses on edge and one on top, by the pile
   { const add = (x0, y0, z0, x1, y1, z1) => { const m = box(8, x0, y0, z0, x1, y1, z1, '#2c3d63'); interior.levels[8].group.remove(m); fort.add(m); };
     add(-1.8, 0, 6.6, -1.6, 0.95, 8.6); add(0.0, 0, 6.6, 0.2, 0.95, 8.6); add(-1.8, 0, 6.6, 0.2, 0.95, 6.8); add(-1.8, 0.95, 6.6, 0.2, 1.15, 8.6); add(-1.8, 0, 8.4, -1.1, 0.95, 8.6); }
@@ -325,7 +347,7 @@ export function createRooms({ interior, people, player, origin, audio, toast, ba
   const reset = () => { Object.assign(state, { jam: false, wash: 0, washed: false, late: 0, rings: 0, ringAt: 0, booked: false, fort: false, parcel: -1, signed: 0, board: '' }); fort.visible = false; fortWall(false); turn = 0; for (const t of ['w', 'd']) for (let k = 0; k < 3; k++) putBack(t, k, true); puddle.visible = false; document.body.classList.remove('woozy'); };
   showGpa();
   return {
-    spots, state, gpa, reset, laundry,
+    spots, state, gpa, reset, laundry, art,
     // a game of ping-pong against someone who has just said yes
     match: (p, script) => withPaddle(async () => {
       const n = await timing({ title: `Ping-pong · you against ${p.name}`, hint: 'Stop the ball in the green', onBeat: () => { player.state.punch = 0.7; } }, script);
@@ -345,6 +367,10 @@ export function createRooms({ interior, people, player, origin, audio, toast, ba
     // a swing at something of the building's that answers to one: the jammed printer
     canHit(pos, w) { return w.inside && w.level === -3 && state.jam && Math.hypot(pos.x - ox + 7.8, pos.z - oz + 3.05) < 2.0; },
     hit(pos, w) { if (!this.canHit(pos, w)) return false; state.jam = false; audio.clatter(); toast('It shudders, thinks about it, and prints. Percussive maintenance: the oldest skill.'); return true; },
-    update(dt) { if (state.wash > 0) { state.wash -= dt; if (state.wash <= 0) { state.late = -state.wash; state.wash = 0; state.washed = true; toast('Your wash is done. On B3. Go, before somebody moves it.'); } } else if (state.washed) state.late = (state.late || 0) + dt; },
+    update(dt) {
+      // stand in front of a painting and look at it, and you are told what it is, once, as a label on the wall would
+      const w = where(), f = feet(), seen = w.inside ? art.find(a => a.level === w.level && Math.hypot(a.x - f.x, a.z - f.z) < 2.3 && a.x - f.x > 0.4 && -Math.sin(player.state.camYaw) > 0.55) : null;
+      if (seen !== looking) { looking = seen; if (seen) toast(`${seen.work.title} · ${seen.work.artist}, ${seen.work.when}. ${seen.work.what[0].toUpperCase() + seen.work.what.slice(1)}. The real one is in ${seen.work.where}. ${seen.work.quip}`); }
+      if (state.wash > 0) { state.wash -= dt; if (state.wash <= 0) { state.late = -state.wash; state.wash = 0; state.washed = true; toast('Your wash is done. On B3. Go, before somebody moves it.'); } } else if (state.washed) state.late = (state.late || 0) + dt; },
   };
 }

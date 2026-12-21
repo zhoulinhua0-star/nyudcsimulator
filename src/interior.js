@@ -36,7 +36,7 @@ export function buildInterior({ nyu, panes }) {
   }
   const pending = {};
   function makeLevel(i, floorCol) {
-    const L = { i, y: Y(i), P: new Parts(), walls: [], rooms: [], tiers: [], lows: [], group: new THREE.Group(), bag: null }; pending[i] = L.group;
+    const L = { i, y: Y(i), P: new Parts(), walls: [], rooms: [], tiers: [], lows: [], posters: [], group: new THREE.Group(), bag: null }; pending[i] = L.group;
     const b = (x0, y0, z0, x1, y1, z1, col, k = 1) => {
       const lo = Math.min(y0, y1); if (lo >= 1.85 && lo < CH - 0.25) L.lows.push([Math.min(x0, x1), Math.min(z0, z1), Math.max(x0, x1), Math.max(z0, z1), lo]); // anything you can walk under is a ceiling to someone jumping: door headers, above all
       return L.P.box(Math.min(x0, x1), L.y + y0, Math.min(z0, z1), Math.max(x0, x1), L.y + y1, Math.max(z0, z1), col, k);
@@ -137,7 +137,7 @@ export function buildInterior({ nyu, panes }) {
       for (const k of n === 2 ? [-1, 1] : [1]) { const nx = cx + (n === 2 ? k * 0.28 : 0) - 0.24, [nz0, nz1] = zr(0.08, 0.55);                    // nightstands
         furn(nx, 0, nz0, nx + 0.48, 0.62, nz1, '#c49a66'); const f = far > 0 ? nz0 - 0.008 : nz1; for (const y of [0.2, 0.45]) b(nx + 0.14, y, f, nx + 0.34, y + 0.03, f + 0.008, '#d9dde1'); }
       const [rz0, rz1] = zr(0.9, 3.0); b(cx - 0.7, 0, rz0, cx + 0.7, 0.012, rz1, '#59606c');
-      const [oz0, oz1] = zr(3.2, 3.9); if (n === 2) b(x1 - 0.1, 1.2, oz0 + 1.9, x1 - 0.092, 1.9, oz1 + 1.9, ['#3d6f8f', '#8f5d3d', '#5d7f4d'][(Math.abs(Math.round(x0 * 3 + z0)) + i) % 3]); // one poster, nobody's in particular
+      if (n === 2) L.posters.push({ x: x1 - 0.1, z: far > 0 ? z1 - 1.5 : z0 + 1.5 }); // a picture on the fabric panel over the bed by the east wall: rooms.js hangs a real painting there, clear of the panel (two surfaces in the same place flicker)
     };
     // a suite's own kitchenette: counter, microwave, mini fridge, two pans on the wall
     const kitchenette = (xa, xb, zw, dir) => {
@@ -483,6 +483,8 @@ export function buildInterior({ nyu, panes }) {
   return {
     group, levels, mattresses, beds, addSpare, levelOf, Y,
     // the nearest empty bed frame on this floor, if the player is standing by one
+    // the bed you are standing at, whatever is or is not on it: the nearest one within reach
+    bedNear(pos) { const i = levelOf(pos.y + 0.3); let best = null, bd = 1.9; for (const b of beds) { if (b.level !== i) continue; const d = Math.hypot(b.x - (pos.x - ox), b.z - (pos.z - oz)); if (d < bd) { bd = d; best = b; } } return best; },
     freeBed(pos) { const i = levelOf(pos.y + 0.3); let best = null, bd = 1.9; for (const b of beds) { if (b.m || b.level !== i) continue; const d = Math.hypot(b.x - (pos.x - ox), b.z - (pos.z - oz)); if (d < bd) { bd = d; best = b; } } return best; }, groundAt, ceilingAt, collide, solid, roomAt, update,
     isInside: pos => within(pos.x, pos.z, 0.2),
     atLift: pos => within(pos.x, pos.z) && pos.x - ox > CORE - 2.0 && pos.x - ox < CORE && Math.abs(pos.z - oz) < 3.4 && Math.abs(pos.y - Y(levelOf(pos.y))) < 0.3,
