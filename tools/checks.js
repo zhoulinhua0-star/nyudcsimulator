@@ -254,6 +254,70 @@ check('jump', 'no building can be entered from the street at the top of a jump',
   return (tried >= 20 && !bad.length) || `tried ${tried}; got inside: ${bad.slice(0, 5).join(', ')}`;
 });
 
+// ---- glass: every broken window is a way through, and nothing else is
+const facade = () => T().panes.find(g => g.high);                       // the transom over the front door
+const openDoors = () => { for (const g of T().panes) if (g.door) { g.broken = true; g.mesh.visible = false; } };
+const mend = () => { T().glass.reset(); T().endDrop(); const st = T().player.state; st.dive = null; st.flat = 0; };
+const walk = (yaw, frames, each, run = false) => { T().look(yaw, -0.1); key('keydown', 'KeyW'); if (run) key('keydown', 'ShiftLeft'); for (let f = 0; f < frames; f++) { T().step(1); if (each?.(f) === false) break; } key('keyup', 'KeyW'); key('keyup', 'ShiftLeft'); };
+const NORTH = 0, SOUTH = Math.PI; // yaw 0 walks toward the building from the street; the facade faces south (+z)
+check('glass', 'the door head stops a jump in the open doorway', async () => {
+  await fresh(); mend(); openDoors(); const P = T().player, g = facade(), x = (g.x0 + g.x1) / 2; let top = 0;
+  P.go(x, g.z, 0.1); T().step(5); hop({ second: 6, frames: 50, each: () => { top = Math.max(top, P.pos.y + HEAD); } }); mend();
+  return (top <= 2.5 + 1e-3 && top > 2.2) || `head reached ${top.toFixed(2)} under a door head at 2.50`;
+});
+check('glass', 'nobody walks through the transom from the canopy, broken or not', async () => {
+  await fresh(); const P = T().player, g = facade(), x = (g.x0 + g.x1) / 2, bad = [];
+  for (const broken of [false, true]) { mend(); if (broken) T().glass.smash(g); P.go(x, g.z + 0.8, 3.2); T().step(5); let min = 9; walk(NORTH, 50, () => { min = Math.min(min, P.pos.z - g.z); }); if (min < 0.25 || Math.abs(P.pos.y - 2.8) > 0.05) bad.push(`${broken ? 'broken' : 'whole'}: got to ${min.toFixed(2)} m of the glass, y ${P.pos.y.toFixed(2)}`); }
+  mend(); return !bad.length || bad.join('; ');
+});
+const diveOut = () => { // from the lobby: run at the door, jump twice, and go out over the door through the broken transom
+  const P = T().player, g = facade(), x = (g.x0 + g.x1) / 2; let dived = false, clipped = 0;
+  P.go(x, g.z - 3.2, 0.1); T().step(5); let jumps = 0;
+  walk(SOUTH, 140, f => { if (P.state.dive) dived = true; if (!P.state.dive && !P.state.flat && P.pos.y + HEAD > T().world.ceilingAt(P.pos.x, P.pos.z, P.pos.y) + 0.03) clipped++;
+    if (jumps === 0 && g.z - P.pos.z < 1.7) { P.jump(); jumps = 1; } else if (jumps === 1 && P.state.vy < 1.2 && !P.state.ground) { P.jumpEnd(); P.jump(); jumps = 2; }
+    if (dived && !P.state.dive && P.state.ground) return false; });
+  P.jumpEnd(); return { dived, clipped, P, g };
+};
+check('glass', 'broken transom: a double jump at the door dives out onto the canopy', async () => {
+  await fresh(); mend(); T().glass.smash(facade()); const { dived, clipped, P, g } = diveOut(); T().step(20);
+  const ok = dived && !clipped && P.pos.z > g.z + 0.3 && Math.abs(P.pos.y - 2.8) < 0.03 && P.state.ground && !P.state.flat;
+  const got = `dived ${dived}, clipped frames ${clipped}, z past glass ${(P.pos.z - g.z).toFixed(2)}, y ${P.pos.y.toFixed(2)}, ground ${P.state.ground}, flat ${P.state.flat}`; mend(); return ok || got;
+});
+check('glass', 'from the canopy, a jump at the broken transom dives back in and lands on the lobby floor', async () => {
+  await fresh(); mend(); const P = T().player, g = facade(), x = (g.x0 + g.x1) / 2; T().glass.smash(g); P.go(x, g.z + 0.9, 3.2); T().step(5); let dived = false, pressed = false;
+  walk(NORTH, 150, f => { if (P.state.dive) dived = true; if (!pressed && f === 4) { P.jump(); pressed = true; } if (dived && P.state.ground) return false; }); P.jumpEnd();
+  for (let k = 0; k < 12; k++) { T().step(10); await sleep(0); }
+  const ok = dived && P.pos.z < g.z - 0.3 && Math.abs(P.pos.y - T().interior.Y(0)) < 0.03 && !P.state.flat, got = `dived ${dived}, z ${(P.pos.z - g.z).toFixed(2)}, y ${P.pos.y.toFixed(2)}, flat ${P.state.flat}`; mend(); return ok || got;
+});
+check('glass', 'no dive at an unbroken transom', async () => { await fresh(); mend(); openDoors(); const { dived, P, g } = diveOut(); const y = P.pos.y; mend(); return (!dived && y < 1) || `dived ${dived}, ended at y ${y.toFixed(2)}`; });
+check('glass', 'every pane can be walked through once broken, and not before', async () => {
+  await fresh(); const P = T().player, I = T().interior, bad = [];
+  for (const g of T().panes) { if (g.high || g.door) continue; const shopPane = g.level === undefined, x = (g.x0 + g.x1) / 2, y = shopPane ? 0 : I.Y(g.level), out = shopPane ? SOUTH : NORTH;
+    for (const broken of [false, true]) { mend(); if (broken) T().glass.smash(g);
+      // level 0 and the shop from the street; upper floors from inside, walking out
+      const fromStreet = shopPane || g.level === 0, z0 = shopPane ? g.z - 1.3 : fromStreet ? g.z + 1.3 : g.z - 0.7, yaw = shopPane ? SOUTH : fromStreet ? NORTH : SOUTH;
+      P.go(x, z0, y + 0.1); T().step(3); if (Math.abs(P.pos.x - x) > 0.5 || Math.abs(P.pos.z - z0) > 0.5) { if (broken) bad.push(`${g.place} L${g.level}: could not stand at the start`); continue; }
+      let crossed = false; walk(yaw, 32, () => { if ((P.pos.z - g.z) * (z0 - g.z) < 0 && Math.abs(P.pos.z - g.z) > 0.3) { crossed = true; return false; } });
+      if (crossed !== broken) bad.push(`${g.place} L${g.level ?? 'shop'} x ${x.toFixed(1)}: ${broken ? 'broken but blocked' : 'whole but passed'}`);
+      T().endDrop(); street(); T().step(2); } }
+  mend(); return !bad.length || `${bad.length} panes: ${bad.slice(0, 5).join('; ')}`;
+});
+const runAt = (g, jump) => { const P = T().player, x = (g.x0 + g.x1) / 2; P.go(x, g.z + 7, 0.1); T().step(3); let done = false; walk(NORTH, 70, () => { if (jump && !done && P.pos.z - g.z < 2.0) { P.jump(); done = true; } }, true); P.jumpEnd(); return P; };
+check('glass', 'a running jump into unbroken glass breaks it and carries you through', async () => {
+  await fresh(); mend(); const g = T().panes.find(p => p.level === 0 && !p.door && !p.high), n = T().glass.count, P = runAt(g, true);
+  const ok = g.broken && P.pos.z < g.z - 0.3 && T().glass.count === n + 1, got = `broken ${g.broken}, z ${(P.pos.z - g.z).toFixed(2)}, count ${T().glass.count - n}`; mend(); return ok || got;
+});
+check('glass', 'running into glass without jumping does not break it', async () => {
+  await fresh(); mend(); const g = T().panes.find(p => p.level === 0 && !p.door && !p.high), P = runAt(g, false);
+  const ok = !g.broken && P.pos.z > g.z + 0.3, got = `broken ${g.broken}, z ${(P.pos.z - g.z).toFixed(2)}`; mend(); return ok || got;
+});
+check('glass', 'crashing through an upper window starts a Drop', async () => {
+  await fresh(); mend(); const P = T().player, st = P.state, g = T().panes.find(p => p.level === 5), x = (g.x0 + g.x1) / 2;
+  P.go(x, g.z - 0.9, T().interior.Y(5) + 0.1); T().step(3); P.vel.set(0, 0, 9); st.vy = 3; st.ground = false; let dropped = false;
+  for (let f = 0; f < 80 && !dropped; f++) { T().step(1); dropped = !!T().drop(); }
+  const ok = g.broken && dropped, got = `broken ${g.broken}, drop ${dropped}, z ${(P.pos.z - g.z).toFixed(2)}`; mend(); street(); T().step(5); return ok || got;
+});
+
 export async function run(group) {
   const out = [], renderer = T().renderer, draw = renderer.render;
   renderer.render = () => {}; // nothing here looks at pixels, and thousands of frames are stepped: skip the drawing

@@ -11,14 +11,14 @@ import { makePerson, pose } from './figure.js';
 
 // Jumping: a held press goes about a metre up, a tap is a hop (the rise is cut short on release), and there is one more
 // jump to be had in the air. A press just before landing, or just after walking off an edge, still counts.
-const JUMP = 4.4, AIR_JUMP = 4.0, CUT = 1.6, COYOTE = 0.12, BUFFER = 0.12, HEAD = 1.8;
+const JUMP = 4.4, AIR_JUMP = 4.0, CUT = 1.6, COYOTE = 0.12, BUFFER = 0.12, HEAD = 1.8, CRASH = 6.0, DIVE = 0.5;
 const G = 9.81, BIKE = 6.2, BIKE_FAST = 10.5, R = 0.35, WALK = 4.0, RUN = 8.2, STRIDE = 1.45, BOOM = 4.6, EYE = 1.62;
 
 export { makePerson };
 
 export function createPlayer({ camera, dom, world, look, keymap = () => ({ fwd: 'KeyW', back: 'KeyS', left: 'KeyA', right: 'KeyD', run: 'ShiftLeft', jump: 'Space' }) }) {
   const pos = new THREE.Vector3(), vel = new THREE.Vector3();
-  const st = { tumble: 0, lying: 0, impact: 0, dip: 0, crash: 0, ride: null, lean: 0, crank: 0, speed: 0, sip: 0, boost: 1, jumpV: JUMP, jumpBoost: 1, jumps: 0, coyote: 0, buffer: 0, held: false, rising: false, tuck: 0, noAir: false, camDrop: 0, auto: null, noclip: false, carry: false, yaw: 0, camYaw: 0, camPitch: -0.12, vy: 0, ground: true, phase: 0, amp: 0, boom: BOOM, mode: 'auto', punch: 0, active: false, slow: 1 };
+  const st = { tumble: 0, lying: 0, impact: 0, dip: 0, crash: 0, ride: null, lean: 0, crank: 0, speed: 0, sip: 0, boost: 1, jumpV: JUMP, jumpBoost: 1, jumps: 0, coyote: 0, buffer: 0, held: false, rising: false, tuck: 0, noAir: false, camDrop: 0, dive: null, flat: 0, auto: null, noclip: false, carry: false, yaw: 0, camYaw: 0, camPitch: -0.12, vy: 0, ground: true, phase: 0, amp: 0, boom: BOOM, mode: 'auto', punch: 0, active: false, slow: 1 };
   const keys = new Set(), touch = { x: 0, y: 0, id: null, ox: 0, oy: 0, look: null, lx: 0, ly: 0 };
   let person = makePerson(look); const rig = new THREE.Group(); rig.add(person.group);
 
@@ -73,47 +73,60 @@ export function createPlayer({ camera, dom, world, look, keymap = () => ({ fwd: 
       run = k(km.run) || k('ShiftRight') || Math.hypot(touch.x, touch.y) > 0.92;
       if (len > 0.05) want.multiplyScalar(Math.min(1, len) / len * (run ? RUN : WALK) * st.slow * st.boost * (1 - 0.75 * st.dip)); else want.set(0, 0, 0);
     }
-    if (st.auto) { // walking itself somewhere (into an elevator, say): straight to the spot, then report back
-      const dx = st.auto.x - pos.x, dz = st.auto.z - pos.z, d = Math.hypot(dx, dz);
-      if (d < 0.07) { pos.x = st.auto.x; pos.z = st.auto.z; vel.set(0, 0, 0); want.set(0, 0, 0); const done = st.auto.done; st.auto = null; done?.(); }
-      else { want.set(dx / d, 0, dz / d).multiplyScalar(Math.min(WALK * 0.75, d / dt)); vel.copy(want); }
-    }
-    if (st.ride && !st.auto) { // on the bike. Real numbers: about 2 m/s2 of push from the legs, brakes near 6 m/s2, a slow coast
-      // down, turning limited by grip (sideways acceleration under ~4.5 m/s2), and the lean angle a turn at that speed needs.
-      const b = st.ride, goal = want.length(), top = run ? BIKE_FAST : BIKE; let rate = 0;
-      if (goal > 0.1) {
-        const a = Math.atan2(-want.x, -want.z), d = Math.atan2(Math.sin(a - st.yaw), Math.cos(a - st.yaw));
-        if (Math.abs(d) > 2.2 && st.speed > 0.6) st.speed = Math.max(0, st.speed - 6.2 * dt);            // pulling back: brake
-        else { rate = Math.sign(d) * Math.min(Math.abs(d) / dt, Math.min(2.6, 4.5 / Math.max(st.speed, 0.8))); st.yaw += rate * dt; st.speed += Math.max(-1.2 * dt, Math.min(top - st.speed, 2.1 * dt)); }
-      } else st.speed = Math.max(0, st.speed - (0.3 + 0.012 * st.speed * st.speed) * dt);                 // coasting: rolling drag plus air
-      st.lean += (-Math.atan(st.speed * rate / G) - st.lean) * Math.min(1, dt * 7);
-      want.set(-Math.sin(st.yaw), 0, -Math.cos(st.yaw)).multiplyScalar(st.speed); vel.copy(want);
-      st.crank += st.speed * dt * (goal > 0.1 ? 2.4 : 0.3); for (const w of b.wheels) w.rotation.x -= st.speed * dt / 0.34;
-    } else
-    vel.lerp(want, 1 - Math.exp(-dt * (!st.ground ? 0.9 : want.lengthSq() ? 9 : 12))); // ease in, ease out a little quicker; in the air you keep the momentum you left the ground with
     const x0 = pos.x, z0 = pos.z;
-    pos.x += vel.x * dt; pos.z += vel.z * dt;
-    if (!st.noclip) world.collide(pos, st.ride ? 0.5 : R);
-    if (st.ride && world.noRide(pos)) { pos.x = x0; pos.z = z0; st.speed *= 0.2; } // bikes stay outside
-    if (st.ride && st.speed > 5.2 && Math.hypot(pos.x - x0, pos.z - z0) < st.speed * dt * 0.35) st.crash = st.speed; // rode into something solid, fast
-    let g = world.groundAt(pos.x, pos.z, pos.y);
-    const head = HEAD + (st.carry ? 0.45 : 0); // a mattress on your head makes you taller
-    // in the air, something lower than your head is a wall: a door header, the edge of the canopy. You stop, drop, and walk under.
-    if (!st.noclip && pos.y > g + 0.05 && pos.y + head > world.ceilingAt(pos.x, pos.z, pos.y) + 0.02) { pos.x = x0; pos.z = z0; vel.x *= 0.2; vel.z *= 0.2; g = world.groundAt(pos.x, pos.z, pos.y); }
-    st.buffer = Math.max(0, st.buffer - dt); st.coyote = st.ground ? COYOTE : Math.max(0, st.coyote - dt);
-    if (st.buffer > 0 && st.active && !st.ride && !st.auto) {
-      if (st.ground || (st.coyote > 0 && !st.noAir)) launch(st.jumpV * st.jumpBoost, false);
-      else if (st.jumps < 1 && !st.noAir) launch(AIR_JUMP, true);
-    }
-    const feet = pos.y;
-    st.vy -= G * dt; pos.y += st.vy * dt;
-    if (st.vy <= 0) st.rising = false;
-    const c = st.noclip ? Infinity : world.ceilingAt(pos.x, pos.z, feet);
-    if (pos.y + head > c && c - head >= g) { pos.y = c - head; if (st.vy > 0) st.vy = 0; } // a ceiling stops a jump the way the ground stops a fall
-    if (pos.y <= g) { if (!st.ground && st.vy < -3.6) { st.impact = -st.vy; st.dip = Math.min(1, -st.vy / 11); } pos.y = g; st.vy = 0; st.ground = true; st.jumps = 0; st.rising = false; } // landing: the speed you hit at decides what it costs
-    else if (st.ground && pos.y - g < 0.45 && st.vy <= 0) { pos.y = g; st.vy = 0; }
-    else st.ground = false;
+    if (st.dive) { // head first through an opening too low to walk through: up to it, flat, through, and out the other side
+      const d = st.dive; d.t = Math.min(1, d.t + dt / DIVE); const e = d.t * d.t * (3 - 2 * d.t), up = Math.min(1, d.t / 0.45);
+      pos.x = d.x0 + (d.x - d.x0) * e; pos.z = d.z0 + (d.z - d.z0) * e; pos.y = d.y0 + (d.y - d.y0) * up * (2 - up);
+      st.flat = Math.min(1, d.t / 0.3); st.vy = 0; st.ground = false; st.rising = false; st.yaw = d.dir > 0 ? Math.PI : 0; vel.set(0, 0, d.dir * 2.4);
+      if (d.t >= 1) st.dive = null;
+    } else {
+      if (st.auto) { // walking itself somewhere (into an elevator, say): straight to the spot, then report back
+        const dx = st.auto.x - pos.x, dz = st.auto.z - pos.z, d = Math.hypot(dx, dz);
+        if (d < 0.07) { pos.x = st.auto.x; pos.z = st.auto.z; vel.set(0, 0, 0); want.set(0, 0, 0); const done = st.auto.done; st.auto = null; done?.(); }
+        else { want.set(dx / d, 0, dz / d).multiplyScalar(Math.min(WALK * 0.75, d / dt)); vel.copy(want); }
+      }
+      if (st.ride && !st.auto) { // on the bike. Real numbers: about 2 m/s2 of push from the legs, brakes near 6 m/s2, a slow coast
+        // down, turning limited by grip (sideways acceleration under ~4.5 m/s2), and the lean angle a turn at that speed needs.
+        const b = st.ride, goal = want.length(), top = run ? BIKE_FAST : BIKE; let rate = 0;
+        if (goal > 0.1) {
+          const a = Math.atan2(-want.x, -want.z), d = Math.atan2(Math.sin(a - st.yaw), Math.cos(a - st.yaw));
+          if (Math.abs(d) > 2.2 && st.speed > 0.6) st.speed = Math.max(0, st.speed - 6.2 * dt);            // pulling back: brake
+          else { rate = Math.sign(d) * Math.min(Math.abs(d) / dt, Math.min(2.6, 4.5 / Math.max(st.speed, 0.8))); st.yaw += rate * dt; st.speed += Math.max(-1.2 * dt, Math.min(top - st.speed, 2.1 * dt)); }
+        } else st.speed = Math.max(0, st.speed - (0.3 + 0.012 * st.speed * st.speed) * dt);                 // coasting: rolling drag plus air
+        st.lean += (-Math.atan(st.speed * rate / G) - st.lean) * Math.min(1, dt * 7);
+        want.set(-Math.sin(st.yaw), 0, -Math.cos(st.yaw)).multiplyScalar(st.speed); vel.copy(want);
+        st.crank += st.speed * dt * (goal > 0.1 ? 2.4 : 0.3); for (const w of b.wheels) w.rotation.x -= st.speed * dt / 0.34;
+      } else
+      vel.lerp(want, 1 - Math.exp(-dt * (!st.ground ? 0.9 : want.lengthSq() ? 9 : 12))); // ease in, ease out a little quicker; in the air you keep the momentum you left the ground with
+      pos.x += vel.x * dt; pos.z += vel.z * dt;
+      if (!st.ground && !st.ride && !st.noclip && world.crash && Math.hypot(vel.x, vel.z) >= CRASH) world.crash(pos, z0); // through the glass, action-film style
+      if (!st.noclip) world.collide(pos, st.ride ? 0.5 : R);
+      if (st.ride && world.noRide(pos)) { pos.x = x0; pos.z = z0; st.speed *= 0.2; } // bikes stay outside
+      if (st.ride && st.speed > 5.2 && Math.hypot(pos.x - x0, pos.z - z0) < st.speed * dt * 0.35) st.crash = st.speed; // rode into something solid, fast
+      let g = world.groundAt(pos.x, pos.z, pos.y);
+      if (st.flat) { // after a dive: stay flat until there is room to stand
+        const room = world.ceilingAt(pos.x, pos.z, pos.y) - pos.y, target = st.ground ? 0 : Math.max(0, Math.min(1, (HEAD + 0.15 - room) / 0.5));
+        st.flat += Math.max(-dt * 5, Math.min(dt * 8, target - st.flat)); if (st.flat < 0.01) st.flat = 0;
+      }
+      const head = (HEAD + (st.carry ? 0.45 : 0)) * (1 - st.flat) + 0.6 * st.flat; // a mattress on your head makes you taller; flat out, you are not tall at all
+      // in the air, something lower than your head is a wall: a door header, the edge of the canopy. You stop, drop, and walk under.
+      if (!st.noclip && pos.y > g + 0.05 && pos.y + head > world.ceilingAt(pos.x, pos.z, pos.y) + 0.02) { pos.x = x0; pos.z = z0; vel.x *= 0.2; vel.z *= 0.2; g = world.groundAt(pos.x, pos.z, pos.y); }
+      st.buffer = Math.max(0, st.buffer - dt); st.coyote = st.ground ? COYOTE : Math.max(0, st.coyote - dt);
+      if (st.buffer > 0 && st.active && !st.ride && !st.auto) {
+        if (st.ground || (st.coyote > 0 && !st.noAir)) launch(st.jumpV * st.jumpBoost, false);
+        else if (st.jumps < 1 && !st.noAir) launch(AIR_JUMP, true);
+      }
+      const feet = pos.y;
+      st.vy -= G * dt; pos.y += st.vy * dt;
+      if (st.vy <= 0) st.rising = false;
+      const c = st.noclip ? Infinity : world.ceilingAt(pos.x, pos.z, feet);
+      if (pos.y + head > c && c - head >= g) { pos.y = c - head; if (st.vy > 0) st.vy = 0; } // a ceiling stops a jump the way the ground stops a fall
+      if (pos.y <= g) { if (!st.ground && st.vy < -3.6) { st.impact = -st.vy; st.dip = Math.min(1, -st.vy / 11); } pos.y = g; st.vy = 0; st.ground = true; st.jumps = 0; st.rising = false; } // landing: the speed you hit at decides what it costs
+      else if (st.ground && pos.y - g < 0.45 && st.vy <= 0) { pos.y = g; st.vy = 0; }
+      else st.ground = false;
 
+      if (!st.ground && !st.noclip && !st.ride && !st.carry && world.slot) { const g = world.slot(pos, want); if (g) { const dir = Math.sign(g.z - pos.z); st.dive = { t: 0, x0: pos.x, y0: pos.y, z0: pos.z, x: pos.x, y: g.y0 + 0.08, z: g.z + dir * (dir > 0 ? 0.75 : 1.15), dir }; } }
+    }
     const moved = Math.hypot(pos.x - x0, pos.z - z0), speed = moved / dt;
     const first = st.mode === 'first';
     if (first) st.yaw = st.camYaw;
@@ -123,12 +136,13 @@ export function createPlayer({ camera, dom, world, look, keymap = () => ({ fwd: 
     st.punch = Math.max(0, st.punch - dt * 3.2); st.tuck = Math.max(0, st.tuck - dt * 2.4); st.dip = Math.max(0, st.dip - dt * 1.5);
     const t = performance.now() / 1000;
     rig.position.copy(pos); rig.rotation.set(0, st.yaw, st.ride ? st.lean : 0, 'YXZ');
-    pose(person, { phase: st.phase, amp: st.amp, run: speed > WALK * 1.2, air: !st.ground && !st.ride, tuck: st.tuck, ride: st.ride ? st.crank : null, carry: st.carry, punch: st.punch, sip: st.sip, t });
+    pose(person, { phase: st.phase, amp: st.amp, run: speed > WALK * 1.2, air: !st.ground && !st.ride, tuck: st.tuck, flat: st.flat, ride: st.ride ? st.crank : null, carry: st.carry, punch: st.punch, sip: st.sip, t });
 
     // camera
     person.body.position.y -= st.dip * 0.24; person.limbs.shinL.rotation.x -= st.dip * 0.7; person.limbs.shinR.rotation.x -= st.dip * 0.7; person.limbs.legL.rotation.x += st.dip * 0.5; person.limbs.legR.rotation.x += st.dip * 0.5; // knees take the landing
     person.group.rotation.x = st.lying ? -Math.PI / 2 * st.lying : st.tumble; person.group.position.y = st.lying ? 0.14 * st.lying : st.tumble ? 0.5 : 0; // head over heels in the air, flat on the pavement after
-    pivot.set(pos.x, pos.y + EYE - st.dip * 0.3 - st.lying * 1.0, pos.z);
+    if (st.flat) { person.group.rotation.x = -Math.PI / 2 * st.flat; person.group.position.y = 0.3 * st.flat; } person.group.position.z = 0.9 * st.flat; // a dive: flat, head first, the body centred on where you are
+    pivot.set(pos.x, pos.y + EYE - st.dip * 0.3 - st.lying * 1.0 - st.flat * 1.1, pos.z);
     dir.set(Math.sin(st.camYaw) * Math.cos(st.camPitch), -Math.sin(st.camPitch), Math.cos(st.camYaw) * Math.cos(st.camPitch));
     // jumping under a ceiling: the camera stays below it and lets the figure rise in the frame, instead of following it up into the plaster
     const cap = world.ceilingAt(pos.x, pos.z, pos.y) - 0.34 - Math.max(0, dir.y) * st.boom, over = !st.ground && Number.isFinite(cap) ? Math.max(0, pivot.y - cap) : 0;

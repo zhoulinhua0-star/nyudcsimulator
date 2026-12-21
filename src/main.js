@@ -107,6 +107,7 @@ async function main() {
   const toast = text => { $('toast').textContent = text; $('toast').classList.add('on'); toastAt = performance.now(); };
   const glass = createGlass({ scene, panes, player, audio, world, interior, onBreak: (g, n) => { $('stat-glass').textContent = n; $('stats').classList.add('on'); toast(n === 1 ? `First window down at ${g.place}.` : `${n} windows. ${g.place} will remember this.`); } });
 
+  world.crash = (pos, z0) => glass.crash(pos, z0); world.slot = (pos, want) => glass.slot(pos, want);
   // ---- things to do with E: the front door, the elevators, mattresses
   const doors = panes.filter(g => g.door), loose = new THREE.Group(), tmp = new THREE.Vector3();
   scene.add(loose);

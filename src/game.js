@@ -9,7 +9,7 @@ export function createWorld({ heightAt, buildings, blockers = [], interior, skip
   const self = { focus: null, dynamic: [] };
   // the shop (Domino's): through its doorway you are in a room inside another building's footprint
   // ways in: the doorway, and any window that has been broken (you step over the sill)
-  const gaps = () => [shop.door, ...shop.panes.filter(g => g.broken).map(g => [g.x0, g.x1])], gapAt = (p, pad = 0) => gaps().find(d => p.x > d[0] + pad && p.x < d[1] - pad);
+  const gaps = p => [shop.door, ...shop.panes.filter(g => g.broken && (p.y === undefined || p.y + 1.8 <= g.y1 + 0.35)).map(g => [g.x0, g.x1])], gapAt = (p, pad = 0) => gaps(p).find(d => p.x > d[0] + pad && p.x < d[1] - pad); // a broken window is a way in for anyone whose head clears its top
   const paneBoxes = () => (shop ? shop.panes.filter(g => !g.broken).map(g => [g.x0 - 0.06, shop.zf - 0.62, g.x1 + 0.06, shop.zf + 0.25]) : []);
   const inDoor = (p, pad = 0) => !!gapAt(p, pad), inShop = p => !!shop && p.z > shop.zf - 0.75 && p.z < shop.z1 && p.x > shop.x0 - 0.2 && p.x < shop.x1 + 0.2 && (p.z > shop.zf + 0.3 || inDoor(p));
   const shopCollide = (p, R) => {
@@ -216,7 +216,7 @@ export function createGlass({ scene, panes, player, audio, world, interior, onBr
     return best;
   }
 
-  function shatter(g) {
+  function shatter(g, punch = true) {
     g.broken = true; g.mesh.visible = false; count++;
     const w = g.x1 - g.x0, h = g.y1 - g.y0, n = Math.round(Math.min(140, Math.max(36, w * h * 22)));
     const away = Math.sign(g.z - player.pos.z) || g.n * -1; // glass flies away from the fist
@@ -236,8 +236,8 @@ export function createGlass({ scene, panes, player, audio, world, interior, onBr
     scene.add(mesh);
     live.push({ mesh, shards, pos, t: 0 });
     write(live[live.length - 1], 0);
-    audio.glass(); player.state.punch = 1;
-    player.state.yaw = Math.atan2(-((g.x0 + g.x1) / 2 - player.pos.x) * 0.3, -(g.z - player.pos.z)); // face the glass
+    audio.glass();
+    if (punch) { player.state.punch = 1; player.state.yaw = Math.atan2(-((g.x0 + g.x1) / 2 - player.pos.x) * 0.3, -(g.z - player.pos.z)); } // face the glass
     onBreak?.(g, count);
   }
 
@@ -262,6 +262,24 @@ export function createGlass({ scene, panes, player, audio, world, interior, onBr
 
   return {
     target, get count() { return count; },
+    smash(g) { if (!g.broken) shatter(g, false); },
+    // someone in the air, at a run, about to meet a pane they would fit through: it breaks, and they keep going
+    crash(pos, z0) {
+      for (const g of panes) {
+        if (g.broken || pos.x < g.x0 || pos.x > g.x1 || (g.z - z0) * (pos.z - z0) <= 0) continue;
+        if (g.z < Math.min(z0, pos.z) - 0.45 || g.z > Math.max(z0, pos.z) + 0.45 || pos.y < g.y0 - 0.5 || pos.y + 1.8 > g.y1 + 0.35) continue;
+        shatter(g, false); return g;
+      }
+      return null;
+    },
+    // a broken opening too low to walk through (the transom over the door) that someone in the air is heading for: they dive through it
+    slot(pos, want) {
+      for (const g of panes) {
+        const dz = g.z - pos.z;
+        if (g.broken && g.y1 - g.y0 < 1.9 && Math.abs(dz) < 0.95 && want.z * Math.sign(dz) > 0.6 && pos.x > g.x0 + 0.3 && pos.x < g.x1 - 0.3 && pos.y > g.y0 - 1.7 && pos.y < g.y1 + 1.2) return g;
+      }
+      return null;
+    },
     hit() {
       const g = target(); player.state.punch = 1;
       if (g) { shatter(g); return 'glass'; }

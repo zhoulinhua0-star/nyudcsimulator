@@ -408,12 +408,13 @@ export function buildInterior({ nyu, panes }) {
   // The underside of whatever is over someone whose feet are at y: the ceiling of their floor, a door header or
   // anything else low enough to walk under, the next turn of the stair, the balcony from the street. Infinity outdoors.
   function ceilingAt(wx_, wz_, y) {
-    const x = wx_ - ox, z = wz_ - oz;
-    if (Math.abs(x) < W && z > D && z < D + 1.4) return y < Y(2) - 0.6 ? Y(2) - 0.3 : Infinity;
-    if (Math.abs(x) >= W || Math.abs(z) >= D) return Infinity;
+    const x = wx_ - ox, z = wz_ - oz; let head = Infinity;
+    for (const g of panes) if (g.high && y < g.y0 - 0.6 && wx_ > g.x0 - 0.3 && wx_ < g.x1 + 0.3 && Math.abs(wz_ - g.z) < 0.5) head = g.y0 - 0.12; // the bar over the front door, under the transom
+    if (Math.abs(x) < W && z > D && z < D + 1.4) return Math.min(head, y < Y(2) - 0.6 ? Y(2) - 0.3 : Infinity);
+    if (Math.abs(x) >= W || Math.abs(z) >= D) return head;
     const i = levelOf(y + 0.3), well = inWell(x, z); let j = i;
     while (well && j < HIGH && holed(j + 1)) j++; // up the stair's own shaft the ceiling is the top of the shaft
-    let c = Y(j) + CH - 0.08;
+    let c = Math.min(head, Y(j) + CH - 0.08);
     if (well) { const t = theta(x, z) / TURN; for (let k = -2; k <= 0; k++) { const h = Y(k) + FLOOR_H * t; if (h > y + 1.2) c = Math.min(c, h - 0.22); } } // the treads one turn up
     for (const l of levels[i].lows) if (x > l[0] - 0.3 && x < l[2] + 0.3 && z > l[1] - 0.3 && z < l[3] + 0.3) c = Math.min(c, levels[i].y + l[4]);
     return c;
@@ -426,7 +427,11 @@ export function buildInterior({ nyu, panes }) {
     const i = levelOf(pos.y + 0.3), L = levels[i];
     for (let pass = 0; pass < 2; pass++) {
       for (const w of L.walls) push(p, R, w[0], w[1], w[2], w[3]);
-      for (const g of panes) if (g.level === i && !g.broken && !g.high) push(p, R, g.x0 - ox, g.z - oz - 0.07, g.x1 - ox, g.z - oz + 0.07);
+      for (const g of panes) { // glass stops whoever overlaps it, unless it is broken and the opening is one a standing body fits through
+        if (g.level === undefined || pos.y + 1.8 <= g.y0 || pos.y >= g.y1) continue;
+        if (g.broken && pos.y >= g.y0 - 0.5 && pos.y + 1.8 <= g.y1 + 0.35) continue;
+        push(p, R, g.x0 - ox, g.z - oz - 0.07, g.x1 - ox, g.z - oz + 0.07);
+      }
       if (i === 2) { push(p, R, -W, D + 1.3, W, D + 1.45); push(p, R, -W - 0.1, D, -W + 0.06, D + 1.4); push(p, R, W - 0.06, D, W + 0.1, D + 1.4); }
     }
     if (welled(i) && Math.abs(p.x - WELL.x) < WELL.h && Math.abs(p.z - WELL.z) < WELL.h) { // on the stair: stay between post and wall
