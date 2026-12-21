@@ -102,6 +102,13 @@ export function createAudio() {
       g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(wet ? 0.2 : 0.05, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.16);
       o.connect(g).connect(c.destination); o.start(t); o.stop(t + 0.18);
     },
+    blip(f = 220) { // a syllable of someone talking: no words, just the rhythm of a voice
+      const c = ready(); if (!c) return;
+      const t = c.currentTime, o = c.createOscillator(), g = c.createGain(), lp = c.createBiquadFilter();
+      o.type = 'triangle'; o.frequency.setValueAtTime(f * (0.92 + Math.random() * 0.2), t); o.frequency.linearRampToValueAtTime(f * 0.86, t + 0.07);
+      lp.type = 'lowpass'; lp.frequency.value = 900; g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.045, t + 0.012); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.085);
+      o.connect(lp).connect(g).connect(c.destination); o.start(t); o.stop(t + 0.1);
+    },
     tick(f = 520) { // a soft blip for menus
       const c = ready(); if (!c) return;
       const t = c.currentTime, o = c.createOscillator(), g = c.createGain();

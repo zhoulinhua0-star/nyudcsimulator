@@ -67,6 +67,8 @@ const ASK = {
   late: ['Why are you still here this late?', 'Do you ever go home?'],
   bye: ['Have a good one!', 'I should get going. Thank you!', 'Okay. I will stop bothering you now.'],
 };
+// the short prompt shown for each topic: one or two words standing in for the whole line
+export const LABEL = { how: 'Small talk', class: 'Ask about class', where: 'Ask the way', ninth: 'The 9th floor', mattress: 'Mattresses', food: 'Food', advice: 'Ask advice', secret: 'Secrets', carrying: 'Explain yourself', glass: 'The windows', late: 'So late?', bye: 'Leave' };
 const TITLE = { guard: 'officer', staff: 'there', rla: 'there', prof: 'Professor' };
 
 // ---- what they say back: R[role][topic], with 'any' as the fallback role
@@ -141,7 +143,7 @@ export function createPeople({ interior, origin }) {
     if (def.wheelchair) { fig.body.position.set(0, -0.22, 0.02); g.add(wheelchair()); }
     g.position.set(def.x, interior.Y(def.level), def.z); g.rotation.y = def.yaw;
     interior.levels[def.level].group.add(g);
-    people.push({ ...def, g, fig, home: [def.x, def.z], to: def.beat ? 1 : 0, phase: Math.random(), wait: Math.random() * 3, mood: pick(Object.keys(MOOD)), bags: {}, talking: false, faceYaw: def.yaw });
+    people.push({ ...def, voice: 150 + Math.random() * 150, g, fig, home: [def.x, def.z], to: def.beat ? 1 : 0, phase: Math.random(), wait: Math.random() * 3, mood: pick(Object.keys(MOOD)), bags: {}, talking: false, faceYaw: def.yaw });
   }
   const bag = (p, key, lines) => { let b = p.bags[key]; if (!b || !b.length) b = p.bags[key] = shuffle(lines); return b.pop(); };
   const fill = (s, p, ctx) => s.replaceAll('{t}', TITLE[p.role]).replaceAll('{day}', ctx.day).replaceAll('{time}', ctx.time).replaceAll('{n}', ctx.windows).replaceAll('{subject}', p.subject || 'class').replaceAll('{next}', ctx.day === 'morning' ? 'lunch' : ctx.day === 'afternoon' ? 'five' : 'bedtime');

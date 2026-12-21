@@ -9,7 +9,7 @@ import { buildSky } from './sky.js';
 import { buildLamps } from './lamps.js';
 import { createShadows } from './shadows.js';
 import { createPlayer } from './player.js';
-import { createPeople } from './people.js';
+import { createPeople, LABEL } from './people.js';
 import { buildInterior, FLOOR_LIST, label } from './interior.js';
 import { createVending } from './vending.js';
 import { createWorld, createAudio, createGlass } from './game.js';
@@ -174,44 +174,68 @@ async function main() {
   const vend = createVending({ group: interior.levels[0].group, floorY: interior.Y(0), frontZ: interior.vendZ, origin: nyu.centre, player, audio, toast, tween, ask });
   const useVend = async m => { hold(); await vend.open(m); release(); };
   // ---- talking. The player picks their own line; people.js decides what comes back.
-  const panel = $('talk'), lineEl = $('talk-line'), optsEl = $('talk-opts');
-  let pickLine = null, skipType = false;
-  const say = async text => { // their line, typed out; a click or a key finishes it at once
-    skipType = false; lineEl.textContent = '';
-    await tween(Math.max(0.25, text.length / 60), t => { lineEl.textContent = skipType ? text : text.slice(0, Math.ceil(text.length * t)); }, false);
-    lineEl.textContent = text;
+  // On screen it works the way it does in the big open-world games: no dialogue box. The frame narrows to a
+  // letterbox, what is said appears as subtitles, and your choices are a short stack of one-word prompts at the
+  // lower right, each standing for a whole line that you see before you commit to it.
+  const subWho = $('sub-who'), subLine = $('sub-line'), sayEl = $('say'), optsEl = $('opts');
+  let pickLine = null, moveLine = null, skipLine = false, talking = false, talkMix = 0;
+  const esc = t => t.replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+  // one spoken line: the words arrive in a quick run, with the murmur of a voice under them; a key or click finishes it
+  const say = async (who, text, voice, hold = 0) => {
+    const words = text.split(' '), dur = Math.max(0.3, words.length * 0.062);
+    skipLine = false; subWho.textContent = who; subWho.classList.toggle('you', !voice);
+    subLine.innerHTML = words.map((w, k) => `<span style="animation-delay:${(k * 0.062).toFixed(3)}s">${esc(w)}</span>`).join(' ');
+    $('sub').classList.remove('now'); let spoken = -1;
+    await tween(dur + 0.25, t => { if (skipLine) { $('sub').classList.add('now'); return; } const k = Math.floor(t * (dur + 0.25) / 0.062 / 2); if (voice && k > spoken && k * 2 < words.length) { spoken = k; audio.blip(voice); } }, false);
+    if (hold && !skipLine) await tween(hold, () => {});
   };
   const choose = opts => new Promise(res => {
-    optsEl.innerHTML = opts.map((o, k) => `<button data-k="${k}"><kbd>${k + 1}</kbd>${o.text}</button>`).join('');
-    pickLine = k => { if (!opts[k]) return; pickLine = null; optsEl.innerHTML = ''; audio.tick(620); res(opts[k]); };
+    let hi = -1;
+    optsEl.innerHTML = opts.map((o, k) => `<button data-k="${k}"${o.topic === 'bye' ? ' class="leave"' : ''}><i>${k + 1}</i><span>${esc(LABEL[o.topic])}</span></button>`).join('');
+    optsEl.classList.add('on');
+    const mark = k => { hi = k; [...optsEl.children].forEach((b, j) => b.classList.toggle('hi', j === k)); sayEl.textContent = k < 0 ? '' : `“${opts[k].text}”`; sayEl.classList.toggle('on', k >= 0); };
+    moveLine = d => { mark(hi < 0 ? (d > 0 ? 0 : opts.length - 1) : (hi + d + opts.length) % opts.length); audio.tick(480); };
+    pickLine = k => { if (k === 'hi') k = hi; if (!opts[k]) return; pickLine = moveLine = null; optsEl.classList.remove('on'); sayEl.classList.remove('on'); audio.tick(660); res(opts[k]); };
+    optsEl.onpointerover = e => { const b = e.target.closest('button[data-k]'); if (b && +b.dataset.k !== hi) mark(+b.dataset.k); };
+    optsEl.onpointerleave = () => mark(-1);
   });
   optsEl.addEventListener('click', e => { const b = e.target.closest('button[data-k]'); if (b) pickLine?.(+b.dataset.k); });
-  panel.addEventListener('click', () => { skipType = true; });
+  addEventListener('pointerdown', e => { if (talking && !e.target.closest('#opts')) skipLine = true; });
   addEventListener('keydown', e => {
-    if (!panel.classList.contains('on')) return;
-    if (e.code.startsWith('Digit')) pickLine?.(+e.code.slice(5) - 1); else if (e.code === 'Escape') pickLine?.(optsEl.children.length - 1); else skipType = true;
+    if (!talking) return;
+    if (e.code.startsWith('Digit')) pickLine?.(+e.code.slice(5) - 1);
+    else if (e.code === 'ArrowDown' || e.code === 'KeyS') moveLine?.(1); else if (e.code === 'ArrowUp' || e.code === 'KeyW') moveLine?.(-1);
+    else if (e.code === 'Enter' || e.code === 'KeyE') pickLine?.('hi');
+    else if (e.code === 'Escape' || e.code === 'Tab') { e.preventDefault(); pickLine?.(optsEl.children.length - 1); }
+    else if (e.code === 'Space') { e.preventDefault(); if (pickLine) pickLine('hi'); else skipLine = true; }
   });
   async function talk(p, script) { // script: for tests, the option numbers to pick
     if (busy) return;
-    hold(); document.exitPointerLock?.(); p.talking = true; people.face(p, player.pos);
+    hold(); document.exitPointerLock?.(); p.talking = true; talking = true; people.face(p, player.pos);
     const ctx = () => { const h = clock.hour; return { day: h < 12 ? 'morning' : h < 18 ? 'afternoon' : 'evening', time: $('clock').textContent, windows: glass.count, carrying: !!held, night: h >= 22 || h < 6 }; };
     const aim = Math.atan2(-(p.g.position.x + nyu.centre[0] - player.pos.x), -(p.g.position.z + nyu.centre[1] - player.pos.z)), from = player.state.camYaw;
-    const view = aim + 0.42, pitch0 = player.state.camPitch; // over the shoulder, a little from above, so both of you are in frame above the panel
-    player.state.yaw = aim; tween(0.6, t => { player.state.camYaw = from + Math.atan2(Math.sin(view - from), Math.cos(view - from)) * t; player.state.camPitch = pitch0 + (-0.24 - pitch0) * t; });
-    $('talk-name').textContent = p.name; panel.classList.add('on');
+    const view = aim + 0.42, pitch0 = player.state.camPitch; // over the shoulder, a little from above, so both of you are in frame
+    player.state.yaw = aim; tween(0.7, t => { player.state.camYaw = from + Math.atan2(Math.sin(view - from), Math.cos(view - from)) * t; player.state.camPitch = pitch0 + (-0.2 - pitch0) * t; });
+    body.classList.add('talking'); subLine.textContent = ''; subWho.textContent = '';
+    await tween(0.45, () => {});
     const used = new Set(), heard = [];
     let line = people.greeting(p, ctx());
     for (let turn = 0; ; turn++) {
-      heard.push(line); await say(line);
+      heard.push(line); await say(p.name, line, p.voice);
       const opts = turn >= 4 ? people.options(p, ctx(), used).slice(-1) : people.options(p, ctx(), used);
       const o = script ? opts[Math.min(script[turn] ?? opts.length - 1, opts.length - 1)] : await choose(opts);
       used.add(o.topic);
-      if (o.topic === 'bye') { line = people.reply(p, 'bye', ctx()); heard.push(line); await say(line); await tween(0.9, () => {}); break; }
+      await say('You', o.text, 0, Math.min(1.5, 0.45 + o.text.length * 0.014));
+      if (o.topic === 'bye') { line = people.reply(p, 'bye', ctx()); heard.push(line); await say(p.name, line, p.voice, 1.0); break; }
       line = people.reply(p, o.topic, ctx()) + (turn === 3 ? ' ' + people.reply(p, 'done', ctx()) : '');
     }
-    panel.classList.remove('on'); p.talking = false; release();
+    body.classList.remove('talking'); optsEl.classList.remove('on'); p.talking = false; talking = false; release();
     return heard;
   }
+  const talkCamera = dt => { // a slow push-in while you talk
+    talkMix += ((talking ? 1 : 0) - talkMix) * (1 - Math.exp(-dt * 2.2));
+    if (talkMix > 0.004) { camera.fov = (camera.aspect < 1 ? 74 : 56) - (camera.aspect < 1 ? 5 : 10) * ease(Math.min(1, talkMix)); camera.updateProjectionMatrix(); }
+  };
   const camAt = new THREE.Vector3(), camQ = new THREE.Quaternion(), camM = new THREE.Matrix4();
   const liftCamera = dt => { // third person inside the car: the view from the back corner, eased in and out
     carMix += ((car && player.state.mode !== 'first' ? 1 : 0) - carMix) * (1 - Math.exp(-dt * 4.5));
@@ -262,7 +286,7 @@ async function main() {
     else {
       people.collide(player.pos, where.level);
       player.update(dt);
-      liftCamera(dt);
+      liftCamera(dt); talkCamera(dt);
       if (blend < 1) { blend = Math.min(1, blend + dt / 1.9); const e = ease(blend); camera.position.lerpVectors(flyPos, camera.position, e); camera.quaternion.slerpQuaternions(flyQuat, camera.quaternion, e); }
     }
     const fc = window.toolkit?.freeCam;

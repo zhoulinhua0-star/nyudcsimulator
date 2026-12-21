@@ -98,6 +98,11 @@ their own line from three topics and a goodbye; replies are assembled at random 
 the hour, a carried mattress and broken windows. All lines are school-appropriate, and the professors' lines stay
 neutral and kind. They are real people on a public site: check they are happy to be in it.
 
+Conversation staging: no dialogue box. A letterbox closes in, the HUD fades, the camera sits over the shoulder and
+pushes in slowly; lines appear as centred subtitles word by word with a soft voice murmur; choices are a short stack
+of one- or two-word prompts with ringed key glyphs at the lower right (the convention Rockstar's games use), and
+highlighting one previews the full line you would say.
+
 Mechanics built: breakable glass on every street-front pane (break out of a dorm room and you fall to L Street),
 mattresses you can carry anywhere, the punching bag, elevators to every floor.
 Left out on purpose: instructors' names on whiteboards (real people, public site). Course names only.
