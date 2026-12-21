@@ -27,12 +27,12 @@ export function makePerson({ top = palette.nyu, legs = '#23252c', skin = '#d9a78
 
 export function createPlayer({ camera, dom, world }) {
   const pos = new THREE.Vector3(), vel = new THREE.Vector3();
-  const st = { carry: false, yaw: 0, camYaw: 0, camPitch: -0.12, vy: 0, ground: true, phase: 0, amp: 0, boom: BOOM, mode: 'auto', punch: 0, active: false, slow: 1 };
+  const st = { boost: 1, jumpV: 5.2, auto: null, noclip: false, carry: false, yaw: 0, camYaw: 0, camPitch: -0.12, vy: 0, ground: true, phase: 0, amp: 0, boom: BOOM, mode: 'auto', punch: 0, active: false, slow: 1 };
   const keys = new Set(), touch = { x: 0, y: 0, id: null, ox: 0, oy: 0, look: null, lx: 0, ly: 0 };
   const person = makePerson(), rig = person.group, L = person.limbs;
 
   // ---- input
-  const jump = () => { if (st.active && st.ground) { st.vy = 5.2; st.ground = false; } };
+  const jump = () => { if (st.active && st.ground) { st.vy = st.jumpV; st.ground = false; } };
   addEventListener('keydown', e => { if (e.repeat) return; keys.add(e.code); if (e.code === 'Space') { e.preventDefault(); jump(); } });
   addEventListener('keyup', e => keys.delete(e.code));
   addEventListener('blur', () => keys.clear());
@@ -78,12 +78,17 @@ export function createPlayer({ camera, dom, world }) {
       want.addScaledVector(fwd, mz).addScaledVector(right, mx);
       const len = want.length();
       run = k('ShiftLeft') || k('ShiftRight') || Math.hypot(touch.x, touch.y) > 0.92;
-      if (len > 0.05) want.multiplyScalar(Math.min(1, len) / len * (run ? RUN : WALK) * st.slow); else want.set(0, 0, 0);
+      if (len > 0.05) want.multiplyScalar(Math.min(1, len) / len * (run ? RUN : WALK) * st.slow * st.boost); else want.set(0, 0, 0);
+    }
+    if (st.auto) { // walking itself somewhere (into an elevator, say): straight to the spot, then report back
+      const dx = st.auto.x - pos.x, dz = st.auto.z - pos.z, d = Math.hypot(dx, dz);
+      if (d < 0.07) { pos.x = st.auto.x; pos.z = st.auto.z; vel.set(0, 0, 0); want.set(0, 0, 0); const done = st.auto.done; st.auto = null; done?.(); }
+      else { want.set(dx / d, 0, dz / d).multiplyScalar(Math.min(WALK * 0.75, d / dt)); vel.copy(want); }
     }
     vel.lerp(want, 1 - Math.exp(-dt * (want.lengthSq() ? 9 : 12))); // ease in, ease out a little quicker
     const x0 = pos.x, z0 = pos.z;
     pos.x += vel.x * dt; pos.z += vel.z * dt;
-    world.collide(pos, R);
+    if (!st.noclip) world.collide(pos, R);
     const g = world.groundAt(pos.x, pos.z, pos.y);
     st.vy -= 15 * dt; pos.y += st.vy * dt;
     if (pos.y <= g) { pos.y = g; st.vy = 0; st.ground = true; }

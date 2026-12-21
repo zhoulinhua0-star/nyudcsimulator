@@ -9,6 +9,7 @@ import * as THREE from 'three';
 import { interiorMaterial, paint } from './look.js';
 import { NO_CAST } from './shadows.js';
 import { Parts, textSign, FLOOR_H } from './nyu.js';
+import { MACHINES } from './vending.js';
 
 const CH = 3.3, T = 0.14, LOW = -3, HIGH = 8;
 const Y = i => i * FLOOR_H + 0.05;
@@ -23,6 +24,8 @@ export function buildInterior({ nyu, panes }) {
   const group = new THREE.Group(); group.position.set(ox, 0, oz); group.name = 'interior';
   const mat = interiorMaterial(), levels = {}, mattresses = [];
   const mattressGeo = paint(new THREE.BoxGeometry(0.9, 0.2, 1.94), '#f1eee6'); mattressGeo.deleteAttribute('uv');
+  const leafGeo = paint(new THREE.BoxGeometry(0.04, 2.2, 0.8), C.steel); leafGeo.deleteAttribute('uv');
+  const CARS = [-1.9, 1.9]; // the two elevator cars: where their doors are centred along the east wall
   const holed = i => i >= -1 && i <= 1, welled = i => i >= -2 && i <= 1; // a hole in this floor / the stair passes this floor
 
   function makeLevel(i, floorCol) {
@@ -117,8 +120,22 @@ export function buildInterior({ nyu, panes }) {
     block(-W, -D, -XI, D); block(XI, -D, W, D); block(-W, -D, W, -ZN);
     if (i < 0) { b(-XI, 0, ZN, XI, CH, ZN + 0.03, C.wall); block(-W, ZN, W, D); }
     else for (let k = 0, n = nyu.bays(i); k <= n; k++) { const x = -IN + k * nyu.bw(i); block(x - 0.08, D - 0.22, x + 0.08, D + 0.02); }
-    wall(CORE, -3.6, XI, 3.6, '#d7d3ca');
-    for (const z of [-1.9, 1.9]) { b(CORE - 0.03, 0, z - 1.0, CORE, 2.2, z + 1.0, C.steel); b(CORE - 0.035, 0, z - 0.01, CORE - 0.03, 2.2, z + 0.01, C.dark); b(CORE - 0.04, 2.2, z - 1.08, CORE, 2.3, z + 1.08, C.dark); }
+    // the elevator core: a front wall with two doorways, a car behind each, solid everywhere else. It stays one
+    // solid block for collision; the player only goes in when the elevator sequence walks them in.
+    const FW = 0.12, core = '#d7d3ca';
+    block(CORE, -3.6, XI, 3.6);
+    for (const [z0, z1] of [[-3.6, -2.7], [-1.1, 1.1], [2.7, 3.6]]) b(CORE, 0, z0, CORE + FW, CH, z1, core);
+    for (const [z0, z1] of [[-3.6, -2.85], [-0.95, 0.95], [2.85, 3.6]]) b(CORE + FW, 0, z0, XI, CH, z1, core);
+    L.doors = CARS.map(zc => {
+      b(CORE, 2.2, zc - 0.8, CORE + FW, CH, zc + 0.8, core); b(CORE - 0.02, 2.2, zc - 0.88, CORE, 2.29, zc + 0.88, C.dark);
+      for (const s of [-1, 1]) { b(CORE - 0.02, 0, zc + s * 0.8, CORE, 2.2, zc + s * 0.88, C.dark); b(CORE + FW, 0, zc + s * 0.93, XI, 2.36, zc + s * 0.95, '#b4bac0'); }
+      b(XI - 0.04, 0, zc - 0.95, XI, 2.36, zc + 0.95, '#a9afb6'); b(CORE + FW, 2.36, zc - 0.95, XI, CH, zc + 0.95, '#e9e9e6'); b(CORE + FW, 0, zc - 0.95, XI, 0.012, zc + 0.95, '#3a3d44');
+      b(CORE + 0.7, 2.33, zc - 0.5, XI - 0.5, 2.36, zc + 0.5, '#ffffff', 1.7); b(XI - 0.11, 0.95, zc - 0.8, XI - 0.05, 1.0, zc + 0.8, '#6f757c');
+      b(CORE + FW, 1.0, zc + 0.82, CORE + FW + 0.025, 1.55, zc + 0.92, C.dark);
+      for (let k = 0; k < 6; k++) b(CORE + FW + 0.025, 1.08 + k * 0.07, zc + 0.845, CORE + FW + 0.03, 1.11 + k * 0.07, zc + 0.895, '#ffffff', k === 2 ? 1.7 : 0.75);
+      const leaves = [-1, 1].map(s => { const m = new THREE.Mesh(leafGeo, mat); m.position.set(CORE + 0.06, L.y + 1.1, zc + s * 0.4); m.layers.set(NO_CAST); m.userData = { zc, s }; L.group.add(m); return m; });
+      return leaves;
+    });
     b(CORE - 0.03, 1.0, -0.12, CORE, 1.3, 0.12, C.dark); b(CORE - 0.04, 1.18, -0.03, CORE - 0.03, 1.24, 0.03, '#ffffff', 1.7);
     sign([{ text: label(i) }], 0.62, 0.62, CORE - 0.035, 2.75, 0, -Math.PI / 2, { bg: '#2b2d33', font: '600 420px "Avenir Next", Arial, sans-serif' });
     if (welled(i)) { // the stair's own room: three walls and a gateway on the east side
@@ -222,7 +239,7 @@ export function buildInterior({ nyu, panes }) {
     for (const [x, z] of [[-3.4, 3.6], [-3.6, -0.2], [0.4, -4.2], [-5.6, -4.6]]) { table(x - 0.55, z - 0.55, x + 0.55, z + 0.55, '#d9d2c2'); chair(x, z - 0.95, 'n'); chair(x, z + 0.95, 's'); chair(x - 0.95, z, 'w'); chair(x + 0.95, z, 'e'); }
     furn(-6.8, 0, -9.2, -2.4, 1.0, -8.6, '#c9c2b2'); for (const x of [-6.1, -4.6, -3.1]) chair(x, -8.15, 's'); room('Mail desk', -7.2, -9.5, -2, -7.6);
     sign([{ text: 'NYU', font: '700 260px "Avenir Next", "Helvetica Neue", Arial, sans-serif' }, { text: 'WASHINGTON, DC', font: '500 84px "Avenir Next", "Helvetica Neue", Arial, sans-serif', spacing: '14px', dy: -40 }], 4.2, 1.85, 4.6, 2.05, -9.5 + T / 2 + 0.012, 0);
-    for (const [x, col] of [[-3.3, '#c8202c'], [-2.1, '#2c5aa8'], [-0.9, '#3d8a52']]) { furn(x, 0, -ZN + 0.04, x + 1.0, 1.95, -ZN + 0.85, C.dark); b(x + 0.06, 0.5, -ZN + 0.85, x + 0.94, 1.88, -ZN + 0.87, col, 1.5); b(x + 0.2, 0.15, -ZN + 0.85, x + 0.8, 0.38, -ZN + 0.87, '#111111'); }
+    for (const m of MACHINES) furn(m.x, 0, -ZN + 0.04, m.x + m.w, 1.98, -ZN + 0.85, m.body, true, 0.55); // faces and stock: vending.js
     b(1.0, 0.95, D, 1.14, 1.3, D + 0.07, C.dark); b(1.04, 1.16, D + 0.07, 1.1, 1.22, D + 0.08, '#7dff9a', 1.7); // card reader by the door
     levels[0] = L;
   }
@@ -400,7 +417,11 @@ export function buildInterior({ nyu, panes }) {
     group, levels, mattresses, levelOf, Y, groundAt, collide, solid, roomAt, update,
     isInside: pos => within(pos.x, pos.z, 0.2),
     atLift: pos => within(pos.x, pos.z) && pos.x - ox > CORE - 2.0 && pos.x - ox < CORE && Math.abs(pos.z - oz) < 3.4 && Math.abs(pos.y - Y(levelOf(pos.y))) < 0.3,
-    liftSpot: i => [ox + CORE - 1.1, Y(i), oz],
+    // elevators: which car is nearer, where to stand in front of it and inside it, and how far its doors are open
+    carNear: pos => (pos.z - oz > 0 ? 1 : 0),
+    carSpots: e => ({ front: [ox + CORE - 0.95, oz + CARS[e]], inside: [ox + CORE + 1.12, oz + CARS[e]], cam: [ox + XI - 0.3, oz + CARS[e] + (e ? -0.62 : 0.62)] }),
+    setDoor(i, e, t) { for (const m of levels[i].doors[e]) m.position.z = m.userData.zc + m.userData.s * (0.4 + 0.79 * t); },
+    vendZ: -ZN + 0.85,
     hole: [ox - XI, oz - ZN - 0.3, ox + XI, oz + D - 0.02],
     // the punching bag, if the player is close enough to hit it
     bagNear: pos => { const b = levels[-3].bag; return levelOf(pos.y + 0.3) === -3 && Math.hypot(pos.x - ox - b.x, pos.z - oz - b.z) < 1.5 ? b : null; },

@@ -75,6 +75,26 @@ export function createAudio() {
       o.connect(g).connect(c.destination); o.start(t); o.stop(t + 0.22);
     },
     ding() { for (const [f, d] of [[1046, 0], [784, 0.16]]) { const c = ready(); if (!c) return; const t = c.currentTime + d, o = c.createOscillator(), g = c.createGain(); o.type = 'sine'; o.frequency.value = f; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.12, t + 0.015); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.7); o.connect(g).connect(c.destination); o.start(t); o.stop(t + 0.75); } },
+    door() { // elevator doors: a soft rush of air
+      const c = ready(); if (!c) return;
+      const t = c.currentTime, buf = c.createBuffer(1, c.sampleRate * 0.8, c.sampleRate), d = buf.getChannelData(0);
+      for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.sin(Math.PI * i / d.length);
+      const s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(); s.buffer = buf; f.type = 'bandpass'; f.frequency.value = 520; f.Q.value = 0.7; g.gain.value = 0.16;
+      s.connect(f).connect(g).connect(c.destination); s.start(t);
+    },
+    hum(dur) { // the car moving
+      const c = ready(); if (!c) return;
+      const t = c.currentTime, o = c.createOscillator(), g = c.createGain(); o.type = 'sine'; o.frequency.setValueAtTime(58, t); o.frequency.linearRampToValueAtTime(74, t + dur * 0.5); o.frequency.linearRampToValueAtTime(58, t + dur);
+      g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.14, t + 0.3); g.gain.setValueAtTime(0.14, t + dur - 0.3); g.gain.linearRampToValueAtTime(0.0001, t + dur);
+      o.connect(g).connect(c.destination); o.start(t); o.stop(t + dur + 0.05);
+    },
+    fizz() { // a can opening
+      const c = ready(); if (!c) return;
+      const t = c.currentTime, buf = c.createBuffer(1, c.sampleRate * 0.45, c.sampleRate), d = buf.getChannelData(0);
+      for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / d.length, 1.6);
+      const s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(); s.buffer = buf; f.type = 'highpass'; f.frequency.value = 5200; g.gain.value = 0.22;
+      s.connect(f).connect(g).connect(c.destination); s.start(t);
+    },
     tick(f = 520) { // a soft blip for menus
       const c = ready(); if (!c) return;
       const t = c.currentTime, o = c.createOscillator(), g = c.createGain();

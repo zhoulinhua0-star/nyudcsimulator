@@ -81,6 +81,11 @@ in the south-west links B2, B1, the 1st and the 2nd floor only.
   are suites of two double bedrooms, 4 is a single).
 - 9th: a closed, stripped floor with a stash of mattresses. A placeholder until the student says what is really there.
 
+Vending room: four machines (Coca-Cola, Pepsi, Red Bull, snacks). Press E, pick an item, it drops into the tray and
+you take it; sodas and Red Bull give a short speed boost. Names only, no logos.
+Elevators: the doors slide open, the player walks in, the doors close, the floor is chosen from inside the car
+(third-person view from the back corner, or first-person), the car rides, the doors open and the player walks out.
+
 Mechanics built: breakable glass on every street-front pane (break out of a dorm room and you fall to L Street),
 mattresses you can carry anywhere, the punching bag, elevators to every floor.
 Left out on purpose: instructors' names on whiteboards (real people, public site). Course names only.
