@@ -84,6 +84,15 @@ const TITLE = { guard: 'officer', staff: 'there', rla: 'there', prof: 'Professor
 // ---- what they say back: R[role][topic], with 'any' as the fallback role
 const R = {
   any: {
+    // catching you at it: calling out, the confrontation, and how each answer lands
+    hey: ['Hey! Stop right there.', 'Excuse me! You. Yes, you.', 'Hold on. Don\'t move.'],
+    confront: ['I saw that. Do you want to explain yourself?', 'So. Are we going to talk about what you just did?', 'That was not okay, and you know it. Well?'],
+    cSorry: ['Okay. I\'m writing it down, but thank you for being honest.', 'That\'s one on your record. Don\'t make it two.', 'Fine. One write-up. Walk it off.'],
+    believed: ['...Huh. Okay. I must have seen it wrong.', 'Really? Alright. Carry on, I guess.', 'I\'m too tired to argue. Go.'],
+    caughtLying: ['I was standing right here. That\'s two write-ups: one for the hit, one for the story.', 'No. I watched you do it. Double for lying.', 'Nice try. Two.'],
+    blamed: ['Your roommate. Again. I\'m going to have a word with them.', 'Of course it was. Tell them I\'m looking for them.', 'I have heard a lot about this roommate. Fine. This once.'],
+    caught: ['Running makes it two. You know that, right?', 'Got you. Two write-ups, and you\'re out of breath.', 'You ran. In a hallway. Two.'],
+    sawGlass: ['I SAW that. That\'s a write-up.', 'The window?! Really? Write-up.', 'I\'m standing RIGHT here. Write-up.'],
     // being hit, being bonked with a mattress, meeting you again afterwards, and being apologised to (once is not always enough)
     hit: ['Ow! What was that for?', 'Excuse me?!', 'Did you just... hit me?', 'Hey! Hands to yourself.'],
     bonk: ['Did you just hit me with a mattress?', 'That was... soft. Still rude.', 'Bonk. Really?', 'I have been hit with worse. Never with bedding.'],
@@ -105,6 +114,10 @@ const R = {
     done: ['Anyway, I should get back to it.', 'I\'ve got to get on with things. Good talking to you.', 'Right, back to work for me.'],
   },
   guard: {
+    hey: ['HEY. Do not move.', 'Stop. Right. There.'],
+    confront: ['I\'ve got you on four cameras. Start talking.', 'I watch this lobby for a living. Explain.'],
+    caught: ['I ran track in school. Two write-ups.', 'Nobody outruns the front desk. Two.'],
+    sawGlass: ['That\'s building property! Write-up.', 'I am LOOKING at you. Write-up.'],
     hit: ['That\'s assault. On a guard. At a desk.', 'You did NOT just do that.', 'I am on camera. So are you.', 'Twenty years at this desk. Twenty.'],
     bonk: ['A mattress. You hit a guard with a mattress.', 'Put it back, and then we talk about what just happened.'],
     grudge: ['ID. Now. And step back.', 'You again. Hands out of your pockets.', 'I wrote your name down. In pen.'],
@@ -129,6 +142,10 @@ const R = {
     hi: ['Hi! Can I help you find something?', 'Hello! You look lost. Are you lost?', 'Oh hi. Good {day}.'],
   },
   rla: {
+    confront: ['Okay. Floor meeting, just you and me, right now. What was that?', 'I am required to ask: what are you doing?'],
+    cSorry: ['Thank you. I still have to write it up. I hate this part.', 'Okay. One write-up. Please don\'t make me do another.'],
+    blamed: ['Your roommate is on thin ice with me already. Fine.'],
+    sawGlass: ['That is SO many forms for me. Write-up.', 'Not on my floor! Write-up.'],
     hit: ['I am writing this up in my head right now.', 'That is so many violations at once.', 'We have a floor meeting about this now. Thanks.', 'Ow! I bought you snacks!'],
     bonk: ['That mattress has a room number on it, and so do you.'],
     grudge: ['Hey. We need to talk about boundaries.', 'I haven\'t filed it yet. Yet.', 'Oh good, the hitter.'],
@@ -160,6 +177,9 @@ const R = {
     late: ['I\'m finishing up. You should be resting, you have class tomorrow.'],
   },
   director: { // head of staff: every student activity, and every dollar for one, crosses his desk
+    confront: ['That is going to need a form, a meeting and an apology. Start with the apology.', 'I have ten minutes before my next meeting. Explain it in two.'],
+    caughtLying: ['I read budgets for a living. I know a made-up story when I hear one. Two.'],
+    sawGlass: ['Do you know what that pane costs? I do. Write-up.'],
     hit: ['There is no form for that. I checked.', 'That is coming out of somebody\'s budget.', 'I am going to pretend that was a very aggressive handshake.', 'Denied. Whatever that was: denied.'],
     bonk: ['Is that a mattress? Do you know what those cost?'],
     grudge: ['You. I have a line item with your name on it.', 'Before you ask: no.'],
@@ -250,6 +270,21 @@ export function createPeople({ interior, origin }) {
   // a goodbye answers the one it was given: "you too" follows a wish ("have a good day"), never a plain "see ya"
   const WISH = /have a good|take care/i, YOU_TOO = /\byou (too|as well)\b|^likewise/i;
 
+  // move someone a step in a direction, sliding along whatever the player would slide along
+  const step = (p, ux, uz, len) => { probe.x = p.g.position.x + ux * len + ox; probe.y = interior.Y(p.level); probe.z = p.g.position.z + uz * len + oz; interior.collide(probe, 0.34); p.g.position.x = probe.x - ox; p.g.position.z = probe.z - oz; };
+  function drive(p, dt, level) {
+    const b = p.busy, dx = b.pos.x - ox - p.g.position.x, dz = b.pos.z - oz - p.g.position.z, d = Math.hypot(dx, dz) || 1e-3, gone = level !== p.level, end = v => { p.busy = null; p.off = !p.seated && !p.wheelchair; p.away = 1.2; b.res(v); };
+    b.t += dt;
+    if (b.kind === 'approach') { if (gone || b.t > 4) return end(false); if (d < 1.25) return end(true); }
+    else if (b.kind === 'shout') { if (gone || b.t > 1.2) return end('lost'); }
+    else { if (gone || b.t > 8) return end('lost'); if (d < 0.9) return end('caught'); }
+    const speed = b.kind === 'approach' ? 2.2 : b.kind === 'chase' ? 5 : 0;
+    if (speed) step(p, dx / d, dz / d, Math.min(d, speed * dt));
+    p.faceYaw = Math.atan2(-dx, -dz); p.g.rotation.y += Math.atan2(Math.sin(p.faceYaw - p.g.rotation.y), Math.cos(p.faceYaw - p.g.rotation.y)) * Math.min(1, dt * 9);
+    p.phase = (p.phase + speed * dt / 2.9) % 1; p.amp += ((speed ? 1 : 0) - p.amp) * Math.min(1, dt * 8); p.flinch = Math.max(0, (p.flinch || 0) - dt * 1.5);
+    pose(p.fig, { phase: p.phase, amp: p.amp, run: speed > 3, sit: p.seated || p.wheelchair, t: performance.now() / 1000 + p.voice });
+  }
+
   return {
     people,
     // the person the player could talk to right now
@@ -282,6 +317,12 @@ export function createPeople({ interior, origin }) {
       return [...first, ...rest].slice(0, 3).concat('bye').map(topic => ({ topic, text: fill(pick(ask(topic)), p, ctx) }));
     },
     pool: (p, topic) => lines(p, topic),
+    say: (p, topic, ctx = {}) => fill(bag(p, topic, lines(p, topic)), p, { day: 'day', time: '', windows: 0, ...ctx }), // one line on a topic, outside a conversation
+    // Walk over to the player (2.2 m/s, around what is in the way, never through it). Resolves true on arrival, false if
+    // it takes more than 4 s, the player leaves the floor, or this is someone who stays where they are (the guard at the desk).
+    approach(p, pos) { return p.seated || p.wheelchair ? Promise.resolve(false) : new Promise(res => { p.busy = { kind: 'approach', pos, t: 0, res }; }); },
+    // Run after the player for 8 s. Resolves 'caught' within arm's reach, 'lost' on time or when the player leaves the floor.
+    chase(p, pos) { return new Promise(res => { p.busy = { kind: p.seated || p.wheelchair ? 'shout' : 'chase', pos, t: 0, res }; }); },
     // the person a swing would land on: close, on this floor, and roughly ahead
     target(pos, fwd, level) {
       let best = null, bd = 1.5;
@@ -312,7 +353,8 @@ export function createPeople({ interior, origin }) {
     update(dt, pos, level) {
       const t = performance.now() / 1000;
       for (const p of people) {
-        if (!p.g.parent.visible) continue;
+        if (p.busy) { drive(p, dt, level); continue; } // coming over, or coming after you: this goes on whether or not their floor is being drawn
+        if (!p.g.parent.visible) { if (p.off) { p.g.position.x = p.home[0]; p.g.position.z = p.home[1]; p.off = false; } continue; }
         const dist = Math.hypot(p.g.position.x - (pos.x - ox), p.g.position.z - (pos.z - oz)), close = p.level === level && dist < 2.3;
         let speed = 0;
         if (p.shove) { // knocked back half a step, and never into anything: the wall test is the player's own
@@ -323,6 +365,11 @@ export function createPeople({ interior, origin }) {
         }
         p.away = Math.max(0, (p.away || 0) - dt);
         const wary = close && p.grudge > 0 && !p.talking ? 0.4 : 0; p.flinch = Math.max(wary, (p.flinch || 0) - dt * 1.5); // hands stay half up around someone who hit them
+        if (p.off && !p.talking && !p.shove && !p.away) { // somewhere they went after you: walk back (around the walls), or simply be back once nobody is looking
+          const dx = p.home[0] - p.g.position.x, dz = p.home[1] - p.g.position.z, d = Math.hypot(dx, dz);
+          if (d < 0.08 || p.level !== level || dist > 14) { p.g.position.x = p.home[0]; p.g.position.z = p.home[1]; p.off = false; p.faceYaw = p.yaw; }
+          else { speed = 1.3; step(p, dx / d, dz / d, Math.min(d, speed * dt)); p.faceYaw = Math.atan2(-dx, -dz); }
+        } else
         if (p.beat && !p.talking && !close) { // walk the beat, pausing at each end
           if (p.wait > 0) p.wait -= dt;
           else {

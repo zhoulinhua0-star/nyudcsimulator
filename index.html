@@ -64,7 +64,7 @@
   #place { top: max(16px, env(safe-area-inset-top)); left: 50%; max-width: calc(100vw - 420px); translate: -50% 0; transform: translateY(-8px); max-width: 86vw; overflow: hidden; text-overflow: ellipsis; }
   #clock { top: max(16px, env(safe-area-inset-top)); right: 16px; font-variant-numeric: tabular-nums; }
   #stats { top: max(16px, env(safe-area-inset-top)); left: 16px; transform: translateX(-8px); }
-  #stats b { font-weight: 600; margin-left: .5em; }
+  #stats b { font-weight: 600; margin-left: .5em; } #stat-heat { letter-spacing: .08em; color: #d9b8ff; } .touch #stat-heat-label { display: none; } .touch #stat-heat { margin-left: 0; }
   #prompt { bottom: 96px; left: 50%; translate: -50% 0; transform: translateY(8px); }
   #prompt-more { font-style: normal; opacity: .6; margin-left: 1.6em; } #prompt-more:empty { display: none; }
   #prompt kbd { font: inherit; padding: 4px 10px; margin-right: .6em; border-radius: 6px; background: rgb(255 255 255 / .16); }
@@ -253,7 +253,7 @@
 <div id="ko" aria-hidden="true"></div>
 
 <div id="place" class="hud chip"></div>
-<div id="stats" class="hud chip">Windows<b id="stat-glass">0</b> &nbsp;·&nbsp; Mattresses<b id="stat-beds">0</b></div>
+<div id="stats" class="hud chip">Windows<b id="stat-glass">0</b> &nbsp;·&nbsp; Mattresses<b id="stat-beds">0</b><span id="stat-heat-wrap" hidden> &nbsp;·&nbsp; <span id="stat-heat-label">Write-ups</span><b id="stat-heat">▯▯▯</b></span></div>
 <div id="clock" class="hud chip always">--:--</div>
 <div id="toast" class="hud chip"></div>
 <div id="prompt" class="hud chip"><kbd id="prompt-key">F</kbd><span id="prompt-text">Break the glass</span><em id="prompt-more"></em></div>

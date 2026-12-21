@@ -21,6 +21,7 @@ import { makePerson, pose } from './figure.js';
 import { createWorld, createAudio, createGlass } from './game.js';
 import { buildNYU, buildDominos, NYU_ID, DOMINOS_ID } from './nyu.js';
 import { installDebug } from './debug.js';
+import { createHeat } from './heat.js';
 import { clock, setTime, tickLook } from './look.js';
 import { toPts, inside, area } from './geom.js';
 
@@ -105,7 +106,7 @@ async function main() {
   // ---- HUD
   let toastAt = 0;
   const toast = text => { $('toast').textContent = text; $('toast').classList.add('on'); toastAt = performance.now(); };
-  const glass = createGlass({ scene, panes, player, audio, world, interior, onBreak: (g, n) => { $('stat-glass').textContent = n; $('stats').classList.add('on'); toast(n === 1 ? `First window down at ${g.place}.` : `${n} windows. ${g.place} will remember this.`); } });
+  const glass = createGlass({ scene, panes, player, audio, world, interior, onBreak: (g, n) => { $('stat-glass').textContent = n; $('stats').classList.add('on'); toast(n === 1 ? `First window down at ${g.place}.` : `${n} windows. ${g.place} will remember this.`); glassSeen(); } });
 
   world.crash = (pos, z0) => glass.crash(pos, z0); world.slot = (pos, want) => glass.slot(pos, want);
   // ---- things to do with E: the front door, the elevators, mattresses
@@ -325,6 +326,63 @@ async function main() {
     body.classList.remove('talking'); optsEl.classList.remove('on'); p.talking = false; talking = false; release();
     return heard;
   }
+  // ---- trouble. A hit that someone saw brings the nearest person who can do something about it over for a word:
+  // apologise, lie, blame your roommate, or run. Write-ups add up (heat.js); at three you are walked out.
+  const heat = createHeat({ onChange: n => { $('stat-heat').textContent = '▮'.repeat(n) + '▯'.repeat(3 - n); if (n) { $('stat-heat-wrap').hidden = false; $('stats').classList.add('on'); } } });
+  let confronting = false, confronts = 0, escorting = false;
+  function hitSeen(p) {
+    if (heat.muted || escorting) return;
+    const w = people.witnesses(p, player.pos, where.level);
+    if (p.role === 'guard') heat.add(3); else if (p.role === 'prof' && w.any) heat.add(2); // the guard is his own witness
+    if (heat.n >= 3) { escort(); return; }
+    if (w.any || w.authority) confront(w.authority || p, 'hit');
+  }
+  function glassSeen() { // a window, with someone in charge watching
+    if (heat.muted || escorting || !where.inside) return;
+    const a = people.witnesses(null, player.pos, where.level).authority; if (!a) return;
+    heat.add(1); bark(a.name, people.say(a, 'sawGlass', ctx()), a.voice);
+    if (heat.n >= 3 && !confronting) escort();
+  }
+  async function confront(a, reason = 'hit', script) { // script: for tests, the option number to pick
+    if (confronting || escorting || busy) return null;
+    confronting = true; confronts++;
+    bark(a.name, people.say(a, 'hey', ctx()), a.voice);
+    await people.approach(a, player.pos);
+    if (!where.inside || where.level !== a.level || busy || mode !== 'play') { a.grudge = Math.max(a.grudge || 0, 1); confronting = false; return 'lost'; } // you were gone before they got there
+    hold(); endBark(); document.exitPointerLock?.(); a.talking = true; talking = true; people.face(a, player.pos);
+    const aim = Math.atan2(-(a.g.position.x + nyu.centre[0] - player.pos.x), -(a.g.position.z + nyu.centre[1] - player.pos.z)), from = player.state.camYaw, view = aim + 0.42, pitch0 = player.state.camPitch;
+    player.state.yaw = aim; tween(0.7, t => { player.state.camYaw = from + Math.atan2(Math.sin(view - from), Math.cos(view - from)) * t; player.state.camPitch = pitch0 + (-0.2 - pitch0) * t; });
+    body.classList.add('talking'); subLine.textContent = ''; subWho.textContent = '';
+    await tween(0.45, () => {});
+    await say(a.name, people.say(a, 'confront', ctx()), a.voice);
+    const opts = [{ v: 'sorry', label: 'Apologise', text: any(["I'm sorry. It won't happen again.", 'You are right. I am sorry.', 'That was on me. Sorry.']) }, { v: 'lie', label: 'Lie', text: any(['It was like that when I got here.', 'Me? I just walked in.', 'I think you have the wrong person.']) },
+      ...(a.blamed ? [] : [{ v: 'blame', label: 'Blame your roommate', text: any(['That was my roommate. We look alike.', 'Honestly? My roommate dared me. This is on them.']) }]), { v: 'run', topic: 'bye', label: 'Run', text: any(['Gotta go!', 'Is that the elevator? Bye!', 'Look, a mattress!']) }];
+    const o = script ? opts[Math.min(script[0] ?? opts.length - 1, opts.length - 1)] : await choose(opts);
+    await say('You', o.text, 0, 0.5);
+    let out = o.v; const reply = async topic => { await say(a.name, people.say(a, topic, ctx()), a.voice, 1.0); };
+    if (o.v === 'sorry') { heat.add(1); await reply('cSorry'); }
+    else if (o.v === 'lie') { if (Math.random() < 0.5) { out = 'believed'; await reply('believed'); } else { out = 'caught-lying'; heat.add(2); await reply('caughtLying'); } }
+    else if (o.v === 'blame') { out = 'blamed'; a.blamed = true; await reply('blamed'); }
+    body.classList.remove('talking'); optsEl.classList.remove('on'); a.talking = false; talking = false; release();
+    if (o.v === 'run') {
+      bark(a.name, people.say(a, 'hey', ctx()), a.voice);
+      if (await people.chase(a, player.pos) === 'caught') { out = 'caught'; heat.add(2); bark(a.name, people.say(a, 'caught', ctx()), a.voice); }
+      else { out = 'lost'; a.grudge = Math.max(a.grudge || 0, 1); toast('You lost them. They will remember.'); }
+    }
+    confronting = false;
+    if (heat.n >= 3) escort();
+    return out;
+  }
+  async function escort() { // three write-ups: the lights go down, and you are on L Street with the doors shut behind you
+    if (escorting) return; escorting = true;
+    if (!busy) hold(); endBark(); body.classList.add('ko');
+    if (held) { loose.add(held.mesh); held.mesh.position.set(player.pos.x, player.pos.y + 0.11, player.pos.z); held.mesh.rotation.set(0, 0, 0); held.held = false; held = null; player.state.carry = false; player.state.slow = 1; }
+    await tween(1.4, () => {});
+    endDrop(); spawn(); for (const g of doors) { g.broken = false; g.mesh.visible = true; }
+    heat.reset(); opts.escorts = (opts.escorts || 0) + 1; save();
+    await tween(0.5, () => {}); body.classList.remove('ko'); release(); escorting = false;
+    toast(`Escorted out. That makes ${opts.escorts}.`);
+  }
   // ordering at the Domino's counter, staged exactly like any other conversation
   const MENU = [['Pepperoni', 'Can I get a pepperoni pizza, please?', 'pepperoni pizza', 7.99, '#c8102e'], ['Cheese', 'One cheese pizza, please.', 'cheese pizza', 6.99, '#e8c45a'], ['Wings', 'Could I get an order of wings?', 'wings', 8.99, '#b5651d'], ['Bread twists', 'Just the bread twists, thanks.', 'bread twists', 5.99, '#d9b98a']];
   const any = a => a[Math.floor(Math.random() * a.length)];
@@ -379,7 +437,7 @@ async function main() {
     if (busy || talking || mode !== 'play') return null;
     if (player.state.ride) { audio.bell(); return 'bell'; }
     const p = hitTarget();
-    if (p) { player.state.punch = 1; audio.thud(); bark(p.name, people.hit(p, ctx(), player.pos), p.voice); return 'person'; }
+    if (p) { const c = ctx(); player.state.punch = 1; audio.thud(); bark(p.name, people.hit(p, c, player.pos), p.voice); if (!c.carrying) hitSeen(p); return 'person'; }
     if (clerkNear()) { player.state.punch = 1; audio.thud(); banLeft = 50; bark("Domino's", "You're banned. For one hour.", 205); return 'clerk'; }
     const r = glass.hit(); if (r) return r;
     const m = vend.near(player.pos); if (m) { audio.thud(); vend.hit(m); return 'vend'; }
@@ -433,7 +491,7 @@ async function main() {
     const fc = window.toolkit?.freeCam;
     if (fc) { camera.position.set(...fc.pos); camera.lookAt(...fc.at); }
     where = interior.update(player.pos, Math.min(dt, 0.05));
-    runTweens(Math.min(dt, 0.05)); vend.update(); people.update(Math.min(dt, 0.05), player.pos, where.level);
+    runTweens(Math.min(dt, 0.05)); vend.update(); people.update(Math.min(dt, 0.05), player.pos, where.inside ? where.level : -99); if (mode === 'play') heat.tick(dt);
     street.update(Math.min(dt, 0.05), player.pos, !where.inside || where.level === 0 || where.level === 2, world, () => audio.clatter());
     if (player.state.impact) { // a landing. A hop is nothing; a storey hurts; several storeys and you wake up outside.
       const v = player.state.impact; player.state.impact = 0; audio.thud();
@@ -611,7 +669,7 @@ async function main() {
 
   const info = { traffic: traffic.count, cars: cars.count, buildings: buildings.stats, trees: trees.stats, lamps: ground.lamps.length, panes: panes.length };
   installDebug({ renderer, frame, player, heightAt, info });
-  Object.assign(window.toolkit, { nyu, hitAnything, ban: () => banLeft, bark, nyuId: NYU_ID, camera, buildings, endDrop, toast, chatLine, fakeOnline: () => { online ||= { count: 1, say: t => chatLine(cleanLook(opts.look).name, t, true), update() {}, relook() {}, leave() {} }; $('chat-n').textContent = 1; }, press: id => ({ 't-use': doUse, 't-hit': doHit, 't-drop': doDrop, 't-jump': () => player.jump() })[id]?.(), glass, setTime, play, panes, interior, world, action, useLift, vend, people, talk, order, street, shop, drop: () => drop, state: () => mode });
+  Object.assign(window.toolkit, { nyu, heat, confront, confronts: () => confronts, escorts: () => opts.escorts || 0, hitAnything, ban: () => banLeft, bark, nyuId: NYU_ID, camera, buildings, endDrop, toast, chatLine, fakeOnline: () => { online ||= { count: 1, say: t => chatLine(cleanLook(opts.look).name, t, true), update() {}, relook() {}, leave() {} }; $('chat-n').textContent = 1; }, press: id => ({ 't-use': doUse, 't-hit': doHit, 't-drop': doDrop, 't-jump': () => player.jump() })[id]?.(), glass, setTime, play, panes, interior, world, action, useLift, vend, people, talk, order, street, shop, drop: () => drop, state: () => mode });
 
   let last = performance.now();
   renderer.setAnimationLoop(t => { frame(Math.min(0.1, (t - last) / 1000)); last = t; });

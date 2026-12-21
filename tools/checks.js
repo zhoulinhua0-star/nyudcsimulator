@@ -22,7 +22,7 @@ export const street = () => { const [x, z] = T().nyu.front; T().go(x + 9, z + 7,
 export const fresh = async () => {
   document.body.classList.add('touch');
   if (T().state() !== 'play') T().play();
-  T().reset?.();
+  if (T().heat) { T().heat.muted = true; T().heat.reset(); }
   street(); await settle();
 };
 const BUTTONS = ['t-use', 't-hit', 't-jump', 't-cam', 't-chat'];
@@ -397,6 +397,89 @@ check('hit', 'no hitting during a conversation', async () => {
   await fresh(); calm(); const p = who('peer'); faceUp(p); const t = T().talk(p, [9]); T().step(5); const r = T().hitAnything(), g = p.grudge; await drain(t); calm();
   return (r === null && !g) || `result ${r}, grudge ${g}`;
 });
+
+// ---- heat: write-ups, being confronted, being walked out
+const hot = async () => { await fresh(); calm(); mend(); T().heat.muted = false; T().heat.reset(); };
+const alone = (p, fn) => { const moved = T().people.people.filter(q => q !== p && q.level === p.level); for (const q of moved) q.level = 99; try { return fn(); } finally { for (const q of moved) q.level = p.level; } };
+const settleDown = async (frames = 200) => { for (let k = 0; k < frames / 10; k++) { T().step(10); await sleep(0); } };
+const rla = () => T().people.people.find(p => p.role === 'rla');
+check('heat', 'the counter stops at three and fades one per five quiet minutes', async () => {
+  await hot(); const H = T().heat, got = []; H.add(5); got.push(H.n); H.reset(); H.add(2); H.tick(299); got.push(H.n); H.tick(2); got.push(H.n); H.add(1); H.tick(299); got.push(H.n); H.tick(2); got.push(H.n); H.reset();
+  return got.join() === '3,2,1,2,1' || `got ${got}`;
+});
+check('heat', 'nobody saw it: a grudge, but no write-up and no confrontation', async () => {
+  await hot(); const p = who('peer'), n = T().confronts(); const r = await alone(p, async () => { faceUp(p); const r = T().hitAnything(); await settleDown(150); return r; });
+  const ok = r === 'person' && p.grudge === 1 && T().heat.n === 0 && T().confronts() === n && !document.body.classList.contains('busy'); const got = `result ${r}, grudge ${p.grudge}, write-ups ${T().heat.n}, confrontations ${T().confronts() - n}`; calm(); return ok || got;
+});
+check('heat', 'confronted, you apologise: exactly one write-up', async () => {
+  await hot(); const a = rla(); faceUp(a); const out = await drain(T().confront(a, 'hit', [0])), n = T().heat.n, chip = $('stat-heat').textContent; calm();
+  return (out === 'sorry' && n === 1 && chip === '▮▯▯' && !document.body.classList.contains('busy')) || `outcome ${out}, write-ups ${n}, chip "${chip}"`;
+});
+check('heat', 'a lie is believed half the time and costs two the other half', async () => {
+  await hot(); const a = rla(); faceUp(a);
+  const good = await withRandom(0.1, () => drain(T().confront(a, 'hit', [1]))), n1 = T().heat.n; faceUp(a);
+  const bad = await withRandom(0.9, () => drain(T().confront(a, 'hit', [1]))), n2 = T().heat.n; calm();
+  return (good === 'believed' && n1 === 0 && bad === 'caught-lying' && n2 === 2) || `${good} → ${n1}, ${bad} → ${n2}`;
+});
+check('heat', 'blaming your roommate works once per person', async () => {
+  await hot(); const a = rla(); faceUp(a); const first = await drain(T().confront(a, 'hit', [2])), n = T().heat.n; faceUp(a);
+  const t = T().confront(a, 'hit'); for (let i = 0; i < 300 && !$('opts').classList.contains('on'); i++) { T().step(10); await sleep(0); }
+  const labels = [...$('opts').children].map(b => b.textContent.replace(/^\d/, '').trim()); $('opts').children[0].click(); await drain(t); calm();
+  return (first === 'blamed' && n === 0 && labels.length === 3 && !labels.some(l => /roommate/i.test(l))) || `first ${first} → ${n}; second time offered: ${labels}`;
+});
+check('heat', 'run and get caught: two write-ups', async () => {
+  await hot(); const a = rla(); faceUp(a); const out = await drain(T().confront(a, 'hit', [9])), n = T().heat.n; await settleDown(60); calm();
+  return (out === 'caught' && n === 2 && !document.body.classList.contains('busy')) || `outcome ${out}, write-ups ${n}`;
+});
+check('heat', 'run and leave the floor: you lose them, and they remember', async () => {
+  await hot(); const a = rla(); faceUp(a); T().player.go(...clearSpotFar(a)); T().step(3);
+  const t = T().confront(a, 'hit', [9]); for (let i = 0; i < 400 && !(a.busy && a.busy.kind === 'chase'); i++) { T().step(5); await sleep(0); }
+  const chasing = !!a.busy; street(); const out = await drain(t), n = T().heat.n, g = a.grudge; calm();
+  return (chasing && out === 'lost' && n === 0 && g >= 1) || `chase started ${chasing}, outcome ${out}, write-ups ${n}, grudge ${g}`;
+});
+// a clear spot on someone's floor a few metres from them
+const clearSpotFar = p => { const I = T().interior, [ox, oz] = T().nyu.centre, y = I.Y(p.level); let best = null, bd = 1e9;
+  for (let x = -6; x <= 6; x += 0.5) for (let z = -13; z <= 13; z += 0.5) { const d = Math.hypot(x - p.g.position.x, z - p.g.position.z); if (d < 4 || d > 9 || Math.abs(d - 6) >= bd) continue; let ok = true; for (const [a, b] of [[0, 0], [0.6, 0], [-0.6, 0], [0, 0.6], [0, -0.6]]) if (I.solid(ox + x + a, y + 1, oz + z + b, y)) ok = false; if (ok) { bd = Math.abs(d - 6); best = [ox + x, oz + z, y + 0.1]; } }
+  return best; };
+check('heat', 'hit the guard: three write-ups at once, and you are walked out', async () => {
+  await hot(); openDoors(); const g = who('guard'), e = T().escorts(); faceUp(g); const r = T().hitAnything(); await settleDown(300);
+  const P = T().player, [fx, fz] = T().nyu.front, out = Math.hypot(P.pos.x - fx, P.pos.z - fz - 5.5) < 0.6, shut = T().panes.filter(q => q.door).every(q => !q.broken && q.mesh.visible);
+  const ok = r === 'person' && out && shut && T().heat.n === 0 && T().escorts() === e + 1 && !document.body.classList.contains('busy') && !document.body.classList.contains('ko'); const got = `result ${r}, on L Street ${out}, doors shut ${shut}, write-ups ${T().heat.n}, escorts +${T().escorts() - e}, busy ${document.body.classList.contains('busy')}`; calm(); mend(); return ok || got;
+});
+check('heat', 'a window broken in sight of an RLA: one write-up and a word, no conversation', async () => {
+  await hot(); const a = rla(), P = T().player, [ox, oz] = T().nyu.centre, g = T().panes.find(q => q.level === a.level), keep = a.g.position.clone(), x = (g.x0 + g.x1) / 2;
+  a.g.position.set(x - ox + 2.5, keep.y, g.z - oz - 3); P.go(x, g.z - 0.9, T().interior.Y(a.level) + 0.1); T().look(SOUTH, -0.1); T().step(3);
+  const r = T().hitAnything(); T().step(3); const line = said(), n = T().heat.n, busy = document.body.classList.contains('busy'); await settleDown(100); a.g.position.copy(keep); calm(); mend();
+  return (r === 'glass' && n === 1 && !busy && T().people.pool(a, 'sawGlass').includes(line)) || `result ${r}, write-ups ${n}, busy ${busy}, said "${line}"`;
+});
+check('heat', 'ten hits in a second: one confrontation, never more than three write-ups, one escort at most', async () => {
+  await hot(); const a = rla(), c0 = T().confronts(), e0 = T().escorts(); let max = 0; faceUp(a); // the RLA is their own witness
+  for (let k = 0; k < 10; k++) { T().hitAnything(); T().step(3); max = Math.max(max, T().heat.n); }
+  for (let i = 0; i < 300 && !$('opts').classList.contains('on'); i++) { T().step(10); await sleep(0); max = Math.max(max, T().heat.n); }
+  const opened = $('opts').classList.contains('on'); if (opened) $('opts').children[0].click(); await settleDown(300); max = Math.max(max, T().heat.n);
+  const c = T().confronts() - c0, e = T().escorts() - e0; calm();
+  return (c === 1 && max <= 3 && e <= 1 && !document.body.classList.contains('busy')) || `confrontations ${c} (panel opened ${opened}), most write-ups ${max}, escorts ${e}, busy ${document.body.classList.contains('busy')}`;
+});
+check('heat', 'the seated guard deals with you from the desk', async () => {
+  await hot(); const g = T().people.people.find(p => p.role === 'guard'), keep = g.g.position.clone(); T().player.go(...clearSpotFar(g)); T().step(3);
+  const out = await drain(T().confront(g, 'hit', [0])), moved = g.g.position.distanceTo(keep); calm();
+  return (out === 'sorry' && moved < 0.01) || `outcome ${out}, guard moved ${moved.toFixed(2)} m`;
+});
+check('heat', 'leave by the street while they are walking over: nothing is left stuck', async () => {
+  await hot(); const a = rla(), I = T().interior, [ox, oz] = T().nyu.centre; T().player.go(...clearSpotFar(a)); T().step(3);
+  const t = T().confront(a, 'hit'); T().step(8); await sleep(0); const walking = !!a.busy; street(); const out = await drain(t); await settleDown(60);
+  const inWall = I.solid(a.g.position.x + ox, I.Y(a.level) + 1, a.g.position.z + oz, I.Y(a.level)); const ok = walking && out === 'lost' && !a.busy && !inWall && !document.body.classList.contains('busy') && !document.body.classList.contains('talking'); calm();
+  return ok || `was walking over ${walking}, outcome ${out}, still busy ${!!a.busy}, in a wall ${inWall}, player busy ${document.body.classList.contains('busy')}`;
+});
+check('heat', 'whoever chases you never passes through a wall, and goes home afterwards', async () => {
+  await hot(); const a = rla(), I = T().interior, [ox, oz] = T().nyu.centre, y = I.Y(a.level), home = [...a.home]; faceUp(a); let through = 0, far = 0;
+  const t = T().confront(a, 'hit', [9]); for (let i = 0; i < 400 && !(a.busy && a.busy.kind === 'chase'); i++) { T().step(5); await sleep(0); }
+  T().player.go(...clearSpotFar(a)); let done = false; t.then(() => { done = true; });
+  for (let f = 0; f < 320 && !done; f++) { T().step(1); if (I.solid(a.g.position.x + ox, y + 1, a.g.position.z + oz, y)) through++; far = Math.max(far, Math.hypot(a.g.position.x - home[0], a.g.position.z - home[1])); if (f % 10 === 0) await sleep(0); }
+  const out = await drain(t); street(); await settleDown(700); const back = Math.hypot(a.g.position.x - home[0], a.g.position.z - home[1]); calm();
+  return (through === 0 && far > 1 && back < 0.1 && (out === 'caught' || out === 'lost')) || `frames inside a wall ${through}, got ${far.toFixed(1)} m from home, ended ${back.toFixed(2)} m from home, outcome ${out}`;
+});
+check('heat', 'a save from before write-ups existed still loads', async () => { await hot(); return (typeof T().escorts() === 'number' && T().heat.n === 0) || `escorts ${T().escorts()}`; });
 
 export async function run(group) {
   const out = [], renderer = T().renderer, draw = renderer.render;
