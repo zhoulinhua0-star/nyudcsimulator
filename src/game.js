@@ -6,7 +6,7 @@ import { NO_CAST } from './shadows.js';
 // What the player and the camera can and cannot pass through: building footprints, plus a few extra boxes
 // (storefronts that stand proud of their wall).
 export function createWorld({ heightAt, buildings, blockers = [], interior, skipId, shop }) {
-  const self = { focus: null };
+  const self = { focus: null, dynamic: [] };
   // the shop (Domino's): through its doorway you are in a room inside another building's footprint
   const inDoor = (p, pad = 0) => p.x > shop.door[0] + pad && p.x < shop.door[1] - pad, inShop = p => !!shop && p.z > shop.zf - 0.75 && p.z < shop.z1 && p.x > shop.x0 - 0.2 && p.x < shop.x1 + 0.2 && (p.z > shop.zf + 0.3 || inDoor(p));
   const shopCollide = (p, R) => {
@@ -33,7 +33,7 @@ export function createWorld({ heightAt, buildings, blockers = [], interior, skip
           const nx = (pos.x - best[0]) / (d || 1), nz = (pos.z - best[1]) / (d || 1), s = into ? -1 : 1;
           pos.x = best[0] + nx * s * R; pos.z = best[1] + nz * s * R;
         }
-        for (const [x0, z0, x1, z1] of blockers) {
+        for (const [x0, z0, x1, z1] of (self.dynamic.length ? blockers.concat(self.dynamic) : blockers)) {
           const cx = Math.min(Math.max(pos.x, x0), x1), cz = Math.min(Math.max(pos.z, z0), z1), dx = pos.x - cx, dz = pos.z - cz, d = Math.hypot(dx, dz);
           if (d >= R) continue;
           if (d > 1e-4) { pos.x = cx + dx / d * R; pos.z = cz + dz / d * R; }
@@ -56,7 +56,7 @@ export function createWorld({ heightAt, buildings, blockers = [], interior, skip
 
 // ---- sound: all synthesised, nothing to download
 export function createAudio() {
-  let ctx = null, on = true, cityGain = null; const next = { siren: 9, horn: 4, voices: 3 };
+  let ctx = null, on = true, cityGain = null, pat = null; const next = { siren: 9, horn: 4, voices: 3 };
   const ready = () => { if (!ctx) { try { ctx = new (window.AudioContext || window.webkitAudioContext)(); } catch { return null; } } if (ctx.state === 'suspended') ctx.resume(); return on ? ctx : null; };
   return {
     set on(v) { on = v; }, get on() { return on; },
@@ -159,6 +159,12 @@ export function createAudio() {
         const buf = c.createBuffer(1, c.sampleRate * 0.12, c.sampleRate), ch = buf.getChannelData(0); for (let i = 0; i < ch.length; i++) ch[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / ch.length, 2);
         const s = c.createBufferSource(), bp = c.createBiquadFilter(), g = c.createGain(); s.buffer = buf; bp.type = 'bandpass'; bp.frequency.value = f; bp.Q.value = 6; g.gain.value = g0; s.connect(bp).connect(g).connect(c.destination); s.start(t + d);
       }
+    },
+    patrol(dist) { // the police car in traffic: one siren, as loud as it is close
+      const c = ready(); if (!c || !cityGain) return;
+      if (!pat) { const o = c.createOscillator(), lfo = c.createOscillator(), lg = c.createGain(), lp = c.createBiquadFilter(), g = c.createGain(); o.type = 'sawtooth'; o.frequency.value = 960; lfo.frequency.value = 0.31; lg.gain.value = 340; lp.type = 'lowpass'; lp.frequency.value = 2400; g.gain.value = 0;
+        lfo.connect(lg).connect(o.frequency); o.connect(lp).connect(g).connect(cityGain); o.start(); lfo.start(); pat = g; }
+      pat.gain.setTargetAtTime(dist < 240 ? 0.11 * Math.pow(1 - dist / 240, 2) : 0, c.currentTime, 0.25);
     },
     bell() { const c = ready(); if (!c) return; const t = c.currentTime; for (const [f, d] of [[2090, 0], [2640, 0.004], [2090, 0.17], [2640, 0.174]]) { const o = c.createOscillator(), g = c.createGain(); o.type = 'sine'; o.frequency.value = f; g.gain.setValueAtTime(0.0001, t + d); g.gain.exponentialRampToValueAtTime(0.09, t + d + 0.004); g.gain.exponentialRampToValueAtTime(0.0001, t + d + 0.5); o.connect(g).connect(c.destination); o.start(t + d); o.stop(t + d + 0.55); } },
     blip(f = 220) { // a syllable of someone talking: no words, just the rhythm of a voice

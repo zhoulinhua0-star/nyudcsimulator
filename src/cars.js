@@ -12,7 +12,7 @@ function part(geo, hex, tint) { // colour per vertex, and how much the per-car c
   geo.setAttribute('color', new THREE.BufferAttribute(col, 3)); geo.setAttribute('aTint', new THREE.BufferAttribute(t, 1));
   return geo;
 }
-function carGeo() { // 4.4 m long along z, 1.8 wide
+export function carGeo() { // 4.4 m long along z, 1.8 wide
   const p = [part(new THREE.BoxGeometry(1.78, 0.52, 4.35).translate(0, 0.56, 0), '#ffffff', 1), part(new THREE.BoxGeometry(1.7, 0.16, 4.1).translate(0, 0.86, 0), '#ffffff', 1),
     part(new THREE.BoxGeometry(1.58, 0.5, 2.25).translate(0, 1.17, 0.2), '#161a20', 0), part(new THREE.BoxGeometry(1.62, 0.07, 2.05).translate(0, 1.44, 0.2), '#ffffff', 1),
     part(new THREE.BoxGeometry(1.8, 0.14, 0.1).translate(0, 0.42, -2.2), '#2a2c31', 0), part(new THREE.BoxGeometry(1.8, 0.14, 0.1).translate(0, 0.42, 2.2), '#2a2c31', 0),
@@ -22,7 +22,7 @@ function carGeo() { // 4.4 m long along z, 1.8 wide
   return mergeGeometries(p);
 }
 
-export function buildCars(data, isBuilding, keepClear = []) {
+export function buildCars(data, isBuilding, keepClear = [], centre = [0, 0]) {
   const r = rng(11), spots = [], paints = ['#1c1d21', '#2b2f36', '#d9dbde', '#eef0f1', '#8a8f96', '#7a1f1f', '#1f3a5c', '#3d4a3a', '#b9b5a8', '#5c6068', '#23323f'];
   for (const p of data.paths) if (p.k === 'road' && p.w >= 9) {
     const pts = toPts(p.p);
@@ -30,14 +30,15 @@ export function buildCars(data, isBuilding, keepClear = []) {
       const [ax, az] = pts[i], [bx, bz] = pts[i + 1], L = Math.hypot(bx - ax, bz - az); if (L < 26) continue;
       const ux = (bx - ax) / L, uz = (bz - az) / L;
       for (const side of [-1, 1]) for (let d = 11 + r() * 4; d < L - 11; d += 5.6 + r() * 0.8) {
-        if (r() > 0.5) continue;
+        if (r() > 0.74) continue;
         const o = (p.w / 2 - 1.15) * side, x = ax + ux * d - uz * o, z = az + uz * d + ux * o;
         if (isBuilding(x, z) || keepClear.some(k => x > k[0] && x < k[2] && z > k[1] && z < k[3])) continue;
         spots.push([x, z, Math.atan2(-ux * side, -uz * side) + (r() - 0.5) * 0.05]);
       }
     }
   }
-  const list = spots.slice(0, 420), mesh = new THREE.InstancedMesh(carGeo(), solidMaterial(), list.length), m = new THREE.Matrix4(), c = new THREE.Color(), blockers = [];
+  spots.sort((a, b) => Math.hypot(a[0] - centre[0], a[1] - centre[1]) - Math.hypot(b[0] - centre[0], b[1] - centre[1])); // nearest the building first
+  const list = spots.slice(0, 620), mesh = new THREE.InstancedMesh(carGeo(), solidMaterial(), list.length), m = new THREE.Matrix4(), c = new THREE.Color(), blockers = [];
   list.forEach(([x, z, a], i) => {
     m.makeRotationY(a).setPosition(x, 0, z); mesh.setMatrixAt(i, m); mesh.setColorAt(i, c.set(paints[Math.floor(r() * paints.length)]));
     const hx = Math.abs(Math.sin(a)) * 2.2 + Math.abs(Math.cos(a)) * 0.9, hz = Math.abs(Math.cos(a)) * 2.2 + Math.abs(Math.sin(a)) * 0.9; blockers.push([x - hx, z - hz, x + hx, z + hz]);

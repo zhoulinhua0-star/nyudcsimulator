@@ -40,13 +40,14 @@ export function createStreet({ scene, nyu, shopFront }) {
   const tones = ['#e3b58f', '#c98f66', '#a5704a', '#7a4f33', '#f0c9a8', '#5c3b28'], hairs = ['#1c1917', '#3b2a1e', '#6b4a2b', '#8a8a8a', '#b08a55'], tops = ['#3f5d7a', '#7a4a52', '#c9b79c', '#44506b', '#2b2d33', '#6d7f5a', '#b5536b', '#d9d4c8'], styles = ['short', 'long', 'bun', 'afro', 'short', 'bald'];
   const rnd = a => a[Math.floor(Math.random() * a.length)];
   const walkers = [];
-  for (let k = 0; k < 9; k++) {
+  for (let k = 0; k < 26; k++) {
     const north = k % 2 === 0, z = north ? fz + 2.6 + Math.random() * 1.6 : shopFront - 2.6 - Math.random() * 1.4, x0 = cx - 130 + Math.random() * 60, x1 = cx + 45 + Math.random() * 60;
     const fig = makePerson({ skin: rnd(tones), hair: rnd(hairs), top: rnd(tops), legs: rnd(['#23252c', '#2f3440', '#4a4037', '#5a6a8a']), style: rnd(styles), hood: Math.random() < 0.4, build: 0.9 + Math.random() * 0.22, shoes: rnd(['#e9e9ea', '#2b2d33', '#7a4a3a']) });
     fig.pack.visible = Math.random() < 0.35; fig.group.position.set(x0 + Math.random() * (x1 - x0), 0, z); group.add(fig.group);
     walkers.push({ fig, x0, x1, dir: Math.random() < 0.5 ? 1 : -1, v: 1.15 + Math.random() * 0.5, phase: Math.random(), wait: 0 });
   }
   // two neighbours who live on this block: a tent against the wall, someone sitting outside it under a blanket
+  const extra = [];
   const camp = new THREE.Group(), tx = cx - 22, tz = shopFront - 1.3; camp.position.set(tx, 0, tz); group.add(camp);
   const tent = new THREE.Mesh(mergeGeometries([P(new THREE.CylinderGeometry(0.02, 1.05, 1.15, 4, 1).rotateY(Math.PI / 4).scale(1.25, 1, 0.9).translate(0, 0.575, 0), '#3f6f8f'), P(new THREE.BoxGeometry(2.4, 0.03, 1.7).translate(0, 0.015, 0), '#59606c'),
     P(new THREE.BoxGeometry(0.55, 0.38, 0.38).translate(1.75, 0.19, 0.2), '#8a6f4d'), P(new THREE.SphereGeometry(0.3, 8, 6).scale(1.2, 0.6, 1).translate(1.7, 0.5, 0.2), '#4d5d53')]), solidMaterial());
@@ -54,7 +55,19 @@ export function createStreet({ scene, nyu, shopFront }) {
   const sitter = makePerson({ skin: '#a5704a', hair: '#8a8a8a', top: '#5d6f5a', legs: '#3a3d44', style: 'short', hood: true }); sitter.pack.visible = false; sitter.group.position.set(-1.9, 0, -0.15); sitter.group.rotation.y = 0.3; camp.add(sitter.group);
   const blanket = new THREE.Mesh(P(new THREE.SphereGeometry(0.5, 10, 6).scale(0.9, 0.35, 1.3).translate(-1.9, 0.5, -0.75), '#8f5d3d'), solidMaterial()); camp.add(blanket);
   const probe = new THREE.Vector3();
-  const blockers = [[tx - 1.5, tz - 0.9, tx + 2.1, tz + 0.9], [cx + 4.9, fz + 2.1, cx + 8.1, fz + 2.8]];
+  // more of the block's neighbours: tents and bedding along the walls, here as they are on real downtown streets
+  for (const [x, z, rot, col] of [[cx - 58, shopFront - 1.25, 0.1, '#5d6f5a'], [cx - 61.5, shopFront - 1.2, -0.15, '#8f5d3d'], [cx + 34, fz + 1.2, 3.1, '#3f5d7a'], [cx - 84, fz + 1.25, 3.2, '#6b6f78'], [cx + 78, shopFront - 1.2, 0.05, '#7a4a52']]) {
+    const t2 = tent.clone(); t2.position.set(x - tx, 0, z - tz); t2.rotation.y = rot; camp.add(t2);
+    const who = makePerson({ skin: rnd(tones), hair: rnd(hairs), top: col, legs: '#3a3d44', style: rnd(['short', 'long', 'bald']), hood: true }); who.pack.visible = false;
+    who.group.position.set(x - tx - 1.8 * Math.cos(rot), 0, z - tz + (z > fz + 10 ? -0.2 : 0.2)); who.group.rotation.y = rot + (z > fz + 10 ? 0.2 : Math.PI); camp.add(who.group); pose(who, { phase: 0, amp: 0, sit: true, t: x });
+    extra.push([x - 1.6, z - 0.95, x + 2.2, z + 0.95]);
+  }
+  for (const [x, z] of [[cx - 37, shopFront - 0.9], [cx + 52, fz + 0.9], [cx - 104, shopFront - 0.9]]) { // someone asleep under a blanket, a cart beside them
+    const bed = new THREE.Mesh(mergeGeometries([P(new THREE.SphereGeometry(0.5, 10, 6).scale(1.9, 0.3, 0.62).translate(0, 0.17, 0), '#59606c'), P(new THREE.SphereGeometry(0.15, 8, 6).translate(-0.85, 0.22, 0), '#3a3d44'), P(new THREE.BoxGeometry(2.0, 0.04, 0.8).translate(0, 0.02, 0), '#a8937a'),
+      P(new THREE.BoxGeometry(0.55, 0.5, 0.8).translate(1.75, 0.6, 0), '#8b9198'), P(new THREE.SphereGeometry(0.33, 8, 6).scale(1, 0.7, 1.1).translate(1.75, 0.95, 0), '#4d5d53')]), solidMaterial());
+    bed.position.set(x - tx, 0, z - tz); camp.add(bed); extra.push([x - 1.1, z - 0.45, x + 2.1, z + 0.45]);
+  }
+  const blockers = [...extra, [tx - 1.5, tz - 0.9, tx + 2.1, tz + 0.9], [cx + 4.9, fz + 2.1, cx + 8.1, fz + 2.8]];
 
   return {
     bikes, blockers,

@@ -126,6 +126,17 @@ its lean, and falls over.
 Mr. Charles Anderson, head of staff, walks the 2nd floor: student activities and their money go through him, and
 his answers about funding and events come back at random as approved, conditional or denied.
 
+Classmates: six students around the building plus Linhua Zhou (the student who asked for this, by their own
+choice) in the 6th-floor lounge. They talk like students; goodbyes are "See ya" and "You too".
+Character editor (title screen): name, body, hoodie or shirt, hair style and colour, skin, clothing colour; saved
+in the browser.
+Online play ("Play online", opt-in): no server. Browsers find each other through public relays and connect directly
+(WebRTC via trystero), so players can see each other's IP address. Shared: name, look, position. Not shared: the
+world's state (mattresses, glass). Incoming looks and names are sanitised.
+The street is busier: about 620 parked cars and 90 moving ones nearest the building (they brake for the player
+and for each other), one police car with a light bar and a siren that grows with distance, 26 passers-by, and more
+tents and bedding along the block, shown plainly.
+
 Mechanics built: breakable glass on every street-front pane (break out of a dorm room and you fall to L Street),
 mattresses you can carry anywhere, the punching bag, elevators to every floor.
 Left out on purpose: instructors' names on whiteboards (real people, public site). Course names only.

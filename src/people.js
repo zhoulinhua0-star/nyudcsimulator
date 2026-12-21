@@ -34,6 +34,9 @@ export function cast() {
     { id: 'rubin', name: 'Dr. Rubin', role: 'prof', subject: 'the seminar', level: 2, x: -5.6, z: 11.4, yaw: -Math.PI / 2, wheelchair: true, look: look({ top: '#44506b' }) },
     { id: 'drame', name: 'Ms. Drame', role: 'advisor', level: 1, x: -2.1, z: 8.7, yaw: Math.PI, mood: 'bright', look: look({ skin: '#6b4630', hair: '#1c1917', style: 'bun', top: '#b5536b', legs: '#2f3440', build: 0.96 }) },
     { id: 'anderson', name: 'Mr. Charles Anderson', role: 'director', level: 1, x: 4.1, z: -7.2, yaw: Math.PI, beat: [4.6, 4.6], look: look({ top: '#2c3340', legs: '#23252c', style: 'short', hair: '#3b3b3b', build: 1.04, shoes: '#2b2d33' }) },
+    { id: 'linhua', name: 'Linhua Zhou', role: 'maker', level: 5, x: 0.9, z: 2.6, yaw: Math.PI / 2, mood: 'bright', look: look({ top: '#57068c', hood: true, style: 'short', hair: '#1c1917', skin: '#e3b58f', legs: '#23252c', shoes: '#e9e9ea' }), pack: true },
+    ...[['Your roommate', 5, 4.4, -5.2, Math.PI, [4.4, 4.9]], ['A first-year', 0, -2.0, 5.3, Math.PI / 2], ['An upperclassman', 3, 4.5, 5.2, 0, [-4.3, 5.4]], ['A classmate', -2, 0.6, 7.2, -Math.PI / 2, [3.4, 7.6]], ['Someone from your floor', -3, 2.2, 6.4, Math.PI / 2], ['A classmate', 2, -5.5, 0.2, Math.PI / 2]]
+      .map(([name, level, x, z, yaw, beat], k) => ({ id: `peer${k}`, name, role: 'peer', level, x, z, yaw, beat, pack: Math.random() < 0.6, look: look({ hood: Math.random() < 0.7, top: pick(['#57068c', '#3f5d7a', '#2b2d33', '#7a4a52', '#6d7f5a', '#c9b79c', '#d9d4c8']), shoes: '#e9e9ea' }) })),
     ...staff, ...rlas,
   ];
 }
@@ -70,11 +73,12 @@ const ASK = {
   late: ['Why are you still here this late?', 'Do you ever go home?'],
   budget: ['Could student activities pay for a pizza night?', 'Is there any money left in the activities budget?', 'How much would it cost to get a ping-pong tournament approved?'],
   event: ['I want to start a club. Who approves that?', 'Can we hold an event on the 3rd floor this weekend?', 'What does it take to get an event approved around here?'],
-  bye: ['Have a good one!', 'I should get going. Thank you!', 'Okay. I will stop bothering you now.'],
+  bye: ['Have a good {wish}!', 'See ya!', 'Alright, take care!', 'Gotta run. Have a good one!', 'Catch you later!', 'Thanks! Have a good {wish}.', 'I should get going. See you around!'],
 };
 // the short prompt shown for each topic: one or two words standing in for the whole line
 export const LABEL = { how: 'Small talk', class: 'Ask about class', where: 'Ask the way', ninth: 'The 9th floor', mattress: 'Mattresses', food: 'Food', advice: 'Ask advice', secret: 'Secrets', carrying: 'Explain yourself', glass: 'The windows', late: 'So late?', budget: 'Funding', event: 'Events', bye: 'Leave' };
-const TITLE = { guard: 'officer', staff: 'there', rla: 'there', prof: 'Professor', advisor: 'Ms. Drame', director: 'Mr. Anderson' };
+const PEER_ASK = { how: ['Hey! How\'s it going?', 'Yo, how was class?', 'Hi! Are you surviving?'], class: ['Did you do the reading?', 'What do we even have due this week?', 'Is it just me or is Global Works never leaving Antiquity?'], bye: ['See ya!', 'Later!', 'Alright, I\'m out. See you!', 'Catch you later!', 'Bye! Have a good {wish}.'] };
+const TITLE = { guard: 'officer', staff: 'there', rla: 'there', prof: 'Professor', advisor: 'Ms. Drame', director: 'Mr. Anderson', peer: '', maker: '' };
 
 // ---- what they say back: R[role][topic], with 'any' as the fallback role
 const R = {
@@ -89,7 +93,7 @@ const R = {
     carrying: ['...Is that a mattress?', 'I\'m going to pretend I didn\'t see that.', 'That had better be going back where it came from.', 'You know what, I don\'t want to know.'],
     glass: ['I heard something. I was hoping it was nothing.', 'How many is it now? {n}? Please stop.', 'Facilities is going to have a long week.'],
     late: ['Somebody has to be here.', 'I could ask you the same thing. It\'s {time}.', 'I\'m leaving any minute. I have been saying that for an hour.'],
-    bye: ['Take care!', 'You too. Stay out of trouble.', 'See you around.', 'Have a good {day}.'],
+    bye: ['You too!', 'You too. Take care.', 'See ya!', 'Thanks, you too.', 'Bye now!', 'Later! Have a good {wish}.', 'You as well. See you around.'],
     hi: ['Hello there.', 'Hi! What can I do for you?', 'Oh, hello.', 'Good {day}.'],
     done: ['Anyway, I should get back to it.', 'I\'ve got to get on with things. Good talking to you.', 'Right, back to work for me.'],
   },
@@ -100,6 +104,7 @@ const R = {
     glass: ['Was that you? Tell me that wasn\'t you.', '{n} windows. I\'m going to need you to stand over there and think about it.', 'I\'m writing a report. It\'s getting long.'],
     carrying: ['Stop right there. Is that a mattress?', 'Put. It. Back.', 'I have seen a lot at this desk. That\'s a new one this week.'],
     hi: ['Hello. ID?', 'Hey there. Everything all right?', 'Hello. You live here, right?'],
+    bye: ['You too. Stay safe.', 'Have a good one.', 'You too. Swipe in next time.', 'See ya. Stay out of trouble.'],
     advice: ['Carry your ID. Swipe in. Don\'t prop the door.', 'Don\'t lose your key. The return box is on B3.', 'Be nice to the front desk. We remember.'],
   },
   staff: {
@@ -129,7 +134,7 @@ const R = {
     carrying: ['Oh my goodness. Baby, what are you doing with that?', 'Put that back before somebody sees you. I didn\'t see a thing.'],
     food: ['There is more to life than Domino\'s, I promise. But I understand.', 'Go get a real meal. There are good places on 14th Street.'],
     hi: ['Well, hello! Look who it is.', 'Hi, sweetheart! Come in, come in.', 'There you are. I was just thinking about you.'],
-    bye: ['Take care of yourself, okay?', 'Come back anytime. I mean it.', 'Be good! Or at least be careful.'],
+    bye: ['You too, sweetheart. Take care of yourself, okay?', 'Bye, baby. Come back anytime, I mean it.', 'You too! Be good. Or at least be careful.'],
     late: ['I\'m finishing up. You should be resting, you have class tomorrow.'],
   },
   director: { // head of staff: every student activity, and every dollar for one, crosses his desk
@@ -143,8 +148,30 @@ const R = {
     advice: ['Plan your event two weeks out, not two days.', 'Keep your receipts. I will ask for them.', 'Ask. The worst I can say is no, and I say yes more often than people think.', 'Get involved in something. That\'s what the budget is for.'],
     secret: ['There\'s more money for student activities than students ever ask for. Don\'t tell everyone.', 'I have never once said no to a request that came with a clear plan.'],
     hi: ['Hello. Is this about an event, or about money? It\'s usually one of the two.', 'Good {day}. What can I approve for you?', 'Ah. I was hoping to run into a student who has a plan.'],
-    bye: ['Good. Send me the form.', 'Take care. And keep the receipts.', 'My door is open. So is my inbox.'],
+    bye: ['You too. Send me the form.', 'Likewise. And keep the receipts.', 'Have a good one. My door is open, and so is my inbox.'],
     late: ['Budgets don\'t balance themselves.', 'Signing things. I\'ll go home when the pile does.'],
+  },
+  peer: { // other students: they have the same classes, the same Domino's, the same opinions about the 9th floor
+    how: ['Dead. I had Global Works at nine. Still Antiquity, by the way.', 'Honestly? Thriving. I slept six whole hours.', 'I have three essays due and I am standing here talking to you, so, great.', 'Good! I think. Ask me after Writing as Exploration.', 'Tired. Always tired. You?'],
+    class: ['Did you do the Arts and Culture reading? No? Good, me neither.', 'Writing as Exploration is fine until you have to actually explore.', 'There are three core classes and I am behind in four of them.', 'The elective is the only one I picked and somehow it\'s the hardest.', 'If I hear the word Antiquity one more time I\'m moving to B3.'],
+    ninth: ['My roommate goes up there all the time. I\'m not saying anything else.', 'I heard it\'s just empty. I also heard that\'s where the mattresses go.', 'Nobody\'s allowed, which is exactly why everybody wants to.', 'Take the elevator and press 9. Worst case, you get a story out of it.'],
+    mattress: ['I didn\'t take it. I\'m just saying, if I did, it\'d be funny.', 'Someone on 7 is sleeping on two. I respect it.', 'Whose is it this time?', 'It\'s tradition. You can\'t fight tradition.'],
+    carrying: ['NO WAY. Whose is that?!', 'Oh my god, you\'re actually doing it. Go, go, go.', 'I saw nothing. Need a hand with the elevator?', 'Take it to 9. That\'s where they all end up.'],
+    glass: ['Was that YOU? I heard it from the lounge.', '{n} windows?! You\'re insane. Do another one.', 'The guard is going to lose it.'],
+    food: ['Domino\'s. It\'s always Domino\'s. It\'s right there.', 'I\'ve had vending machine Cheez-Its for dinner twice this week.', 'If you\'re going across the street, get me a slice.', 'There\'s a Red Bull machine on 1. That counts as food.'],
+    advice: ['Do your laundry on a Tuesday morning. Trust me.', 'Don\'t take the 9 a.m. if you can help it. You can\'t help it.', 'The reading room on 3 is the only place I get anything done.', 'Make friends with your RLA before you need to be let in at 2 a.m.'],
+    secret: ['The punching bag on B3 fixes most things.', 'You can break the reading room window and get onto the balcony. Don\'t tell anyone I said that.', 'Free stuff in the mailroom on B3. Everybody calls it the other thing.', 'The piano on B2 is always covered, but it works.'],
+    hi: ['Oh hey!', 'Yo! Where are you headed?', 'Hey, what\'s up?', 'Hi! Have you eaten?', 'Oh, it\'s you. Hi.'],
+    bye: ['See ya!', 'Later!', 'You too! Text me.', 'Bye! See you in class. Unfortunately.', 'Peace.', 'Catch you later.'],
+    late: ['Essay. Due at midnight. Don\'t talk to me.', 'I could ask you the same thing. It\'s {time}.', 'Sleep is a suggestion.'],
+    done: ['Okay I actually have to go do my reading.', 'Anyway. I should go pretend to study.'],
+  },
+  maker: { // Linhua Zhou, who asked for all of this to exist
+    how: ['Good! I basically live here. Twice, now: once for real and once in here.', 'Pretty good. I asked for this whole building to be built, you know.', 'Tired, but look around. Not bad for a first-year, right?'],
+    secret: ['I told them to make it like GTA 6. This is what a browser can do. I\'ll take it.', 'Every floor in here is from my memory. If a room is wrong, that\'s on me.', 'The mattresses were my idea. You\'re welcome.'],
+    ninth: ['My roommate goes up there. That\'s the whole reason the 9th floor is in the game.', 'I made sure you could get up there. Officially you can\'t. Unofficially, press 9.'],
+    hi: ['Hey! I\'m Linhua. Welcome to my building.', 'Oh hi! You found me.', 'Hey, what\'s up? I\'m Linhua.'],
+    bye: ['See ya! Break a window for me.', 'Later! Tell your friends to play.', 'You too! Go steal a mattress.'],
   },
   prof: {
     how: ['Very well, thank you. Have you done the reading?', 'I\'m well. It\'s kind of you to ask.', 'Good, thank you. I hope the semester is treating you fairly.'],
@@ -156,6 +183,7 @@ const R = {
     advice: ['Start the essay earlier than you think you need to.', 'Come to office hours. Hardly anyone does, and it helps.', 'Read slowly. It\'s not a race.', 'Ask the question you think is too simple. Someone else has it too.'],
     secret: ['Professors can tell who did the reading. Every time.', 'A good question in class is worth more than a perfect answer.'],
     hi: ['Hello. Good to see you outside of class.', 'Good {day}.', 'Hello! Did you have a question about the course?'],
+    bye: ['You too. See you in class.', 'Thank you, you too.', 'Take care. Do the reading.', 'Have a good {wish}. Don\'t be late tomorrow.'],
     late: ['Grading. There\'s always grading.', 'I could ask the same of you. Is the essay finished?'],
   },
 };
@@ -169,7 +197,7 @@ export function createPeople({ interior, origin }) {
   const [ox, oz] = origin, people = [];
   for (const def of cast()) {
     const fig = makePerson(def.look), g = new THREE.Group();
-    fig.pack.visible = false; // no backpack on staff
+    fig.pack.visible = !!def.pack; // students carry a backpack, staff do not
     g.add(fig.group);
     if (def.wheelchair) { fig.group.position.set(0, 0.12, 0.04); g.add(wheelchair()); }
     g.position.set(def.x, interior.Y(def.level), def.z); g.rotation.y = def.yaw;
@@ -177,8 +205,8 @@ export function createPeople({ interior, origin }) {
     people.push({ ...def, voice: 150 + Math.random() * 150, g, fig, home: [def.x, def.z], to: def.beat ? 1 : 0, phase: Math.random(), wait: Math.random() * 3, mood: def.mood || pick(Object.keys(MOOD)), amp: 0, bags: {}, talking: false, faceYaw: def.yaw });
   }
   const bag = (p, key, lines) => { let b = p.bags[key]; if (!b || !b.length) b = p.bags[key] = shuffle(lines); return b.pop(); };
-  const fill = (s, p, ctx) => s.replaceAll('{t}', TITLE[p.role]).replaceAll('{day}', ctx.day).replaceAll('{time}', ctx.time).replaceAll('{n}', ctx.windows).replaceAll('{subject}', p.subject || 'class').replaceAll('{next}', ctx.day === 'morning' ? 'lunch' : ctx.day === 'afternoon' ? 'five' : 'bedtime');
-  const lines = (p, topic) => R[p.role][topic] || ((p.role === 'advisor' || p.role === 'director') && R.staff[topic]) || R.any[topic];
+  const fill = (s, p, ctx) => s.replaceAll(', {t}', TITLE[p.role] ? `, ${TITLE[p.role]}` : '').replaceAll('{t}', TITLE[p.role]).replaceAll('{wish}', ctx.day === 'evening' ? 'night' : 'day').replaceAll('{day}', ctx.day).replaceAll('{time}', ctx.time).replaceAll('{n}', ctx.windows).replaceAll('{subject}', p.subject || 'class').replaceAll('{next}', ctx.day === 'morning' ? 'lunch' : ctx.day === 'afternoon' ? 'five' : 'bedtime');
+  const lines = (p, topic) => R[p.role][topic] || ((p.role === 'maker' || p.role === 'peer') && R.peer[topic]) || ((p.role === 'advisor' || p.role === 'director') && R.staff[topic]) || R.any[topic];
 
   return {
     people,
@@ -192,19 +220,20 @@ export function createPeople({ interior, origin }) {
     reply(p, topic, ctx) {
       const m = MOOD[p.mood], plain = topic === 'bye' || topic === 'hi' || topic === 'done';
       const core = bag(p, topic, lines(p, topic));
-      if (p.role === 'director' || p.role === 'advisor') return fill(core + (!plain && Math.random() < 0.2 ? pick(m.tag) : ''), p, ctx); // they speak for themselves
+      if (p.role !== 'guard' && p.role !== 'staff' && p.role !== 'rla' && p.role !== 'prof') return fill(core + (!plain && p.role !== 'peer' && p.role !== 'maker' && Math.random() < 0.2 ? pick(m.tag) : ''), p, ctx); // they speak for themselves
       return fill(plain ? core : pick(m.open) + core + (Math.random() < 0.35 ? pick(m.tag) : ''), p, ctx);
     },
     greeting(p, ctx) { return this.reply(p, ctx.carrying && p.role !== 'staff' ? 'carrying' : 'hi', ctx); },
     // what the player may say next: topics that fit this person and this moment, minus the ones already used
     options(p, ctx, used) {
-      const topics = ['how', p.role === 'prof' ? 'class' : 'where', 'ninth', 'mattress', 'food', 'advice', 'secret'];
+      const casual = p.role === 'peer' || p.role === 'maker', ask = t => (casual && PEER_ASK[t]) || ASK[t];
+      const topics = ['how', p.role === 'prof' || p.role === 'peer' || p.role === 'maker' ? 'class' : 'where', 'ninth', 'mattress', 'food', 'advice', 'secret'];
       if (p.role === 'director') topics.unshift('budget', 'event');
       if (ctx.carrying) topics.unshift('carrying');
       if (ctx.windows > 0 && p.role !== 'prof') topics.unshift('glass');
       if (ctx.night) topics.push('late');
       const fresh = topics.filter(t => !used.has(t)), first = fresh.filter(t => ['carrying', 'glass', 'budget', 'event'].includes(t)).slice(0, 3), rest = shuffle(fresh.filter(t => !first.includes(t)));
-      return [...first, ...rest].slice(0, 3).concat('bye').map(topic => ({ topic, text: fill(pick(ASK[topic]), p, ctx) }));
+      return [...first, ...rest].slice(0, 3).concat('bye').map(topic => ({ topic, text: fill(pick(ask(topic)), p, ctx) }));
     },
     face(p, pos) { p.faceYaw = Math.atan2(-(pos.x - ox - p.g.position.x), -(pos.z - oz - p.g.position.z)); },
     // keep the player from walking through anyone on this level

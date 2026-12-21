@@ -14,6 +14,8 @@ import { buildInterior, FLOOR_LIST, label } from './interior.js';
 import { createVending } from './vending.js';
 import { createStreet } from './street.js';
 import { buildCars } from './cars.js';
+import { buildTraffic } from './traffic.js';
+import { createOnline, cleanLook } from './online.js';
 import { makePerson, pose } from './figure.js';
 import { createWorld, createAudio, createGlass } from './game.js';
 import { buildNYU, buildDominos, NYU_ID, DOMINOS_ID } from './nyu.js';
@@ -85,10 +87,11 @@ async function main() {
     const clerk = makePerson({ top: '#0b5fa5', legs: '#23252c', skin: '#c98f66', hair: '#3b2a1e', style: 'short', hood: false }); clerk.pack.visible = false;
     clerk.group.position.set(shop.staff[0], 0, shop.staff[1]); pose(clerk, { phase: 0, amp: 0, t: 0 }); dominos.group.add(clerk.group);
   }
-  const cars = buildCars(data, (x, z) => rings.some(b => inside(b.rings, x, z)), [[nyu.front[0] - 3, nyu.front[1], nyu.front[0] + 3, nyu.front[1] + 12]]);
+  const cars = buildCars(data, (x, z) => rings.some(b => inside(b.rings, x, z)), [[nyu.front[0] - 3, nyu.front[1], nyu.front[0] + 3, nyu.front[1] + 12]], nyu.centre);
   scene.add(cars.mesh);
   const world = createWorld({ heightAt, buildings, blockers: [...(dominos ? [dominos.blocker] : []), ...street.blockers, ...cars.blockers], interior, skipId: NYU_ID, shop });
-  const player = createPlayer({ camera, dom: canvas, world });
+  const player = createPlayer({ camera, dom: canvas, world, look: saved.look });
+  const traffic = buildTraffic(data, nyu.centre); scene.add(traffic.group);
   scene.add(player.rig);
   world.focus = player.pos;
   const audio = createAudio(); audio.on = opts.sound;
@@ -331,7 +334,7 @@ async function main() {
   const frame = dt => {
     if (opts.flow) setTime(clock.hour + dt * 24 / 1200); // a full day in 20 minutes
     tickLook();
-    if (mode === 'title') { player.update(0.0001); fly(dt); }
+    if (mode === 'title') { player.update(0.0001); if (customizing) { const p = player.pos; camera.position.set(p.x + 1.15, p.y + 1.35, p.z + 3.1); camera.lookAt(p.x - 0.55, p.y + 1.0, p.z); if (camera.fov !== 42) { camera.fov = 42; camera.updateProjectionMatrix(); } } else fly(dt); }
     else {
       people.collide(player.pos, where.level);
       player.update(dt);
@@ -349,6 +352,8 @@ async function main() {
     }
     if (player.state.crash) { const v = player.state.crash; player.state.crash = 0; street.dismount(player); player.state.dip = 1; player.vel.multiplyScalar(0.3); audio.thud(); audio.clatter(); toast(`You hit that at ${Math.round(v * 3.6)} km/h. The bike is fine. You are mostly fine.`); }
     audio.city(dt, mode === 'title' ? 0.45 : where.inside ? 0 : world.inShop(player.pos) ? 0.08 : 1); // the city is loud; indoors it is silent
+    const policeAt = traffic.update(Math.min(dt, 0.05), player.pos, !where.inside || where.level === 0 || where.level === 2); world.dynamic = traffic.dynamic; audio.patrol(policeAt);
+    online?.update(Math.min(dt, 0.05));
     glass.update(Math.min(dt, 0.05));
     sky.update(camera.position); trees.update(camera.position);
     shadows.update(mode === 'title' ? look : player.pos);
@@ -391,6 +396,33 @@ async function main() {
   $('t-menu').addEventListener('click', openMenu);
   $('t-cam').addEventListener('click', cycle);
 
+  // ---- your character, and other people
+  const DEF = { name: '', top: '#57068c', legs: '#23252c', skin: '#d9a784', hair: '#2a2220', style: 'short', hood: true, build: 1 };
+  opts.look = { ...DEF, ...(opts.look || {}) };
+  let online = null, customizing = false;
+  const custom = $('custom'), SW = { 'c-hair': ['#2a2220', '#0e0d0d', '#4a2f1c', '#7a5a36', '#a87c4a', '#d8b56a', '#8a4326', '#b9b6ae', '#d08aa6', '#4f6fb3'], 'c-skin': ['#f0c9a8', '#e3b58f', '#d9a784', '#c98f66', '#a5704a', '#7a4f33', '#5c3b28'], 'c-top': ['#57068c', '#9c2a2a', '#f1eee6', '#23252c', '#6f747c', '#2f3b5c', '#3d6f4d', '#d6ab45', '#c46d43', '#8ab4d8', '#dba6b8', '#4a3a28'] };
+  const KEY = { 'c-hair': 'hair', 'c-skin': 'skin', 'c-top': 'top', 'c-style': 'style', 'c-build': 'build', 'c-hood': 'hood' };
+  const showLook = () => { // reflect the saved look in the panel
+    $('c-name').value = opts.look.name;
+    for (const [id, key] of Object.entries(KEY)) for (const b of $(id).children) b.setAttribute('aria-pressed', String(b.dataset.v) === String(key === 'hood' ? +opts.look.hood : opts.look[key]));
+  };
+  const applyLook = () => { player.setLook(cleanLook(opts.look)); save(); showLook(); online?.relook(); };
+  for (const [id, list] of Object.entries(SW)) $(id).innerHTML = list.map(c => `<button data-v="${c}" style="background:${c}" aria-label="${c}"></button>`).join('');
+  for (const [id, key] of Object.entries(KEY)) $(id).addEventListener('click', e => { const b = e.target.closest('button[data-v]'); if (!b) return; audio.tick(); opts.look[key] = key === 'build' ? +b.dataset.v : key === 'hood' ? b.dataset.v === '1' : b.dataset.v; applyLook(); });
+  $('c-name').addEventListener('input', () => { opts.look.name = $('c-name').value.slice(0, 20); save(); });
+  $('c-name').addEventListener('change', () => online?.relook());
+  $('c-reset').addEventListener('click', () => { audio.tick(440); opts.look = { ...DEF }; applyLook(); });
+  $('c-done').addEventListener('click', () => { audio.tick(660); custom.close(); });
+  custom.addEventListener('close', () => { customizing = false; online?.relook(); });
+  $('b-custom').addEventListener('click', () => { audio.unlock(); audio.tick(); spawn(); player.state.yaw = Math.PI; customizing = true; showLook(); custom.show(); });
+  applyLook();
+  const goOnline = async () => {
+    if (online) return;
+    online = await createOnline({ scene, interior, toast, onCount: n => { $('online').textContent = `${n} on campus`; $('online').classList.add('on'); },
+      me: { look: () => cleanLook(opts.look), at: () => [+player.pos.x.toFixed(2), +player.pos.y.toFixed(2), +player.pos.z.toFixed(2), +player.state.yaw.toFixed(2), +Math.hypot(player.vel.x, player.vel.z).toFixed(1), where.inside ? where.level : -9, held ? 1 : 0] } });
+  };
+  $('b-online').addEventListener('click', () => { play(); toast('Going online. Anyone else playing right now will appear as they connect.'); goOnline(); });
+
   // settings controls
   const seg = [...document.querySelectorAll('#m-cam button')];
   function setCam(v) { opts.camera = player.state.mode = v; seg.forEach(b => b.setAttribute('aria-pressed', b.dataset.v === v)); save(); }
@@ -403,7 +435,7 @@ async function main() {
   const toggle = (id, key, apply) => { const el = $(id); el.checked = opts[key]; el.addEventListener('change', () => { opts[key] = el.checked; apply?.(el.checked); save(); audio.tick(); }); };
   toggle('m-flow', 'flow'); toggle('m-shadows', 'shadows', v => { shadows.on = v; }); toggle('m-sound', 'sound', v => { audio.on = v; });
 
-  const info = { cars: cars.count, buildings: buildings.stats, trees: trees.stats, lamps: ground.lamps.length, panes: panes.length };
+  const info = { traffic: traffic.count, cars: cars.count, buildings: buildings.stats, trees: trees.stats, lamps: ground.lamps.length, panes: panes.length };
   installDebug({ renderer, frame, player, heightAt, info });
   Object.assign(window.toolkit, { glass, setTime, play, panes, interior, world, action, useLift, vend, people, talk, order, street, shop, state: () => mode });
 

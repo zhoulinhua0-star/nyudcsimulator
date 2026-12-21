@@ -13,11 +13,11 @@ const G = 9.81, BIKE = 6.2, BIKE_FAST = 10.5, R = 0.35, WALK = 4.0, RUN = 8.2, S
 
 export { makePerson };
 
-export function createPlayer({ camera, dom, world }) {
+export function createPlayer({ camera, dom, world, look }) {
   const pos = new THREE.Vector3(), vel = new THREE.Vector3();
   const st = { impact: 0, dip: 0, crash: 0, ride: null, lean: 0, crank: 0, speed: 0, sip: 0, boost: 1, jumpV: 3.3, auto: null, noclip: false, carry: false, yaw: 0, camYaw: 0, camPitch: -0.12, vy: 0, ground: true, phase: 0, amp: 0, boom: BOOM, mode: 'auto', punch: 0, active: false, slow: 1 };
   const keys = new Set(), touch = { x: 0, y: 0, id: null, ox: 0, oy: 0, look: null, lx: 0, ly: 0 };
-  const person = makePerson(), rig = person.group, L = person.limbs; L.hand = person.handR;
+  let person = makePerson(look); const rig = new THREE.Group(); rig.add(person.group);
 
   // ---- input
   const jump = () => { if (st.active && st.ground && !st.ride) { st.vy = st.jumpV; st.ground = false; } };
@@ -125,7 +125,8 @@ export function createPlayer({ camera, dom, world }) {
   }
 
   return {
-    rig, pos, vel, state: st, update, jump, fwd, limbs: L,
+    rig, pos, vel, state: st, update, jump, fwd, get limbs() { return { ...person.limbs, hand: person.handR }; },
+    setLook(o) { rig.remove(person.group); person = makePerson(o); rig.add(person.group); },
     go(x, z, y = 0.6) { pos.set(x, world.groundAt(x, z, y), z); vel.set(0, 0, 0); st.vy = 0; st.ground = true; },
     look(yaw, pitch = st.camPitch) { st.camYaw = yaw; st.camPitch = pitch; },
   };
