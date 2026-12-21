@@ -97,6 +97,23 @@
   body[data-mode="play"] #hand.on { pointer-events: auto; } #hand kbd { font: inherit; padding: 4px 10px; margin-right: .6em; border-radius: 6px; background: rgb(255 255 255 / .16); }
   @media (hover: hover) { #hand:hover { background: rgb(138 63 209 / .6); } } #hand:active { transform: scale(.97); }
   .touch #hand { bottom: calc(190px + var(--sb)); right: calc(16px + var(--sr)); } .touch #hand kbd { display: none; }
+  /* ---- the phone, the objective line, the report card */
+  #t-phone { top: max(14px, env(safe-area-inset-top)); right: 190px; width: 44px; height: 44px; border-radius: 50%; display: grid; place-content: center; padding: 0; color: inherit; background: var(--panel); border: 1px solid rgb(255 255 255 / .14); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); transition: opacity .5s var(--ease), background-color .2s var(--ease); }
+  body[data-mode="play"] #t-phone { pointer-events: auto; } @media (hover: hover) { #t-phone:hover { background: rgb(138 63 209 / .6); } } #t-phone:active { scale: .94; }
+  #t-phone.unread::after { content: ""; position: absolute; right: -1px; top: -1px; width: 11px; height: 11px; border-radius: 50%; background: #c79bff; box-shadow: 0 0 0 2px rgb(22 12 36 / .9); }
+  .touch #t-phone { top: calc(var(--st) + 50px); right: calc(122px + var(--sr)); } .busy #t-phone, .talking #t-phone { opacity: 0 !important; pointer-events: none !important; }
+  #online { right: 244px !important; }
+  #goal { left: 16px; bottom: 64px; max-width: min(420px, 60vw); white-space: normal; letter-spacing: .04em; text-indent: 0; text-transform: none; font-size: 13px; border-radius: 16px; border-color: rgb(200 160 255 / .45); transform: translateX(-8px); }
+  .touch #goal { bottom: calc(20px + var(--sb)); left: calc(16px + var(--sl)); max-width: calc(100vw - 250px); }
+  dialog#phone { width: min(360px, 92vw); padding: 18px 18px 14px; border-radius: 30px; } #phone .tabs { margin-bottom: 10px; } #phone .tabs button { font-size: 11px; letter-spacing: .08em; }
+  #phone-body { max-height: min(60dvh, 520px); overflow: auto; scrollbar-width: thin; display: grid; gap: 8px; align-content: start; min-height: 220px; }
+  #phone-body .m { margin: 0; padding: 9px 12px; border-radius: 14px; background: rgb(255 255 255 / .07); font-size: 14px; line-height: 1.4; } #phone-body .m b { display: block; font-size: 11px; letter-spacing: .16em; text-transform: uppercase; color: #d9b8ff; margin-bottom: 2px; font-weight: 600; } #phone-body .m.now { background: rgb(138 63 209 / .32); }
+  #phone-body button { min-height: 44px; padding: 0 14px; border-radius: 14px; border: 1px solid rgb(255 255 255 / .16); background: rgb(255 255 255 / .06); font-size: 13px; } #phone-body button[aria-pressed="true"] { background: rgb(138 63 209 / .7); border-color: rgb(200 160 255 / .6); } #phone-body button:disabled { opacity: .45; } #phone-body button:active { transform: scale(.98); }
+  #phone-body .apps { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; } #phone-body img { width: 100%; border-radius: 14px; } #phone-body .note { margin: 4px 2px; }
+  #phone-body .bar { display: block; position: relative; height: 4px; border-radius: 2px; margin-top: 8px; background: linear-gradient(90deg, #ff6b6b55, rgb(255 255 255 / .18) 50%, #57d98a66); } #phone-body .bar i { position: absolute; top: -4px; width: 4px; height: 12px; margin-left: -2px; border-radius: 2px; background: #fff; }
+  #metro-list b { width: 28px; height: 28px; border-radius: 6px; background: #f4f3ef; color: #14091f; display: grid; place-content: center; font-size: 15px; }
+  #report { position: fixed; left: max(4vw, 18px); top: 50%; translate: 0 -50%; width: min(300px, 80vw); padding: 22px; border-radius: 22px; background: rgb(24 13 40 / .86); border: 1px solid rgb(255 255 255 / .16); backdrop-filter: blur(22px); -webkit-backdrop-filter: blur(22px); pointer-events: none; opacity: 0; transform: translateX(-40px); transition: opacity .5s var(--ease), transform .6s var(--ease); }
+  #report.on { opacity: 1; transform: none; } #report h2 { margin: 0; font-weight: 300; font-size: 26px; letter-spacing: .3em; text-transform: uppercase; } #report p { margin: 8px 0 0; font-size: 14px; } #report b { font-size: 22px; font-weight: 600; margin-right: .4em; color: #d9b8ff; } #report .r-sub { font-size: 12px; letter-spacing: .2em; text-transform: uppercase; opacity: .6; margin: 4px 0 12px; } #report .r-say { margin-top: 14px; padding-top: 12px; border-top: 1px solid rgb(255 255 255 / .14); opacity: .85; }
   /* ---- the timing game (ping-pong, the piano, the Switch): a dot crosses a bar; stop it in the lit part */
   #game { position: fixed; left: 50%; bottom: calc(120px + var(--sb, 0px)); translate: -50% 0; width: min(520px, 88vw); padding: 18px 20px 16px; border-radius: 20px; background: rgb(24 13 40 / .82); border: 1px solid rgb(255 255 255 / .16); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); text-align: center; }
   #game[hidden] { display: none; } #game-title { margin: 0 0 14px; font-size: 12px; letter-spacing: .24em; text-transform: uppercase; opacity: .8; } #game-hint { margin: 12px 0 0; font-size: 13px; opacity: .6; }
@@ -263,11 +280,13 @@
 <div id="ko" aria-hidden="true"></div>
 
 <div id="place" class="hud chip"></div>
-<div id="stats" class="hud chip">Windows<b id="stat-glass">0</b> &nbsp;·&nbsp; Mattresses<b id="stat-beds">0</b><span id="stat-heat-wrap" hidden> &nbsp;·&nbsp; <span id="stat-heat-label">Write-ups</span><b id="stat-heat">▯▯▯</b></span><span id="stat-gpa-wrap" hidden> &nbsp;·&nbsp; GPA<b id="stat-gpa"></b></span></div>
+<div id="stats" class="hud chip">Windows<b id="stat-glass">0</b> &nbsp;·&nbsp; Mattresses<b id="stat-beds">0</b><span id="stat-heat-wrap" hidden> &nbsp;·&nbsp; <span id="stat-heat-label">Wanted</span><b id="stat-heat">☆☆☆</b></span><span id="stat-gpa-wrap" hidden> &nbsp;·&nbsp; GPA<b id="stat-gpa"></b></span></div>
 <div id="clock" class="hud chip always">--:--</div>
 <div id="toast" class="hud chip"></div>
 <div id="prompt" class="hud chip"><kbd id="prompt-key">F</kbd><span id="prompt-text">Break the glass</span><em id="prompt-more"></em></div>
 <div id="ride" class="hud chip"></div>
+<div id="goal" class="hud chip"></div>
+<aside id="report" aria-live="polite"></aside>
 <aside id="score" aria-live="polite">
   <h2>The Drop</h2>
   <p id="sc-sub"></p>
@@ -311,6 +330,7 @@
 <button class="tbtn" id="t-cam" aria-label="Switch camera">Cam</button>
 <button class="tbtn" id="t-chat" aria-label="Campus chat"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 5.5h15a1.5 1.5 0 0 1 1.5 1.5v8.5a1.5 1.5 0 0 1-1.5 1.5H11l-4.5 3.5V17h-2A1.5 1.5 0 0 1 3 15.500V7a1.5 1.500 0 0 1 1.500-1.500z"/></svg><b id="chat-n"></b></button>
 <button class="tbtn" id="t-menu" aria-label="Menu">≡</button>
+<button id="t-phone" class="hud always" aria-label="Phone"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="2.5" width="10" height="19" rx="2.4"/><path d="M11 18.4h2"/></svg></button>
 
 <main id="title">
   <div class="mast">
@@ -354,6 +374,14 @@
   <h2 id="map-h">Map</h2>
   <canvas id="map-canvas"></canvas>
   <p class="note">Your building is violet, the Domino's blue. North is up.</p>
+</dialog>
+<dialog id="phone" class="side" aria-label="Your phone">
+  <nav class="tabs" role="tablist"><button data-page="messages">Texts</button><button data-page="jobs">Jobs</button><button data-page="day">Day</button><button data-page="people">People</button><button data-page="apps">Apps</button></nav>
+  <div id="phone-body"></div>
+</dialog>
+<dialog id="metro" class="side" aria-labelledby="mt-h">
+  <h2 id="mt-h">Metro</h2>
+  <div id="metro-list" class="pick"></div>
 </dialog>
 <dialog id="lift" class="side" aria-labelledby="l-h">
   <h2 id="l-h">Elevator <b id="l-now"></b></h2>

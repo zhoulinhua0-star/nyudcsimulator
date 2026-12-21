@@ -96,6 +96,8 @@ const TITLE = { guard: 'officer', staff: 'there', rla: 'there', prof: 'Professor
 // ---- what they say back: R[role][topic], with 'any' as the fallback role
 const R = {
   any: {
+    warm: ['There you are! Good to see you.', 'Oh good, it is you.', 'Hello, you. What do you need? Anything.'],
+    cold: ['Oh. You.', 'What do you want.', 'Make it quick.'],
     pingpong: ['You are on.', 'One game. I have a meeting.', 'Fine. Prepare to lose.', 'Go easy on me.'],
     pingpongNo: ['After what you did? No.', 'I do not play with people who hit me.'],
     // a fist bump for students, a wave for everyone else, and what you get instead from someone you hit
@@ -220,6 +222,9 @@ const R = {
     late: ['Budgets don\'t balance themselves.', 'Signing things. I\'ll go home when the pile does.'],
   },
   peer: { // other students: they have the same classes, the same Domino's, the same opinions about the 9th floor
+    warm: ['AYY, there they are.', 'My favourite person in this building.', 'Yo! I was just talking about you. Good things.'],
+    cold: ['Oh no.', 'Not you.', 'I am busy. Forever.'],
+    swapped: ['Why does my door say Room 4? I live in Room 2.', 'Someone swapped the signs. I sat in the wrong room for an hour.', 'Did you do the signs? Be honest. It was funny.'],
     pingpong: ['Bet. Loser buys Domino\'s.', 'You are on. I have been practising.', 'Finally. Nobody ever asks.', 'First to five. No spin serves.'],
     // the ones who live here: woken up, found in their own room, robbed of a mattress, and what they say about the room and the roommate
     woken: ['Mmf. What. What time is it?', 'I have a nine a.m. Why are you in my room?', 'Five more minutes. Wait. Who are you?', 'Is it a fire drill? Please say it is not a fire drill.'],
@@ -318,7 +323,7 @@ export function createPeople({ interior, origin }) {
     else { p.g.position.set(p.home[0], interior.Y(p.floor), p.home[1]); p.fig.group.rotation.x = 0; p.g.rotation.y = p.faceYaw = p.yaw; if (p.tag) p.tag.position.set(0, 2.02, 0); }
   };
   const roll = (hour, except = null) => { const night = hour >= 23 || hour < 7;
-    for (const p of residents()) { if (p.floor === except || p.talking || p.busy || p.grudge > 0) continue; const r = Math.random(), how = night ? (r < 0.8 ? 'asleep' : 'home') : r < 0.45 ? 'home' : r < 0.55 ? 'asleep' : 'out'; settle(p, how === 'asleep' && !p.bed.m ? 'home' : how); } }; // (nobody sleeps on a bare frame: no mattress, no sleep)
+    for (const p of residents()) { if (p.floor === except || p.talking || p.busy || p.grudge > 0 || p.pinned) continue; const r = Math.random(), how = night ? (r < 0.8 ? 'asleep' : 'home') : r < 0.45 ? 'home' : r < 0.55 ? 'asleep' : 'out'; settle(p, how === 'asleep' && !p.bed.m ? 'home' : how); } }; // (nobody sleeps on a bare frame: no mattress, no sleep)
   roll(clock.hour); let rollIn = 40;
   const bag = (p, key, lines) => { let b = p.bags[key]; if (!b || !b.length) b = p.bags[key] = shuffle(lines); return b.pop(); };
   const fill = (s, p, ctx) => s.replaceAll(', {t}', TITLE[p.role] ? `, ${TITLE[p.role]}` : '').replaceAll('{t}', TITLE[p.role]).replaceAll('{wish}', ctx.day === 'evening' ? 'night' : 'day').replaceAll('{day}', ctx.day).replaceAll('{time}', ctx.time).replaceAll('{n}', ctx.windows).replaceAll('{subject}', p.subject || 'class').replaceAll('{next}', ctx.day === 'morning' ? 'lunch' : ctx.day === 'afternoon' ? 'five' : 'bedtime');
@@ -354,14 +359,14 @@ export function createPeople({ interior, origin }) {
     reply(p, topic, ctx) {
       if (topic === 'pingpong' && p.grudge > 0) topic = 'pingpongNo';
       if (topic === 'sorry') { p.grudge = Math.max(0, (p.grudge || 0) - 1); if (p.grudge > 0) topic = 'sorryNot'; } // some people need to hear it twice
-      const m = MOOD[p.mood], plain = ['bye', 'hi', 'done', 'sorry', 'sorryNot', 'grudge', 'hit', 'bonk', 'woken', 'myRoom', 'pingpong', 'pingpongNo'].includes(topic);
+      const m = MOOD[p.mood], plain = ['bye', 'hi', 'done', 'sorry', 'sorryNot', 'grudge', 'hit', 'bonk', 'woken', 'myRoom', 'pingpong', 'pingpongNo', 'warm', 'cold', 'swapped'].includes(topic);
       let pool = lines(p, topic), key = topic;
       if (topic === 'bye' && ctx.said) { const wished = WISH.test(ctx.said), fit = pool.filter(l => YOU_TOO.test(l) === wished); if (fit.length) { pool = fit; key = wished ? 'bye+' : 'bye-'; } }
       const core = bag(p, key, pool);
       if (p.role !== 'guard' && p.role !== 'staff' && p.role !== 'rla' && p.role !== 'prof') return fill(core + (!plain && p.role !== 'peer' && p.role !== 'maker' && Math.random() < 0.2 ? pick(m.tag) : ''), p, ctx); // they speak for themselves
       return fill(plain ? core : pick(m.open) + core + (Math.random() < 0.35 ? pick(m.tag) : ''), p, ctx);
     },
-    greeting(p, ctx) { return this.reply(p, p.woken > 0 ? 'woken' : ctx.carrying && p.role !== 'staff' ? 'carrying' : p.grudge > 0 ? 'grudge' : p.resident && ctx.room === p.room ? 'myRoom' : 'hi', ctx); }, // someone you just woke says so first; someone whose room you are standing in says that
+    greeting(p, ctx) { return this.reply(p, p.woken > 0 ? 'woken' : ctx.carrying && p.role !== 'staff' ? 'carrying' : p.grudge > 0 ? 'grudge' : this.sawSwap?.(p) ? 'swapped' : p.resident && ctx.room === p.room ? 'myRoom' : (ctx.rep ?? this.repOf?.(p) ?? 0) >= 3 ? 'warm' : (ctx.rep ?? this.repOf?.(p) ?? 0) <= -3 ? 'cold' : 'hi', ctx); }, // and how they greet you at all depends on what their kind think of you (life.js keeps that) // someone you just woke says so first; someone whose room you are standing in says that
     // what the player may say next: topics that fit this person and this moment, minus the ones already used
     options(p, ctx, used) {
       const casual = p.role === 'peer' || p.role === 'maker', ask = t => (casual && PEER_ASK[t]) || ASK[t];
@@ -378,13 +383,15 @@ export function createPeople({ interior, origin }) {
     },
     pool: (p, topic) => lines(p, topic),
     roll, // (re)decide who is home, asleep or out, for a given hour
+    bringHome(p) { settle(p, 'home'); p.pinned = true; }, // someone waiting in their room for you (a pizza is coming) stays there
     // get someone out of bed: they stand beside it, and for a few seconds the first thing they say is about being woken
     wake(p) { if (!p.asleep) return; settle(p, 'home'); p.woken = 8; },
     // a mattress has just been taken off this bed. If someone was asleep on it, they are not any more, and they mind.
     bedTaken(bed) { const p = bed.sleeper; if (!p) return null; this.wake(p); p.woken = 0; p.grudge = Math.max(p.grudge || 0, 1); p.sorryFor = 'mattress'; p.ran = false; p.flinch = 1; return { p, line: this.say(p, 'mattressGone') }; },
     // the friendly thing: a fist bump between students, a wave to anyone else. Someone you hit leaves you hanging.
     greet(p, ctx = {}, from = null) {
-      const kind = p.grudge > 0 ? 'left' : p.role === 'peer' || p.role === 'maker' ? 'bump' : 'wave';
+      const student = p.role === 'peer' || p.role === 'maker', view = ctx.rep ?? this.repOf?.(p) ?? 0;
+      const kind = p.grudge > 0 && !(student && view >= 3) ? 'left' : student && view <= -3 ? 'left' : student ? 'bump' : 'wave'; // students who like you never leave you hanging; students who have had enough always do
       if (from) this.face(p, from); if (kind !== 'left') p.greet = 1; p.greetWave = kind === 'wave';
       return { kind, line: this.say(p, kind === 'left' ? 'leftHanging' : kind, ctx) };
     },

@@ -54,7 +54,7 @@ const ART = [
 ];
 const FLYERS = ['Open mic, 3rd floor, Thursday. Bring a poem or a grievance.', 'LOST: one sock, grey. Last seen in the laundry room. Reward: the other sock.', 'Study group for Global Works. We are also still in Antiquity.', 'Floor event: snacks. That is the whole event.', 'Housing reminder: mattresses are counted. Somebody is counting them.', 'For sale: one textbook, never opened, spiritually used.'];
 
-export function createRooms({ interior, people, player, origin, audio, toast, bark, tween, say, choose, staged, hold, release, heat, vend, opts, save, onGpa, where, skip, keys }) {
+export function createRooms({ interior, people, player, origin, audio, toast, bark, tween, say, choose, staged, hold, release, heat, vend, opts, save, onGpa, where, skip, keys, emit = () => {}, grade = g => g }) {
   const [ox, oz] = origin, state = { jam: false, wash: 0, washed: false, rings: 0, ringAt: 0, booked: false, fort: false, parcel: -1, signed: 0, board: '' };
   const mat = solidMaterial(), bags = {};
   const from = (key, lines) => { let b = bags[key]; if (!b || !b.length) b = bags[key] = [...lines].sort(() => Math.random() - 0.5); return b.pop(); }; // nothing repeats until the bag is empty
@@ -99,16 +99,16 @@ export function createRooms({ interior, people, player, origin, audio, toast, ba
   }
   // ---- a class: the professor asks, you answer, they grade it
   const gpa = () => { const g = opts.grades || []; return { n: g.length, value: g.length ? g.reduce((a, b) => a + b, 0) / g.length : 0 }; };
-  const showGpa = () => onGpa(gpa());
+  const showGpa = () => onGpa(gpa()), addGrade = g => { opts.grades = [...(opts.grades || []), g].slice(-12); save(); showGpa(); };
   async function ask(id, script) {
     const p = people.people.find(q => q.id === id), [q, answers] = from(`class-${id}`, CLASS[id]);
     return staged(p, async () => {
       await say(p.name, q, p.voice);
       const list = answers.map(([label, text, back, grade]) => ({ label, text, back, grade })), o = script ? list[Math.min(script[0] ?? 0, list.length - 1)] : await choose(list);
       await say('You', o.text, 0, 0.5); await say(p.name, o.back, p.voice, 1.0);
-      opts.grades = [...(opts.grades || []), o.grade].slice(-12); save(); showGpa();
-      toast(`${o.grade === 4 ? 'A' : o.grade === 3 ? 'B' : 'D'} in ${p.subject}. GPA ${gpa().value.toFixed(1)}.`);
-      return o.grade;
+      const got = grade(o.grade); addGrade(got); // (a professor who likes you may let a bad answer go)
+      toast(`${got === 4 ? 'A' : got === 3 ? 'B' : 'D'} in ${p.subject}${got !== o.grade ? ', and that was generous' : ''}. GPA ${gpa().value.toFixed(1)}.`); emit('class', { id, grade: got });
+      return got;
     }, 3);
   }
   // ---- props that were not in the building yet
@@ -139,7 +139,7 @@ export function createRooms({ interior, people, player, origin, audio, toast, ba
   const beside = (s, max = 2.2) => { const hit = others(level(), s.x, s.z, max)[0]; return hit ? hit[0] : null; };
   const DORMS = [3, 4, 5, 6, 7], WELLED = [-2, -1, 0, 1];
   const notice = (id, lvls, x, z, room) => S(id, lvls, x, z, 1.0, room, 'Read', 'Read the notice board', async () => { audio.tick(420); toast(from('flyers', FLYERS)); });
-  const basin = (id, lvl, x, z, room) => S(id, lvl, x, z, 1.0, room, 'Wash', 'Wash your hands', async () => { audio.fizz(); document.body.classList.remove('woozy'); toast(from('basin', ['Clean hands. A fresh start.', 'The soap is out. It has been out since September.', 'You wash your hands like someone being watched.', 'The dryer is very loud and does nothing.'])); });
+  const basin = (id, lvl, x, z, room) => S(id, lvl, x, z, 1.0, room, 'Wash', 'Wash your hands', async () => { audio.fizz(); document.body.classList.remove('woozy'); toast(from('basin', ['Clean hands. A fresh start.', 'The soap is out. It has been out since September.', 'You wash your hands like someone being watched.', 'The dryer is very loud and does nothing.'])); emit('water'); });
 
   // B3
   // ping-pong. On your own: pick up a paddle and keep the ball up for as long as you can. With someone: ask them
@@ -156,7 +156,7 @@ export function createRooms({ interior, people, player, origin, audio, toast, ba
     if (state.jam) return toast('It is still jammed. It responds to one thing.');
     audio.hum(1.2); hold(); await tween(1.3, () => {}); release();
     if (Math.random() < 0.5) { state.jam = true; audio.clatter(); toast('PAPER JAM. The printer on B3 works about half the time. Hit it.'); }
-    else { audio.ding(); toast(from('print', ['It prints your essay. Draft 2. Draft 3 is still due.', 'It prints 40 pages of someone else\'s reading. Yours now.', 'It prints a single page that says "LOW TONER".'])); }
+    else { audio.ding(); emit('printed'); toast(from('print', ['It prints your essay. Draft 2. Draft 3 is still due.', 'It prints 40 pages of someone else\'s reading. Yours now.', 'It prints a single page that says "LOW TONER".'])); }
   });
   // ---- the laundry room. A wash you start and come back for; and the doors. The door of a washer (below) or a dryer
   // (above) can be torn clean off, the way it really happened. It ends up on the floor. Then it is your problem: call
@@ -323,6 +323,7 @@ export function createRooms({ interior, people, player, origin, audio, toast, ba
   S('popcorn', DORMS, -5.9, 2.9, 1.1, 'Common room', 'Popcorn', 'Microwave some popcorn', async () => {
     audio.hum(2.2); hold(); try { await tween(2.3, () => {}); } finally { release(); } audio.ding(); vend.give({ name: 'Popcorn', col: '#f1e3a0', shape: 'bag', fx: 'snack' }); toast('Popcorn. You have about ten seconds before the floor knows.');
     const n = await gather(4, ['Is that popcorn?', 'I smelled it from my room.', 'Sharing is a floor value.', 'Who burnt it? Oh. Nobody. Carry on.'], { via: toCommon }).done;
+    if (n) emit('popcorn', n);
     toast(n ? `Popcorn. ${n} ${n === 1 ? 'person appears' : 'people appear'} within seconds, as they always do.` : 'Popcorn, and nobody came. A rare and precious thing.'); return n;
   });
   S('switch', DORMS, -2.2, -0.6, 1.1, 'Lounge', 'Play', 'Play the Switch', async script => {
@@ -347,7 +348,8 @@ export function createRooms({ interior, people, player, origin, audio, toast, ba
   const reset = () => { Object.assign(state, { jam: false, wash: 0, washed: false, late: 0, rings: 0, ringAt: 0, booked: false, fort: false, parcel: -1, signed: 0, board: '' }); fort.visible = false; fortWall(false); turn = 0; for (const t of ['w', 'd']) for (let k = 0; k < 3; k++) putBack(t, k, true); puddle.visible = false; document.body.classList.remove('woozy'); };
   showGpa();
   return {
-    spots, state, gpa, reset, laundry, art,
+    spots, state, gpa, reset, laundry, art, addGrade,
+    addSpot: (...a) => S(...a), // other parts of the game (the pranks in life.js) put their own rows in the table
     // a game of ping-pong against someone who has just said yes
     match: (p, script) => withPaddle(async () => {
       const n = await timing({ title: `Ping-pong · you against ${p.name}`, hint: 'Stop the ball in the green', onBeat: () => { player.state.punch = 0.7; } }, script);
@@ -362,11 +364,11 @@ export function createRooms({ interior, people, player, origin, audio, toast, ba
     alt(pos, w) {
       if (!w.inside) return null; const x = pos.x - ox, z = pos.z - oz, b = interior.beds.filter(q => q.level === w.level).map(q => [q, Math.hypot(q.x - x, q.z - z)]).filter(([, d]) => d < 1.6).sort((p, q) => p[1] - q[1])[0]?.[0]; // the bed you are standing at, which is the nearest one: never the one behind it on the far side of a wall
       if (!b || !b.m || b.sleeper) return null; // nothing here, or bare, or somebody is in it
-      return ['Nap on the bed', async () => { hold(); document.body.classList.add('ko'); try { await tween(1.3, () => {}); skip(3); await tween(0.6, () => {}); } finally { document.body.classList.remove('ko'); release(); } const h = Math.floor(clock.hour), m = Math.floor((clock.hour - h) * 60); toast(`You slept three hours. It is ${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}. Whose bed was that?`); }, 'Nap'];
+      return ['Nap on the bed', async () => { hold(); document.body.classList.add('ko'); try { await tween(1.3, () => {}); skip(3); await tween(0.6, () => {}); } finally { document.body.classList.remove('ko'); release(); } const h = Math.floor(clock.hour), m = Math.floor((clock.hour - h) * 60); emit('nap'); toast(`You slept three hours. It is ${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}. Whose bed was that?`); }, 'Nap'];
     },
     // a swing at something of the building's that answers to one: the jammed printer
     canHit(pos, w) { return w.inside && w.level === -3 && state.jam && Math.hypot(pos.x - ox + 7.8, pos.z - oz + 3.05) < 2.0; },
-    hit(pos, w) { if (!this.canHit(pos, w)) return false; state.jam = false; audio.clatter(); toast('It shudders, thinks about it, and prints. Percussive maintenance: the oldest skill.'); return true; },
+    hit(pos, w) { if (!this.canHit(pos, w)) return false; state.jam = false; audio.clatter(); emit('printed'); toast('It shudders, thinks about it, and prints. Percussive maintenance: the oldest skill.'); return true; },
     update(dt) {
       // stand in front of a painting and look at it, and you are told what it is, once, as a label on the wall would
       const w = where(), f = feet(), seen = w.inside ? art.find(a => a.level === w.level && Math.hypot(a.x - f.x, a.z - f.z) < 2.3 && a.x - f.x > 0.4 && -Math.sin(player.state.camYaw) > 0.55) : null;

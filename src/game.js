@@ -63,12 +63,28 @@ export function createWorld({ heightAt, buildings, blockers = [], interior, skip
 
 // ---- sound: all synthesised, nothing to download
 export function createAudio() {
-  let ctx = null, on = true, street = true, cityGain = null, pat = null; const next = { siren: 80, horn: 4, voices: 3 }; let patDist = 1e9, patUntil = 0;
+  let ctx = null, on = true, street = true, cityGain = null, pat = null, music = null, musicKind = ''; const next = { siren: 80, horn: 4, voices: 3 }; let patDist = 1e9, patUntil = 0;
   const ready = () => { if (!ctx) { try { ctx = new (window.AudioContext || window.webkitAudioContext)(); } catch { return null; } } if (ctx.state === 'suspended') ctx.resume(); return on ? ctx : null; };
   return {
     set on(v) { on = v; }, get on() { return on; },
     set street(v) { street = v; }, get street() { return street; }, // the city's own noise, separately from the game's sounds
     unlock: () => { ready(); },
+    // Earbuds: three stations, made here a bar at a time and scheduled a quarter of a second ahead. null is off.
+    get musicKind() { return musicKind; },
+    music(kind) {
+      if (music) { clearInterval(music.timer); const g = music.gain; g.gain.setTargetAtTime(0, ctx.currentTime, 0.08); setTimeout(() => g.disconnect(), 500); music = null; }
+      musicKind = kind || ''; const c = kind && ready(); if (!c) return;
+      const out = c.createGain(); out.gain.value = 0.0001; out.gain.setTargetAtTime(0.5, c.currentTime, 0.4); out.connect(c.destination);
+      const note = (f, t, len, type, vol) => { const o = c.createOscillator(), g = c.createGain(); o.type = type; o.frequency.value = f; g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(vol, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + len); o.connect(g).connect(out); o.start(t); o.stop(t + len + 0.05); };
+      const drum = (t, f0, f1, len, vol) => { const o = c.createOscillator(), g = c.createGain(); o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + len); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + len); o.connect(g).connect(out); o.start(t); o.stop(t + len + 0.02); };
+      const play = {
+        lofi: Object.assign((k, t) => { const bar = Math.floor(k / 8) % 4, root = [174.6, 164.8, 146.8, 130.8][bar]; if (k % 8 === 0) for (const m of [1, 1.25, 1.5, 1.875]) note(root * m, t, 3.0, 'triangle', 0.035); if (k % 4 === 0) drum(t, 110, 45, 0.24, 0.22); if (k % 2) note(6200, t, 0.03, 'square', 0.006); if (k % 8 === 5 || k % 16 === 11) note(root * [3, 3.375, 4, 4.5][(k * 7) % 4], t, 0.5, 'sine', 0.04); }, { dt: 60 / 72 / 2 }),
+        gogo: Object.assign((k, t) => { const s = k % 16; if ([0, 3, 6, 8, 10, 11, 14].includes(s)) drum(t, s % 3 ? 310 : 235, 190, 0.09, 0.14); if (s === 0 || s === 8) drum(t, 95, 48, 0.2, 0.26); if ([2, 6, 10, 14].includes(s)) { note(800, t, 0.05, 'square', 0.022); note(540, t, 0.05, 'square', 0.018); } if ([0, 7, 8, 15].includes(s)) note(73.4 * (Math.floor(k / 16) % 2 ? 1.335 : 1), t, 0.17, 'sawtooth', 0.05); }, { dt: 60 / 104 / 4 }),
+        strings: Object.assign((k, t) => { const bar = Math.floor(k / 8) % 4, root = [261.6, 220, 174.6, 196][bar], third = bar === 1 ? 1.2 : 1.26, arp = [1, third, 1.5, 2, 1.5, third, 1, 0.75][k % 8]; note(root * arp, t, 0.55, 'triangle', 0.045); if (k % 8 === 0) note(root / 2, t, 2.6, 'sine', 0.05); }, { dt: 60 / 84 / 2 }),
+      }[kind];
+      let step = 0, next = c.currentTime + 0.1; const tick = () => { while (next < c.currentTime + 0.25) { play(step++, next); next += play.dt; } };
+      music = { timer: setInterval(tick, 80), gain: out }; tick();
+    },
     glass() {
       const c = ready(); if (!c) return;
       const t = c.currentTime, len = 0.7, buf = c.createBuffer(1, c.sampleRate * len, c.sampleRate), d = buf.getChannelData(0);

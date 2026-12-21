@@ -20,13 +20,16 @@ export function createMinimap({ data, field, nyuId, shopId }) {
   const arrow = (g, x, y, a, s) => { g.save(); g.translate(x, y); g.rotate(a); g.beginPath(); g.moveTo(0, -s); g.lineTo(s * 0.72, s * 0.85); g.lineTo(0, s * 0.42); g.lineTo(-s * 0.72, s * 0.85); g.closePath(); g.fillStyle = '#ffffff'; g.fill(); g.lineWidth = s * 0.22; g.strokeStyle = 'rgba(20,9,31,0.9)'; g.stroke(); g.restore(); };
   return {
     // the round one: the world turns, the arrow stays pointing up
-    draw(pos, camYaw, bodyYaw, t) {
+    draw(pos, camYaw, bodyYaw, t, mark = null) {
       if (t - last < 60) return; last = t;
       const r = W * dpr / 2, zoom = 1.35 * dpr / k * k; // px per metre on screen
       mc.save(); mc.clearRect(0, 0, W * dpr, W * dpr); mc.beginPath(); mc.arc(r, r, r - 1, 0, Math.PI * 2); mc.clip();
       mc.fillStyle = '#2a2433'; mc.fillRect(0, 0, W * dpr, W * dpr);
       mc.translate(r, r); mc.rotate(camYaw); mc.scale(zoom / k, zoom / k); mc.drawImage(base, -X(pos.x), -Z(pos.z));
       mc.restore();
+      if (mark) { // where the job is: a violet dot, held on the rim when it is off the map
+        const vx = (mark.x - pos.x) * zoom, vz = (mark.z - pos.z) * zoom, cs = Math.cos(camYaw), sn = Math.sin(camYaw); let mx = vx * cs - vz * sn, my = vx * sn + vz * cs; const far = Math.hypot(mx, my), lim = r - 9 * dpr; if (far > lim) { mx *= lim / far; my *= lim / far; }
+        mc.beginPath(); mc.arc(r + mx, r + my, 5.5 * dpr, 0, Math.PI * 2); mc.fillStyle = '#d9b8ff'; mc.fill(); mc.lineWidth = 2 * dpr; mc.strokeStyle = '#14091f'; mc.stroke(); }
       arrow(mc, r, r, camYaw - bodyYaw, 8 * dpr);
       const nx = r + Math.sin(camYaw) * -(r - 13 * dpr) * -1, ny = r - Math.cos(camYaw) * (r - 13 * dpr); // where north is on the rim
       mc.fillStyle = 'rgba(20,9,31,0.85)'; mc.beginPath(); mc.arc(nx, ny, 8.5 * dpr, 0, Math.PI * 2); mc.fill();

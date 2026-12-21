@@ -87,7 +87,7 @@ export function createPlayer({ camera, dom, world, look, keymap = () => ({ fwd: 
       }
       if (st.ride && !st.auto) { // on the bike. Real numbers: about 2 m/s2 of push from the legs, brakes near 6 m/s2, a slow coast
         // down, turning limited by grip (sideways acceleration under ~4.5 m/s2), and the lean angle a turn at that speed needs.
-        const b = st.ride, goal = want.length(), top = run ? BIKE_FAST : BIKE; let rate = 0;
+        const b = st.ride, goal = want.length(), top = run ? (b.fast || BIKE_FAST) : (b.top || BIKE); let rate = 0;
         if (goal > 0.1) {
           const a = Math.atan2(-want.x, -want.z), d = Math.atan2(Math.sin(a - st.yaw), Math.cos(a - st.yaw));
           if (Math.abs(d) > 2.2 && st.speed > 0.6) st.speed = Math.max(0, st.speed - 6.2 * dt);            // pulling back: brake
@@ -138,7 +138,7 @@ export function createPlayer({ camera, dom, world, look, keymap = () => ({ fwd: 
     st.punch = Math.max(0, st.punch - dt * 3.2); st.tuck = Math.max(0, st.tuck - dt * 2.4); st.greet = Math.max(0, st.greet - dt * 1.3); st.dip = Math.max(0, st.dip - dt * 1.5);
     const t = performance.now() / 1000;
     rig.position.copy(pos); rig.rotation.set(0, st.yaw, st.ride ? st.lean : 0, 'YXZ');
-    pose(person, { phase: st.phase, amp: st.amp, run: speed > WALK * 1.2, air: !st.ground && !st.ride, tuck: st.tuck, flat: st.flat, greet: st.greet, wave: st.wave, ride: st.ride ? st.crank : null, carry: st.carry, punch: st.punch, sip: st.sip, t });
+    pose(person, { phase: st.phase, amp: st.amp, run: speed > WALK * 1.2 && !st.ride, air: !st.ground && !st.ride, tuck: st.tuck, flat: st.flat, greet: st.greet, wave: st.wave, ride: st.ride && !st.ride.stand ? st.crank : null, carry: st.carry, punch: st.punch, sip: st.sip, t });
 
     // camera
     person.body.position.y -= st.dip * 0.24; person.limbs.shinL.rotation.x -= st.dip * 0.7; person.limbs.shinR.rotation.x -= st.dip * 0.7; person.limbs.legL.rotation.x += st.dip * 0.5; person.limbs.legR.rotation.x += st.dip * 0.5; // knees take the landing

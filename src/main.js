@@ -24,6 +24,7 @@ import { installDebug } from './debug.js';
 import { createHeat } from './heat.js';
 import { tap } from './tap.js';
 import { createRooms } from './rooms.js';
+import { createLife } from './life.js';
 import { clock, setTime, tickLook } from './look.js';
 import { toPts, inside, area } from './geom.js';
 
@@ -37,8 +38,9 @@ if (coarse) document.body.classList.add('touch'); // the phone layout hangs off 
 
 const saved = (() => { try { return JSON.parse(localStorage.getItem('nyudc') || '{}'); } catch { return {}; } })();
 const opts = { camera: 'auto', shadows: !coarse, sound: true, street: true, flow: true, mini: true, ...saved };
-opts.keys = { fwd: 'KeyW', back: 'KeyS', left: 'KeyA', right: 'KeyD', run: 'ShiftLeft', jump: 'Space', use: 'KeyE', hit: 'KeyF', alt: 'KeyG', drink: 'KeyQ', drop: 'KeyR', cam: 'KeyV', map: 'KeyM', chat: 'Enter', ...(saved.keys || {}) };
-if (saved.keys && !saved.keys.alt) opts.keys.alt = ['KeyG', 'KeyB', 'KeyH', 'KeyT', 'KeyY'].find(c => !Object.values(saved.keys).includes(c)) || 'KeyG'; // keys chosen before this one existed keep their meaning: the new one takes a free key
+opts.keys = { fwd: 'KeyW', back: 'KeyS', left: 'KeyA', right: 'KeyD', run: 'ShiftLeft', jump: 'Space', use: 'KeyE', hit: 'KeyF', alt: 'KeyG', phone: 'KeyX', drink: 'KeyQ', drop: 'KeyR', cam: 'KeyV', map: 'KeyM', chat: 'Enter', ...(saved.keys || {}) };
+if (saved.keys && !saved.keys.alt) opts.keys.alt = ['KeyG', 'KeyB', 'KeyH', 'KeyT', 'KeyY'].find(c => !Object.values(saved.keys).includes(c)) || 'KeyG';
+if (saved.keys && !saved.keys.phone) opts.keys.phone = ['KeyX', 'KeyC', 'KeyZ', 'KeyN', 'KeyU'].find(c => !Object.values(opts.keys).filter((v, i) => Object.keys(opts.keys)[i] !== 'phone').includes(c)) || 'KeyX'; // keys chosen before this one existed keep their meaning: the new one takes a free key
 const save = () => { try { localStorage.setItem('nyudc', JSON.stringify(opts)); } catch { /* private mode */ } };
 
 async function load(name) {
@@ -124,8 +126,10 @@ async function main() {
   };
   const action = () => { // what E would do right now: [label, function]
     if (busy) return null;
-    if (player.state.ride) return ['Get off the bike', () => { street.dismount(player); audio.tick(300); }, false, 'Get off'];
+    if (player.state.ride) return [`Get off the ${player.state.ride.kind || 'bike'}`, () => { street.dismount(player); audio.tick(300); }, false, 'Get off'];
     const bike = !held && !where.inside && street.nearBike(player.pos);
+    if (bike && bike.kind === 'scooter') return ['Ride the scooter', () => { street.mount(bike, player); audio.tick(900); toast(document.body.classList.contains('touch') ? 'Push the stick to go, all the way to go faster. Use steps off.' : 'W to go, Shift to go faster, E steps off.'); }, false, 'Ride'];
+    const metro = !held && life && life.use(player.pos, where); if (metro) return metro;
     if (bike) return ['Ride the bike', () => { street.mount(bike, player); audio.bell(); toast(document.body.classList.contains('touch') ? 'Push the stick to pedal, all the way to go faster. Hit rings the bell, Use gets off.' : 'W to pedal, Shift to go faster, F rings the bell, E gets off.'); }, false, 'Ride'];
     if (shop && world.inShop(player.pos) && Math.hypot(player.pos.x - shop.till[0], player.pos.z - shop.till[1]) < 1.7) return ['Order at the counter', () => order(), false, 'Order'];
     // someone you have walked straight up to comes before anything else that happens to be there: an elevator, a door to knock on, a notice board
@@ -179,7 +183,7 @@ async function main() {
       player.rig.add(m.mesh); m.mesh.position.set(0, 2.06, 0.1); m.mesh.rotation.set(0, 0, 0); m.held = true; held = m; player.state.carry = true; player.state.slow = 0.8;
       if (m.slot) { const woke = people.bedTaken(m.slot); m.slot.m = null; m.slot = null; if (woke) bark(woke.p.name, woke.line, woke.p.voice); } // its frame is empty now, and so is whoever was asleep on it
       if (m.home) { const home = m.home; m.home = null; tween(1.4, () => {}).then(() => { interior.addSpare(8, ...home); if (!stashTold) { stashTold = true; toast('The pile on the 9th floor never gets smaller. Nobody knows why.'); } }); } // the 9th-floor stash refills itself: infinite mattresses
-      if (!m.taken) { m.taken = true; stolen++; $('stat-beds').textContent = stolen; $('stats').classList.add('on'); toast(stolen === 1 ? 'One mattress, liberated.' : `${stolen} mattresses. Someone is sleeping on the floor tonight.`); }
+      if (!m.taken) { m.taken = true; stolen++; emit('mattress', stolen); $('stat-beds').textContent = stolen; $('stats').classList.add('on'); toast(stolen === 1 ? 'One mattress, liberated.' : `${stolen} mattresses. Someone is sleeping on the floor tonight.`); }
       audio.tick(300); return true;
     }
   };
@@ -336,7 +340,7 @@ async function main() {
   };
   async function talk(p, script) { // script: for tests, the option numbers to pick
     if (busy) return;
-    endBark(); setRows(4); people.wake(p);
+    endBark(); setRows(4); people.wake(p); emit('talk', p);
     hold(); document.exitPointerLock?.(); p.talking = true; talking = true; people.face(p, player.pos);
     const aim = Math.atan2(-(p.g.position.x + nyu.centre[0] - player.pos.x), -(p.g.position.z + nyu.centre[1] - player.pos.z)), from = player.state.camYaw;
     const view = aim + 0.42, pitch0 = player.state.camPitch; // over the shoulder, a little from above, so both of you are in frame
@@ -361,7 +365,8 @@ async function main() {
   }
   // ---- trouble. A hit that someone saw brings the nearest person who can do something about it over for a word:
   // apologise, lie, blame your roommate, or run. Write-ups add up (heat.js); at three you are walked out.
-  const heat = createHeat({ onChange: n => { $('stat-heat').textContent = '▮'.repeat(n) + '▯'.repeat(3 - n); if (n) { $('stat-heat-wrap').hidden = false; $('stats').classList.add('on'); } } });
+  let stars = 0;
+  const heat = createHeat({ onChange: n => { $('stat-heat').textContent = '★'.repeat(n) + '☆'.repeat(3 - n); const more = n > stars; stars = n; if (more) emit('heat', n); if (n) { $('stat-heat-wrap').hidden = false; $('stats').classList.add('on'); } } });
   let confronting = false, confronts = 0, escorting = false;
   function hitSeen(p) {
     if (heat.muted || escorting) return;
@@ -411,7 +416,7 @@ async function main() {
     if (held) { loose.add(held.mesh); held.mesh.position.set(player.pos.x, player.pos.y + 0.11, player.pos.z); held.mesh.rotation.set(0, 0, 0); held.held = false; held = null; player.state.carry = false; player.state.slow = 1; } // what you were carrying stays where you stood
     await tween(1.4, () => {});
     endDrop(); spawn(); for (const g of doors) { g.broken = false; g.mesh.visible = true; }
-    heat.reset(); opts.escorts = (opts.escorts || 0) + 1; save();
+    heat.reset(); opts.escorts = (opts.escorts || 0) + 1; save(); emit('escorted');
     await tween(0.5, () => {}); body.classList.remove('ko'); release(); escorting = false;
     toast(`Escorted out. That makes ${opts.escorts}.`);
   }
@@ -438,7 +443,7 @@ async function main() {
       await line(any([`One ${name}, coming right up. That's $${price}.`, `${name[0].toUpperCase() + name.slice(1)}. Good choice. $${price}, and give me a minute.`, `$${price} for the ${name}. It's going in the oven now.`]), 0.5);
       subWho.textContent = ''; subLine.textContent = '· · ·'; audio.hum(1.8); await tween(1.9, () => {});
       audio.ding(); await line(any(["Order up. Careful, it's hot.", 'Here you go. See you tomorrow, probably.', 'All yours. Tell your roommates we said hi.']), 1.1);
-      vend.give({ name, col, shape: 'slice', fx: 'pizza' });
+      vend.give({ name, col, shape: 'slice', fx: 'pizza' }); emit('pizza');
     } else await line(any(['No problem. We are open late.', 'Sure. You know where to find us.']), 0.9);
     body.classList.remove('talking'); optsEl.classList.remove('on'); talking = false; release();
     if (o.item) toast(`You have ${o.item[2]}. ${document.body.classList.contains('touch') ? 'Tap it to eat' : 'Press Q to eat'}.`);
@@ -462,22 +467,23 @@ async function main() {
   };
   const tUse = $('t-use'), tHit = $('t-hit');
   // the second thing you can do where you stand, beside Use: the friendly one. [label, function, short verb]
+  let life = null; const emit = (...a) => { if (life) life.emit(...a); };
   const altAction = () => {
     if (busy || talking || mode !== 'play' || player.state.ride) return null;
     const who = where.inside && people.near(player.pos, where.level);
     if (who && who.asleep) return null; // let them sleep
     if (who) { const bump = who.role === 'peer' || who.role === 'maker'; return [bump ? `Fist bump ${who.name}` : `Wave to ${who.name}`, () => {
-      const g = people.greet(who, ctx(), player.pos); player.state.greet = 1; player.state.wave = !bump;
+      const g = people.greet(who, ctx(), player.pos); player.state.greet = 1; player.state.wave = !bump; emit('greet', who, g.kind);
       player.state.yaw = Math.atan2(-(who.g.position.x + nyu.centre[0] - player.pos.x), -(who.g.position.z + nyu.centre[1] - player.pos.z));
       if (g.kind === 'bump') audio.thud(); else audio.tick(g.kind === 'wave' ? 620 : 240); bark(who.name, g.line, who.voice);
     }, bump ? 'Bump' : 'Wave']; }
-    return rooms?.alt(player.pos, where) || null;
+    return rooms?.alt(player.pos, where) || life?.alt(player.pos, where) || null;
   };
   const doAlt = () => { altAction()?.[1](); };
   let rooms = null;
   // time passing all at once (a nap, an hour of study): the sky moves, and so does everything that was counting: the Domino's ban, the wash
   const skip = hours => { setTime((clock.hour + hours) % 24); banLeft = Math.max(0, banLeft - hours * 50); rooms.update(hours * 50); };
-  rooms = createRooms({ interior, people, player, origin: nyu.centre, audio, toast, bark, tween, say, choose, staged, hold, release, heat, vend, opts, save, where: () => where, skip, keys: () => opts.keys,
+  rooms = createRooms({ interior, people, player, origin: nyu.centre, audio, toast, bark, tween, say, choose, staged, hold, release, heat, vend, opts, save, where: () => where, skip, keys: () => opts.keys, emit, grade: g => (g === 1 && life && life.rep.get('prof') >= 3 ? 3 : g),
     onGpa: g => { if (!g.n) return; $('stat-gpa').textContent = g.value.toFixed(1); $('stat-gpa-wrap').hidden = false; $('stats').classList.add('on'); } });
   // what a swing would land on, in the order it is tried: a person, the clerk over the counter, glass, the bag, a vending machine
   const facing = (x, z, reach) => { const dx = x - player.pos.x, dz = z - player.pos.z, d = Math.hypot(dx, dz); return d < reach && (d < 0.7 || (dx * player.fwd.x + dz * player.fwd.z) / d > 0.25); };
@@ -489,7 +495,7 @@ async function main() {
     if (busy || talking || mode !== 'play') return null;
     if (player.state.ride) { audio.bell(); return 'bell'; }
     const p = hitTarget();
-    if (p) { const c = ctx(); player.state.punch = 1; audio.thud(); bark(p.name, people.hit(p, c, player.pos), p.voice); if (!c.carrying) hitSeen(p); return 'person'; }
+    if (p) { const c = ctx(); player.state.punch = 1; audio.thud(); bark(p.name, people.hit(p, c, player.pos), p.voice); if (!c.carrying) { emit('hit', p); hitSeen(p); } return 'person'; }
     if (clerkNear()) { player.state.punch = 1; audio.thud(); banLeft = 50; bark("Domino's", "You're banned. For one hour.", 205); return 'clerk'; }
     if (rooms.hit(player.pos, where)) { player.state.punch = 1; audio.thud(); return 'printer'; }
     const w = passer(); if (w) { player.state.punch = 1; audio.thud(); street.hit(w, player.pos); bark('Passer-by', any(PASSER), 170 + Math.random() * 110); return 'passer'; }
@@ -545,7 +551,7 @@ async function main() {
     const fc = window.toolkit?.freeCam;
     if (fc) { camera.position.set(...fc.pos); camera.lookAt(...fc.at); }
     where = interior.update(player.pos, Math.min(dt, 0.05));
-    runTweens(Math.min(dt, 0.05)); vend.update(); people.update(Math.min(dt, 0.05), player.pos, where.inside ? where.level : -99, mode !== 'play' ? 'gone' : busy || talking || menu.open ? 'busy' : 'free'); if (mode === 'play') { heat.tick(dt); rooms.update(dt); }
+    runTweens(Math.min(dt, 0.05)); vend.update(); people.update(Math.min(dt, 0.05), player.pos, where.inside ? where.level : -99, mode !== 'play' ? 'gone' : busy || talking || menu.open ? 'busy' : 'free'); if (mode === 'play') { heat.tick(dt); rooms.update(dt); life.update(dt); }
     // Three write-ups means the door, but only once you are free to be walked to it: never in the middle of a conversation, a panel, or an elevator ride.
     if (heat.n >= 3 && !escorting && !confronting && !busy && !talking && !player.state.auto && !menu.open && mode === 'play') escort();
     street.update(Math.min(dt, 0.05), player.pos, !where.inside || where.level === 0 || where.level === 2, world, () => audio.clatter());
@@ -561,7 +567,7 @@ async function main() {
     sky.update(camera.position); trees.update(camera.position);
     shadows.update(mode === 'title' ? look : player.pos);
     place(performance.now());
-    if (mode === 'play' && opts.mini) minimap.draw(player.pos, player.state.camYaw, player.state.yaw, performance.now());
+    if (mode === 'play' && opts.mini) minimap.draw(player.pos, player.state.camYaw, player.state.yaw, performance.now(), life.mark);
     renderer.render(scene, camera);
   };
 
@@ -598,6 +604,7 @@ async function main() {
     else if (e.code === K.drink) vend.consume();
     else if (e.code === K.drop) doDrop();
     else if (e.code === K.alt) doAlt();
+    else if (e.code === K.phone) life.phone.open();
     else if (e.code === K.cam) cycle();
     else if (e.code === K.chat) { e.preventDefault(); openChat(); }
     else if (e.code === 'KeyP') openMenu();
@@ -643,8 +650,8 @@ async function main() {
   $('b-online').addEventListener('click', () => { play(); toast('Going online. Anyone else playing right now will appear as they connect.'); goOnline(); });
 
   // ---- keys you can change, the minimap and full map, settings tabs, campus chat
-  const KEYS0 = { fwd: 'KeyW', back: 'KeyS', left: 'KeyA', right: 'KeyD', run: 'ShiftLeft', jump: 'Space', use: 'KeyE', hit: 'KeyF', alt: 'KeyG', drink: 'KeyQ', drop: 'KeyR', cam: 'KeyV', map: 'KeyM', chat: 'Enter' };
-  const KEY_ROWS = [['Move', ['fwd', 'Forward'], ['back', 'Back'], ['left', 'Left'], ['right', 'Right'], ['run', 'Run'], ['jump', 'Jump']], ['Do', ['use', 'Use, talk, ride'], ['hit', 'Hit, ring the bell'], ['alt', 'Fist bump, wave, nap'], ['drink', 'Drink or eat'], ['drop', 'Drop what you carry']], ['Camera', ['cam', 'Next view']], ['World', ['map', 'Open map']], ['Online', ['chat', 'Campus chat']]];
+  const KEYS0 = { fwd: 'KeyW', back: 'KeyS', left: 'KeyA', right: 'KeyD', run: 'ShiftLeft', jump: 'Space', use: 'KeyE', hit: 'KeyF', alt: 'KeyG', phone: 'KeyX', drink: 'KeyQ', drop: 'KeyR', cam: 'KeyV', map: 'KeyM', chat: 'Enter' };
+  const KEY_ROWS = [['Move', ['fwd', 'Forward'], ['back', 'Back'], ['left', 'Left'], ['right', 'Right'], ['run', 'Run'], ['jump', 'Jump']], ['Do', ['use', 'Use, talk, ride'], ['hit', 'Hit, ring the bell'], ['alt', 'Fist bump, wave, nap, throw'], ['phone', 'Phone'], ['drink', 'Drink or eat'], ['drop', 'Drop what you carry']], ['Camera', ['cam', 'Next view']], ['World', ['map', 'Open map']], ['Online', ['chat', 'Campus chat']]];
   const keyName = c => ({ ShiftLeft: 'L Shift', ShiftRight: 'R Shift', ControlLeft: 'L Ctrl', AltLeft: 'L Alt', Space: 'Space', Enter: 'Enter', Backquote: '`', Slash: '/', ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→' }[c] || c.replace(/^Key|^Digit/, ''));
   const showKeys = () => {
     $('m-keys').innerHTML = KEY_ROWS.map(([title, ...rows]) => `<h3>${title}</h3>` + rows.map(([act, label]) => `<div class="key"><span>${label}</span><button data-act="${act}">${keyName(opts.keys[act])}</button></div>`).join('')).join('');
@@ -711,6 +718,10 @@ async function main() {
   $('chat-open').addEventListener('click', openChat); tap(tChat, openChat); tap($('chat-go'), connectChat);
   tap($('gear'), () => openMenu());
 
+  // ---- the phone and everything that lives in it (life.js): made last, because it needs a handle on nearly everything above
+  life = createLife({ scene, data, people, player, interior, origin: nyu.centre, front: nyu.front, audio, toast, bark, tween, hold, release, heat, vend, opts, save, where: () => where, rooms, confront, ask, staged, choose,
+    isBusy: () => busy || talking || mode !== 'play' || menu.open, isBuilding: (x, z) => rings.some(b => inside(b.rings, x, z)) || interior.isInside({ x, z }), skip, openMap: () => toggleMap(), addGrade: g => rooms.addGrade(g),
+    snap: () => { renderer.render(scene, camera); return canvas.toDataURL('image/jpeg', 0.72); } });
   // settings controls
   const seg = [...document.querySelectorAll('#m-cam button')];
   function setCam(v) { opts.camera = player.state.mode = v; seg.forEach(b => b.setAttribute('aria-pressed', b.dataset.v === v)); save(); }
@@ -725,7 +736,7 @@ async function main() {
 
   const info = { traffic: traffic.count, cars: cars.count, buildings: buildings.stats, trees: trees.stats, lamps: ground.lamps.length, panes: panes.length };
   installDebug({ renderer, frame, player, heightAt, info });
-  Object.assign(window.toolkit, { nyu, THREE, takeMattress, dropHeld: () => doDrop(), rooms, clock, gpa: () => rooms.gpa(), altAction, heat, confront, confronts: () => confronts, escorts: () => opts.escorts || 0, hitAnything, ban: () => banLeft, bark, nyuId: NYU_ID, camera, buildings, endDrop, toast, chatLine, fakeOnline: () => { online ||= { count: 1, say: t => chatLine(cleanLook(opts.look).name, t, true), update() {}, relook() {}, leave() {} }; $('chat-n').textContent = 1; }, press: id => ({ 't-use': doUse, 't-hit': doHit, 't-drop': doDrop, 't-jump': () => player.jump() })[id]?.(), glass, setTime, play, panes, interior, world, action, useLift, vend, people, talk, order, street, shop, drop: () => drop, state: () => mode });
+  Object.assign(window.toolkit, { nyu, life, audio, THREE, takeMattress, dropHeld: () => doDrop(), rooms, clock, gpa: () => rooms.gpa(), altAction, heat, confront, confronts: () => confronts, escorts: () => opts.escorts || 0, hitAnything, ban: () => banLeft, bark, nyuId: NYU_ID, camera, buildings, endDrop, toast, chatLine, fakeOnline: () => { online ||= { count: 1, say: t => chatLine(cleanLook(opts.look).name, t, true), update() {}, relook() {}, leave() {} }; $('chat-n').textContent = 1; }, press: id => ({ 't-use': doUse, 't-hit': doHit, 't-drop': doDrop, 't-jump': () => player.jump() })[id]?.(), glass, setTime, play, panes, interior, world, action, useLift, vend, people, talk, order, street, shop, drop: () => drop, state: () => mode });
 
   let last = performance.now();
   renderer.setAnimationLoop(t => { frame(Math.min(0.1, (t - last) / 1000)); last = t; });

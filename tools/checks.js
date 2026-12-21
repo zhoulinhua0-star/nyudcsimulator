@@ -23,6 +23,7 @@ export const fresh = async () => {
   document.body.classList.add('touch');
   if (T().state() !== 'play') { T().play(); T().step(70); } // and let the camera finish coming down from the title flyover
   if (T().heat) { T().heat.muted = true; T().heat.reset(); }
+  if (T().life) { T().life.reset(); T().life.auto = false; if (T().player.state.ride) T().street.dismount(T().player); } // nobody's opinion of you, no jobs, and no being hunted, left over from another check
   { const st = T().player.state; st.jumpBoost = 1; st.boost = 1; st.carry = false; st.slow = 1; } // no energy drink left over from an earlier check
   if (T().people.roll) { for (const p of T().people.people) if (p.resident) { p.grudge = 0; p.talking = false; } const real = Math.random; Math.random = () => 0.9; try { T().people.roll(14); } finally { Math.random = real; } } // the dorm residents all out, so that who happens to be home does not decide a check (the dorm group sets its own night and day)
   street(); await settle();
@@ -830,7 +831,7 @@ check('dorm', 'the pictures on the dorm walls are real paintings, hung clear of 
 });
 
 // ---- campus life: the phone, jobs, the wanted level, wheels, earbuds, reputation, the school day, pranks
-const Lf = () => T().life, life0 = async () => { await quiet(); everyoneOut(); Lf().reset(); T().heat.muted = false; T().heat.reset(); };
+const Lf = () => T().life, life0 = async () => { await quiet(); if (T().player.state.ride) T().street.dismount(T().player); everyoneOut(); Lf().reset(); Lf().auto = true; T().heat.muted = false; T().heat.reset(); street(); T().step(3); };
 check('life', 'the phone opens from its button and its key, holds you while it is open, and has its five pages', async () => {
   await life0(); $('t-phone').click(); await sleep(30); const open = $('phone').open, busy = document.body.classList.contains('busy'), tabs = [...$('phone').querySelectorAll('[data-page]')].map(b => b.dataset.page);
   for (const b of $('phone').querySelectorAll('[data-page]')) { b.click(); await sleep(0); if (!$('phone-body').textContent.trim()) return `the ${b.dataset.page} page is empty`; }
@@ -861,7 +862,8 @@ check('life', 'two stars: an RLA who sees you comes for you unasked; out of sigh
 check('life', 'a scooter on L Street: you stand on it, it is quicker than a bike, and you can step off', async () => {
   await life0(); const P = T().player, sc = T().street.bikes.find(b => b.kind === 'scooter'); if (!sc) return 'no scooter'; P.go(sc.g.position.x + 0.9, sc.g.position.z, 0.1); T().step(3); const a = T().action(); if (!a) return 'nothing on Use'; a[1](); T().step(3);
   const riding = P.state.ride === sc; T().look(-Math.PI / 2, -0.1); key('keydown', 'KeyW'); key('keydown', 'ShiftLeft'); let top = 0; for (let f = 0; f < 240; f++) { T().step(1); top = Math.max(top, P.state.speed); } key('keyup', 'KeyW'); key('keyup', 'ShiftLeft');
-  T().action()[1](); T().step(5); return (a[3] === 'Ride' && /scooter/i.test(a[0]) && riding && top > 10.6 && !P.state.ride) || `Use "${a[0]}", riding ${riding}, top speed ${top.toFixed(1)}, off ${!P.state.ride}`;
+  if (P.state.ride) T().action()[1](); T().step(5); return (a[3] === 'Ride' && /scooter/i.test(a[0]) && riding && top > 10.6 && !P.state.ride) // (at that speed it may already have thrown you off into something)
+    || `Use "${a[0]}", riding ${riding}, top speed ${top.toFixed(1)}, off ${!P.state.ride}`;
 });
 check('life', 'the Metro: from the sign on L Street to a square and home again from the phone, never into a building', async () => {
   await life0(); const P = T().player, m = Lf().metro, { inside } = await import('/src/geom.js'); P.go(m.sign.x + 1.0, m.sign.z + 0.6, 0.1); T().step(3); const a = T().action(), bad = [];
@@ -879,9 +881,9 @@ check('life', 'reputation: a hit costs you with that group, a fist bump earns it
   return (hitProf === -1 && bumped > 0 && inPool(p, 'warm', warm) && g.kind === 'left') || `prof after a hit ${hitProf}, students after a bump ${bumped}, warm greeting "${warm}", disliked bump ${g.kind}`;
 });
 check('life', 'a school day: the bell before class, on time counts, a miss costs a grade and an email, and a report card at ten', async () => {
-  await life0(); const D = Lf().day, g0 = T().gpa().n, m0 = Lf().messages.length; D.advance(9.0, 9.3); const bell = /Global Works/.test($('toast').textContent), goal = Lf().jobs.active && Lf().jobs.active.id === 'late';
-  Lf().emit('class', { id: 'cheng', grade: 4 }); const on = D.today.cheng === 'attended'; D.advance(9.3, 12.0); const missed = D.today.rubin === 'missed', email = Lf().messages.length > m0 && /Rubin/.test(Lf().messages.at(-1).from), cost = T().gpa().n > g0 || T().gpa().n === 12;
-  D.advance(21.5, 22.1); await sleep(50); const card = shown('report') && $('report').textContent; D.advance(23.5, 0.5); const fresh_ = !D.today.cheng;
+  await life0(); const D = Lf().day, g0 = T().gpa().n, m0 = Lf().messages.length; D.advance(8.0, 8.6); const bell = /Global Works/.test($('toast').textContent), goal = Lf().jobs.active && Lf().jobs.active.id === 'late';
+  Lf().emit('class', { id: 'cheng', grade: 4 }); const on = D.today.cheng === 'attended'; D.advance(8.6, 12.2); const missed = D.today.rubin === 'missed', email = Lf().messages.length > m0 && Lf().messages.some(m => /Rubin/.test(m.from)), cost = T().gpa().n > g0 || T().gpa().n === 12;
+  D.advance(21.5, 22.1); const card = $('report').classList.contains('on') && $('report').textContent; D.advance(23.5, 0.5); const fresh_ = !D.today.cheng;
   return (bell && goal && on && missed && email && cost && card && /1 of 4|1 \/ 4/.test(card) && fresh_) || `bell ${bell}, job ${goal}, attended ${on}, missed ${missed}, email ${email}, grade ${cost}, card "${card}", new day ${fresh_}`;
 });
 check('life', 'a water balloon: filled at a basin, thrown from the second button, and it lands on them', async () => {

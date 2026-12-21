@@ -8,6 +8,7 @@ export function createHeat({ onChange } = {}) {
     get n() { return n; },
     add(k) { if (this.muted) return n; quiet = 0; set(n + k); return n; },
     tick(dt) { if (!n) return; quiet += dt; if (quiet >= 300) { quiet = 0; set(n - 1); } },
+    cool() { quiet = 0; set(n - 1); }, // one star gone: they have stopped looking
     reset() { quiet = 0; set(0); },
   };
 }

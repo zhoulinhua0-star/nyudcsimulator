@@ -100,6 +100,8 @@ export function createVending({ group, floorY, frontZ, origin, player, audio, to
   return {
     near, consume, get holding() { return have.length; },
     give(it) { have.push(it); show(); },
+    has: fx => have.some(it => it.fx === fx), // is there one of these in your hands (a pizza, say)
+    take(fx) { const k = have.findIndex(it => it.fx === fx); if (k < 0) return null; const it = have.splice(k, 1)[0]; show(); return it; }, // and hand it to someone
     // hit the machine: one time in six it gives something up
     hit(m) {
       if (Math.random() >= 1 / 6) { toast('It kept your dollar and your dignity.'); return false; }
