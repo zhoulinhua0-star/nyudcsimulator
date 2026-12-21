@@ -143,6 +143,15 @@ Sound, Online (status, go online or leave). Campus chat (Enter) reaches everyone
 log and a bubble over the speaker; offline it offers to connect. Chat text is length-limited and always rendered as
 plain text.
 
+The Mattress Drop (chosen by the student over an incident report or a hoodie glide): nobody dies. Leave by a
+window and the fall runs in slow motion with a tumble. Land on mattresses (carried, or thrown down first; a bigger
+pile bounces you higher) and you bounce; land on the pavement and you lie there, get up, and limp for a few
+seconds. A scorecard slides in with three judges (height, style, landing), a total, a verdict and a personal best.
+Mattresses, lots of them: about 130 in the building, including a stash of forty-odd on the 9th floor in piles and
+stood against the walls, and spares propped in the dorm common rooms, as in the student's photos. They stack flat
+on each other, and a mattress thrown through a broken window falls to the street and clears the balcony.
+A broken Domino's window can be stepped through.
+
 Mechanics built: breakable glass on every street-front pane (break out of a dorm room and you fall to L Street),
 mattresses you can carry anywhere, the punching bag, elevators to every floor.
 Left out on purpose: instructors' names on whiteboards (real people, public site). Course names only.

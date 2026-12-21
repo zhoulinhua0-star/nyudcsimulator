@@ -96,8 +96,10 @@ export function buildInterior({ nyu, panes }) {
       for (const [dx, dz] of [[0.02, 0.04], [0.87, 0.04], [0.02, 1.9], [0.87, 1.9]]) b(x + dx, 0, z + dz, x + dx + 0.06, 0.29, z + dz + 0.06, '#8b9198');
       for (let k = 1; k < 8; k++) b(x + 0.04, 0.35, z + k * 0.25, x + 0.91, 0.356, z + k * 0.25 + 0.02, '#c9ced3');
       const mesh = new THREE.Mesh(mattressGeo, mat); mesh.position.set(x + 0.475, L.y + 0.46, z + 1.0); mesh.rotation.y = headNorth ? 0 : Math.PI; mesh.layers.set(NO_CAST);
-      L.group.add(mesh); mattresses.push({ mesh, level: i, taken: false, held: false });
+      mesh.userData.mattress = true; L.group.add(mesh); mattresses.push({ mesh, level: i, taken: false, held: false });
     };
+    // a mattress with no bed under it: flat on a pile, or stood on end against a wall (lean), as they are found in real life
+    const spare = (x, y, z, ry = 0, lean = 0) => { const mesh = new THREE.Mesh(mattressGeo, mat); mesh.position.set(x, L.y + y, z); mesh.rotation.set(lean, ry, 0, 'YXZ'); mesh.layers.set(NO_CAST); mesh.userData.mattress = true; L.group.add(mesh); mattresses.push({ mesh, level: i, taken: false, held: false }); };
     // a bedroom, furnished from photos of the real ones: a bed down each side wall with a grey fabric panel behind it,
     // nightstands under the far wall, then a desk with a tall lit hutch and a mesh chair, then a wooden wardrobe by the door
     const bedroom = (x0, z0, x1, z1, far, n = 2) => {
@@ -176,7 +178,7 @@ export function buildInterior({ nyu, panes }) {
       wz(WELL.x + WELL.h + T / 2, WELL.z - WELL.h, WELL.z + WELL.h, [WELL.z], C.wall, 1.5);
       room('Stairs', -XI, WELL.z - WELL.h, WELL.x + WELL.h, WELL.z + WELL.h);
     }
-    return { L, b, block, wall, wx, wz, furn, room, sign, blob, table, chair, fakeDoor, photos, whiteboard, classroom, toilets, bed, bedroom, kitchenette };
+    return { L, b, block, wall, wx, wz, furn, room, sign, blob, table, chair, fakeDoor, photos, whiteboard, classroom, toilets, bed, bedroom, kitchenette, spare };
   }
 
   // ================================================================================================ B3
@@ -311,7 +313,7 @@ export function buildInterior({ nyu, panes }) {
   }
   // ================================================================================================ dorm floors 4 to 8
   for (let i = 3; i <= 7; i++) {
-    const { L, b, wx, wz, wall, furn, room, blob, table, chair, bedroom, kitchenette } = makeLevel(i, C.carpet);
+    const { L, b, wx, wz, wall, furn, room, blob, table, chair, bedroom, kitchenette, spare } = makeLevel(i, C.carpet);
     const a = 6.3, LX0 = -3.5, LX1 = 2.8, LZ = 4.5, CW = -5.3;
     wall(CORE, 3.6, XI, a, '#d7d3ca'); wall(CORE, -a, XI, -3.6, '#d7d3ca');
     wx(a, -XI, XI, [-6.3, -1.8, 2.5]); wz(-4, a, ZN); wz(0.5, a, ZN); wx(8.8, 0.5, XI, [2.5, 6.6]); wz(4.55, 8.8, ZN);
@@ -325,6 +327,7 @@ export function buildInterior({ nyu, panes }) {
     room('Dorm room 3', -XI, -ZN, -1.5, -a); bedroom(-XI, -ZN, -5.05, -8.8, -1); bedroom(-5.05, -ZN, -1.5, -8.8, -1); kitchenette(-4.6, -1.7, -a - T / 2, -1);
     room('Dorm room 4', -1.5, -ZN, 1.5, -a); bedroom(-1.5, -ZN, 1.5, -a, -1, 1);
     room('Dorm room 5', 1.5, -ZN, XI, -a); bedroom(1.5, -ZN, 5.05, -8.8, -1); bedroom(5.05, -ZN, XI, -8.8, -1); kitchenette(5.9, 8.5, -a - T / 2, -1);
+    spare(-XI + 0.42, 0.95, -5.3, Math.PI / 2, -1.32); if (i % 2) spare(CW + 0.6, 0.95, -a + 0.35, 0, -1.3); // somebody's, propped where it was left
     room('Common room', -XI, -a, CW, a); furn(-XI + 0.05, 0, -3, -XI + 0.95, 0.44, 0.4, '#3f5d7a'); b(-XI + 0.05, 0.44, -3, -XI + 0.28, 0.95, 0.4, '#3f5d7a'); table(-7.6, 2.2, -6.2, 3.6, '#d9d2c2'); chair(-6.9, 1.8, 'n'); chair(-6.9, 4.0, 's');
     // the lounge: Mac and TV on the left as you come in, beanbags ahead, a table in the middle, chairs on the right
     room('Lounge', LX0, -LZ, LX1, LZ);
@@ -338,12 +341,14 @@ export function buildInterior({ nyu, panes }) {
   }
   // ================================================================================================ 9th floor
   {
-    const { L, b, furn, room, sign, blob } = makeLevel(8, C.concrete);
+    const { L, b, furn, room, sign, blob, spare } = makeLevel(8, C.concrete);
     room('The 9th floor', -XI, -ZN, XI, ZN);
     for (const [x, z] of [[-4.3, -8], [-4.3, 8.5], [3, -8], [3, 8.5]]) furn(x - 0.25, 0, z - 0.25, x + 0.25, CH, z + 0.25, '#bdb9b0');
     for (const [x, z, sx, sz] of [[-6, -11, 1.1, 0.7], [1, -12, 0.8, 1.2], [-5.5, 0.5, 0.9, 0.9]]) { blob(x, 0.45, z, sx, 0.5, sz, '#d9d6cc'); L.walls.push([x - sx * 0.8, z - sz * 0.8, x + sx * 0.8, z + sz * 0.8]); }
-    for (let k = 0; k < 7; k++) b(-1.6 + (k % 2) * 0.12, 0.02 + k * 0.21, 10.5 + (k % 3) * 0.1, -0.7 + (k % 2) * 0.12, 0.22 + k * 0.21, 12.44 + (k % 3) * 0.1, k % 2 ? '#1d2738' : '#232f44');
-    L.walls.push([-1.6, 10.5, -0.58, 12.64]);
+    // where the mattresses go: forty-odd of them, in piles by the street windows and stood along the walls. All of them can be carried.
+    for (const [px, pz, n] of [[-1.2, 11.6, 9], [0.1, 12.6, 7], [-2.6, 12.4, 8], [1.6, 11.2, 5], [-4.4, 11.9, 6]]) for (let k = 0; k < n; k++) spare(px + ((k * 37) % 7 - 3) * 0.03, 0.1 + k * 0.2, pz + ((k * 53) % 5 - 2) * 0.04, ((k * 29) % 9 - 4) * 0.05);
+    for (let k = 0; k < 6; k++) spare(-XI + 0.42, 0.95, -6 + k * 1.05, Math.PI / 2, -1.33 + (k % 2) * 0.05);
+    for (let k = 0; k < 4; k++) spare(5.2 + k * 0.28, 0.95, 13.6, 0.1 * k, -1.3);
     b(2.4, 0.95, -3.5, 2.44, 1.05, 3.5, '#f2c40f'); for (const z of [-3.5, 3.5]) b(2.38, 0, z - 0.03, 2.46, 1.05, z + 0.03, C.dark);
     L.walls.push([2.38, -3.53, 2.46, -0.9]); L.walls.push([2.38, 0.9, 2.46, 3.53]);
     sign([{ text: 'FLOOR 9 IS CLOSED' }, { text: 'No students past this point. Yes, you.', font: '500 52px "Avenir Next", Arial, sans-serif' }], 2.6, 0.9, 2.37, 1.75, 0, -Math.PI / 2, { bg: '#f2c40f', fg: '#1c1c1c', font: '700 96px "Avenir Next", Arial, sans-serif' });

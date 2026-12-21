@@ -8,15 +8,18 @@ import { NO_CAST } from './shadows.js';
 export function createWorld({ heightAt, buildings, blockers = [], interior, skipId, shop }) {
   const self = { focus: null, dynamic: [] };
   // the shop (Domino's): through its doorway you are in a room inside another building's footprint
-  const inDoor = (p, pad = 0) => p.x > shop.door[0] + pad && p.x < shop.door[1] - pad, inShop = p => !!shop && p.z > shop.zf - 0.75 && p.z < shop.z1 && p.x > shop.x0 - 0.2 && p.x < shop.x1 + 0.2 && (p.z > shop.zf + 0.3 || inDoor(p));
+  // ways in: the doorway, and any window that has been broken (you step over the sill)
+  const gaps = () => [shop.door, ...shop.panes.filter(g => g.broken).map(g => [g.x0, g.x1])], gapAt = (p, pad = 0) => gaps().find(d => p.x > d[0] + pad && p.x < d[1] - pad);
+  const paneBoxes = () => (shop ? shop.panes.filter(g => !g.broken).map(g => [g.x0 - 0.06, shop.zf - 0.62, g.x1 + 0.06, shop.zf + 0.25]) : []);
+  const inDoor = (p, pad = 0) => !!gapAt(p, pad), inShop = p => !!shop && p.z > shop.zf - 0.75 && p.z < shop.z1 && p.x > shop.x0 - 0.2 && p.x < shop.x1 + 0.2 && (p.z > shop.zf + 0.3 || inDoor(p));
   const shopCollide = (p, R) => {
-    if (p.z < shop.zf + 0.3 + R && inDoor(p)) { p.x = Math.min(Math.max(p.x, shop.door[0] + R), shop.door[1] - R); return; } // in the doorway
+    const d = gapAt(p); if (p.z < shop.zf + 0.3 + R && d) { p.x = Math.min(Math.max(p.x, d[0] + R), d[1] - R); return; } // in the doorway, or climbing through a broken window
     p.z = Math.min(Math.max(p.z, shop.zf + 0.3 + R), shop.z1 - R); p.x = Math.min(Math.max(p.x, shop.x0 + R), shop.x1 - R);
     for (const [x0, z0, x1, z1] of shop.blocks) { const cx = Math.min(Math.max(p.x, x0), x1), cz = Math.min(Math.max(p.z, z0), z1), dx = p.x - cx, dz = p.z - cz, d = Math.hypot(dx, dz); if (d < R && d > 1e-4) { p.x = cx + dx / d * R; p.z = cz + dz / d * R; } }
   };
   const near = (x, z, R) => { const s = new Set(); for (const [a, b] of [[R, R], [-R, R], [R, -R], [-R, -R]]) for (const r of buildings.grid.at(x + a, z + b)) s.add(r); return s; };
   return Object.assign(self, {
-    groundAt: (x, z, y = 0.6) => interior.groundAt(x, z, y) ?? heightAt(x, z),
+    groundAt: (x, z, y = 0.6) => Math.max(self.pile ? self.pile(x, z, y) : -1e9, interior.groundAt(x, z, y) ?? (shop && z > shop.zf - 0.5 && z < shop.zf && x > shop.x0 && x < shop.door[0] - 0.1 ? 0.3 : heightAt(x, z))), // the window sill is a step; a pile of mattresses is a floor
     boom: () => (self.focus && (interior.isInside(self.focus) || (inShop(self.focus) && self.focus.z > shop.zf)) ? 2.5 : null),
     collide(pos, R) {
       for (let pass = 0; pass < 2; pass++) { // twice, so a corner between two buildings settles
@@ -33,7 +36,7 @@ export function createWorld({ heightAt, buildings, blockers = [], interior, skip
           const nx = (pos.x - best[0]) / (d || 1), nz = (pos.z - best[1]) / (d || 1), s = into ? -1 : 1;
           pos.x = best[0] + nx * s * R; pos.z = best[1] + nz * s * R;
         }
-        for (const [x0, z0, x1, z1] of (self.dynamic.length ? blockers.concat(self.dynamic) : blockers)) {
+        for (const [x0, z0, x1, z1] of blockers.concat(self.dynamic, paneBoxes())) {
           const cx = Math.min(Math.max(pos.x, x0), x1), cz = Math.min(Math.max(pos.z, z0), z1), dx = pos.x - cx, dz = pos.z - cz, d = Math.hypot(dx, dz);
           if (d >= R) continue;
           if (d > 1e-4) { pos.x = cx + dx / d * R; pos.z = cz + dz / d * R; }
@@ -170,6 +173,11 @@ export function createAudio() {
       if (!pat) { const o = c.createOscillator(), lfo = c.createOscillator(), lg = c.createGain(), lp = c.createBiquadFilter(), g = c.createGain(); o.type = 'sawtooth'; o.frequency.value = 960; lfo.frequency.value = 0.31; lg.gain.value = 340; lp.type = 'lowpass'; lp.frequency.value = 2400; g.gain.value = 0;
         lfo.connect(lg).connect(o.frequency); o.connect(lp).connect(g).connect(cityGain); o.start(); lfo.start(); pat = g; }
       const live = c.currentTime < patUntil; pat.gain.setTargetAtTime(live && dist < 240 ? 0.11 * Math.pow(1 - dist / 240, 2) : 0, c.currentTime, 0.25); return live;
+    },
+    boing() { // a mattress taking the landing
+      const c = ready(); if (!c) return;
+      const t = c.currentTime, o = c.createOscillator(), g = c.createGain(); o.type = 'sine'; o.frequency.setValueAtTime(150, t); o.frequency.exponentialRampToValueAtTime(520, t + 0.12); o.frequency.exponentialRampToValueAtTime(210, t + 0.45);
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.22, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.5); o.connect(g).connect(c.destination); o.start(t); o.stop(t + 0.55);
     },
     bell() { const c = ready(); if (!c) return; const t = c.currentTime; for (const [f, d] of [[2090, 0], [2640, 0.004], [2090, 0.17], [2640, 0.174]]) { const o = c.createOscillator(), g = c.createGain(); o.type = 'sine'; o.frequency.value = f; g.gain.setValueAtTime(0.0001, t + d); g.gain.exponentialRampToValueAtTime(0.09, t + d + 0.004); g.gain.exponentialRampToValueAtTime(0.0001, t + d + 0.5); o.connect(g).connect(c.destination); o.start(t + d); o.stop(t + d + 0.55); } },
     blip(f = 220) { // a syllable of someone talking: no words, just the rhythm of a voice

@@ -91,7 +91,7 @@ async function main() {
   }
   const cars = buildCars(data, (x, z) => rings.some(b => inside(b.rings, x, z)), [[nyu.front[0] - 3, nyu.front[1], nyu.front[0] + 3, nyu.front[1] + 12]], nyu.centre);
   scene.add(cars.mesh);
-  const world = createWorld({ heightAt, buildings, blockers: [...(dominos ? [dominos.blocker] : []), ...street.blockers, ...cars.blockers], interior, skipId: NYU_ID, shop });
+  const world = createWorld({ heightAt, buildings, blockers: [...street.blockers, ...cars.blockers], interior, skipId: NYU_ID, shop });
   const player = createPlayer({ camera, dom: canvas, world, look: saved.look, keymap: () => opts.keys });
   const traffic = buildTraffic(data, nyu.centre); scene.add(traffic.group);
   scene.add(player.rig);
@@ -113,7 +113,7 @@ async function main() {
   const atDoor = () => { const p = player.pos; return doors.some(g => !g.broken) && Math.abs(p.x - nyu.front[0]) < 1.6 && Math.abs(p.z - nyu.front[1]) < 2.0 && p.y < 1; };
   const nearMattress = () => {
     let best = null, bd = 1.8;
-    for (const m of interior.mattresses) { if (m.held || !m.mesh.parent?.visible) continue; m.mesh.getWorldPosition(tmp); const d = Math.hypot(tmp.x - player.pos.x, tmp.z - player.pos.z); if (d < bd && Math.abs(tmp.y - player.pos.y) < 1.4) { bd = d; best = m; } }
+    for (const m of interior.mattresses) { if (m.held || !m.mesh.parent?.visible) continue; m.mesh.getWorldPosition(tmp); const d = Math.hypot(tmp.x - player.pos.x, tmp.z - player.pos.z) - tmp.y * 0.25, dy = tmp.y - player.pos.y; if (d < bd && dy > -0.6 && dy < 2.8) { bd = d; best = m; } } // the top of a pile comes off first
     return best;
   };
   const action = () => { // what E would do right now: [label, function]
@@ -129,9 +129,18 @@ async function main() {
     if (machine && !held) return [`Buy from the ${machine.title} machine`, () => useVend(machine)];
     if (atDoor()) return ['Swipe your card', () => { for (const g of doors) { g.broken = true; g.mesh.visible = false; } audio.ding(); toast('Card accepted. Welcome back.'); }];
     if (held) return ['Put the mattress down', () => {
-      const m = held, yaw = player.state.yaw, x = player.pos.x - Math.sin(yaw) * 1.25, z = player.pos.z - Math.cos(yaw) * 1.25, y = world.groundAt(x, z, player.pos.y + 0.3) + 0.11;
+      const m = held, yaw = player.state.yaw, at = d => [player.pos.x - Math.sin(yaw) * d, player.pos.z - Math.cos(yaw) * d];
+      let [x, z] = at(1.25);
+      if (where.inside && !interior.isInside({ x, z })) { // putting it down would put it through the outside wall
+        const open = panes.some(g => g.level === where.level && g.broken && x > g.x0 && x < g.x1);
+        [x, z] = at(open ? 2.9 : 0.45); // through a broken window it is a throw, and clears the balcony; against glass it stays in the room
+      }
+      const y = world.groundAt(x, z, player.pos.y + 0.3) + 0.11;
       const inside = interior.isInside({ x, z }), parent = inside ? interior.levels[interior.levelOf(y)].group : loose;
       parent.add(m.mesh); m.mesh.position.set(inside ? x - nyu.centre[0] : x, y, inside ? z - nyu.centre[1] : z); m.mesh.rotation.set(0, yaw, 0);
+      const pile = parent.children.filter(o => o !== m.mesh && o.userData.mattress && Math.hypot(o.position.x - m.mesh.position.x, o.position.z - m.mesh.position.z) < 0.9 && Math.abs(o.position.y - y) < 5).map(o => o.position.y + 0.21); m.mesh.position.y = Math.max(y, ...pile); // it lands flat on whatever is already there
+      const fall = player.pos.y + 1.9 - m.mesh.position.y; // out of a window: it falls, turning over, and hits the street
+      if (fall > 2.5) { const y1 = m.mesh.position.y; tween(Math.sqrt(2 * fall / 9.81), t => { m.mesh.position.y = y1 + fall * (1 - t * t); m.mesh.rotation.x = (1 - t) * 4.2; }, false).then(() => { m.mesh.rotation.x = 0; audio.thud(); }); }
       m.held = false; held = null; player.state.carry = false; player.state.slow = 1; audio.thud();
     }];
     const m = nearMattress();
@@ -191,6 +200,38 @@ async function main() {
     if (to !== where.level || v !== null) toast(to === 8 ? 'Floor 9. You are not supposed to be here.' : `Floor ${label(to)} · ${FLOOR_LIST.find(f => f.i === to).about}`);
   }
   const openLift = () => useLift();
+  // ---- the Mattress Drop. Nobody dies in this building. Leave by a window and time slows, you tumble, and you are
+  // judged. Land on a mattress (carry one, or throw one down first) and you bounce; land on L Street and you lie
+  // there a while, then limp. Either way three judges hold up their cards.
+  let drop = null;
+  const card = $('score'), SAY_GOOD = ['Stuck it. The mattress did all the work.', 'A clean dismount. Housing would like its mattress back.', 'Textbook. Do not put this on your résumé.', 'The mattress tradition finally makes sense.'], SAY_BAD = ['Technically a dismount.', 'The pavement wins on points.', 'Brave. Wrong, but brave.', 'Next time, send a mattress down first.', 'L Street is undefeated.'];
+  const pileUnder = () => (held ? 1 : 0) + loose.children.filter(m => m.userData.mattress && Math.hypot(m.position.x - player.pos.x, m.position.z - player.pos.z) < 1.25 && m.position.y < player.pos.y + 0.6).length, onMattress = () => pileUnder() > 0;
+  // a pile on the street is something to stand on if you come down onto it, and something in the way if you walk into it
+  world.pile = (x, z, y) => { let top = -1e9; for (const m of loose.children) if (m.userData.mattress && Math.abs(m.position.x - x) < 0.7 && Math.abs(m.position.z - z) < 0.7 && m.position.y + 0.1 <= y + 0.55) top = Math.max(top, m.position.y + 0.1); return top; };
+  const dropTick = dt => { // called every frame, before anything moves
+    const st = player.state;
+    if (!drop && !st.ground && st.vy < -4.5 && !where.inside && !busy && !st.ride && player.pos.y - world.groundAt(player.pos.x, player.pos.z, player.pos.y) > 3.5) drop = { top: player.pos.y + st.vy * st.vy / 19.62, t: 0, spin: 0, bounced: false };
+    if (drop && !drop.done) { drop.t += dt; drop.spin += dt * 6.2; st.tumble = drop.spin; }
+  };
+  async function dropLand(v) {
+    const st = player.state, d = drop;
+    const n = pileUnder(); if (n && !d.bounced) { d.bounced = true; d.n = n; st.vy = Math.min(11, v * Math.min(0.78, 0.4 + n * 0.045)); st.ground = false; audio.boing(); return; } // up you go again, higher off a bigger pile
+    d.done = true; st.tumble = 0;
+    const height = Math.max(0, d.top - player.pos.y), floor = label(interior.levelOf(d.top)), spins = d.spin / (Math.PI * 2);
+    const H = Math.min(10, 2 + height / 3.4), S = Math.min(10, 3.5 + spins * 1.1 + (held ? 1.5 : 0)), L = d.bounced ? Math.min(10, 7.6 + d.n * 0.3 + Math.random() * 0.4) : 1 + Math.random() * 1.8, total = H + S + L;
+    opts.best = Math.max(opts.best || 0, total); save();
+    if (!d.bounced) { // the pavement: down, a moment to think about it, up again with a limp
+      hold(); audio.thud(); await tween(0.18, t => { st.lying = t; }); await tween(1.5, () => {}); await tween(0.7, t => { st.lying = 1 - t; }); st.lying = 0; release();
+      st.slow = 0.55; tween(7, () => {}).then(() => { if (!held) st.slow = 1; });
+    } else audio.thud();
+    $('sc-sub').textContent = `${floor}${/^\d/.test(floor) ? ordinal(+floor) : ''} floor · ${height.toFixed(1)} m · ${spins.toFixed(1)} spins${d.bounced ? ` · ${d.n} mattress${d.n > 1 ? 'es' : ''}` : ''}`;
+    [['sc-h', H], ['sc-s', S], ['sc-l', L]].forEach(([id, n]) => { $(id).textContent = n.toFixed(1); });
+    $('sc-total').textContent = total.toFixed(1); $('sc-best').textContent = `Personal best ${opts.best.toFixed(1)}`; $('sc-say').textContent = (d.bounced ? SAY_GOOD : SAY_BAD)[Math.floor(Math.random() * (d.bounced ? SAY_GOOD : SAY_BAD).length)];
+    card.classList.remove('on'); void card.offsetWidth; card.classList.add('on'); audio.ding();
+    drop = null; await tween(7, () => {}); if (!drop) card.classList.remove('on');
+  }
+  const ordinal = n => (n === 1 ? 'st' : n === 2 ? 'nd' : n === 3 ? 'rd' : 'th');
+
   async function knockOut() { // a fall nobody walks away from: everything goes dark, and you come round on the pavement
     hold(); body.classList.add('ko');
     if (held) { loose.add(held.mesh); held.mesh.position.set(player.pos.x, player.pos.y + 0.11, player.pos.z); held.mesh.rotation.set(0, 0, 0); held.held = false; held = null; player.state.carry = false; player.state.slow = 1; }
@@ -334,6 +375,8 @@ async function main() {
     if (camera.fov !== 50) { camera.fov = 50; camera.updateProjectionMatrix(); }
   };
   const frame = dt => {
+    if (drop && !drop.done) dt *= 0.42; // the fall, in slow motion
+    dropTick(dt);
     if (opts.flow) setTime(clock.hour + dt * 24 / 1200); // a full day in 20 minutes
     tickLook();
     if (mode === 'title') { player.update(0.0001); if (customizing) { const p = player.pos; camera.position.set(p.x + 1.15, p.y + 1.35, p.z + 3.1); camera.lookAt(p.x - 0.55, p.y + 1.0, p.z); if (camera.fov !== 42) { camera.fov = 42; camera.updateProjectionMatrix(); } } else fly(dt); }
@@ -350,7 +393,7 @@ async function main() {
     street.update(Math.min(dt, 0.05), player.pos, !where.inside || where.level === 0 || where.level === 2, world, () => audio.clatter());
     if (player.state.impact) { // a landing. A hop is nothing; a storey hurts; several storeys and you wake up outside.
       const v = player.state.impact; player.state.impact = 0; audio.thud();
-      if (v > 13.5 && !busy) knockOut(); else if (v > 7.5) toast('That one went through your knees.');
+      if (drop) dropLand(v); else if (v > 7.5) toast('That one went through your knees.');
     }
     if (player.state.crash) { const v = player.state.crash; player.state.crash = 0; street.dismount(player); player.state.dip = 1; player.vel.multiplyScalar(0.3); audio.thud(); audio.clatter(); toast(`You hit that at ${Math.round(v * 3.6)} km/h. The bike is fine. You are mostly fine.`); }
     audio.city(dt, mode === 'title' ? 0.45 : where.inside ? 0 : world.inShop(player.pos) ? 0.08 : 1, clock.hour); // the city is loud; indoors it is silent
@@ -498,7 +541,7 @@ async function main() {
 
   const info = { traffic: traffic.count, cars: cars.count, buildings: buildings.stats, trees: trees.stats, lamps: ground.lamps.length, panes: panes.length };
   installDebug({ renderer, frame, player, heightAt, info });
-  Object.assign(window.toolkit, { glass, setTime, play, panes, interior, world, action, useLift, vend, people, talk, order, street, shop, state: () => mode });
+  Object.assign(window.toolkit, { glass, setTime, play, panes, interior, world, action, useLift, vend, people, talk, order, street, shop, drop: () => drop, state: () => mode });
 
   let last = performance.now();
   renderer.setAnimationLoop(t => { frame(Math.min(0.1, (t - last) / 1000)); last = t; });

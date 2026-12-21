@@ -147,6 +147,18 @@
   @media (hover: hover) { .key button:hover { background: rgb(255 255 255 / .14); } } .key button.wait { background: rgb(138 63 209 / .6); border-color: #d9b8ff; }
   .note { margin: 12px 0; font-size: 13px; line-height: 1.5; opacity: .66; } .pill.small { height: 42px; width: 100%; font-size: 12px; }
   #map { width: min(92vw, 86dvh, 760px); } #map-canvas { width: 100%; aspect-ratio: 1; border-radius: 14px; display: block; }
+  /* ---- the Drop scorecard: slides in from the right, three judges turn their cards over one after another */
+  #score { position: fixed; right: max(4vw, 18px); top: 50%; translate: 0 -50%; width: min(340px, 88vw); padding: 24px 24px 20px; border-radius: 22px; background: rgb(24 13 40 / .82); border: 1px solid rgb(255 255 255 / .16); backdrop-filter: blur(22px); -webkit-backdrop-filter: blur(22px); pointer-events: none; opacity: 0; transform: translateX(40px); transition: opacity .5s var(--ease), transform .6s var(--ease); }
+  #score.on { opacity: 1; transform: none; }
+  #score h2 { margin: 0; font-weight: 300; font-size: 26px; letter-spacing: .3em; text-transform: uppercase; } #sc-sub { margin: 6px 0 18px; font-size: 12px; letter-spacing: .16em; text-transform: uppercase; opacity: .62; }
+  .judges { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; perspective: 600px; }
+  .judges div { display: grid; justify-items: center; gap: 3px; padding: 14px 6px 10px; border-radius: 14px; background: rgb(255 255 255 / .07); border: 1px solid rgb(255 255 255 / .12); opacity: 0; }
+  #score.on .judges div { animation: flip .55s var(--ease) both; } #score.on .judges div:nth-child(1) { animation-delay: .35s; } #score.on .judges div:nth-child(2) { animation-delay: .6s; } #score.on .judges div:nth-child(3) { animation-delay: .85s; }
+  @keyframes flip { from { opacity: 0; transform: rotateX(-88deg) translateY(10px); } to { opacity: 1; transform: none; } }
+  .judges b { font-size: 30px; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1; } .judges span { font-size: 12px; letter-spacing: .18em; text-transform: uppercase; opacity: .8; } .judges i { font-style: normal; font-size: 12px; opacity: .5; }
+  #score .total { display: flex; justify-content: space-between; align-items: baseline; margin: 18px 0 8px; padding-top: 14px; border-top: 1px solid rgb(255 255 255 / .14); } #score .total span { font-size: 12px; letter-spacing: .3em; text-transform: uppercase; opacity: .62; } #score .total b { font-size: 40px; font-weight: 300; font-variant-numeric: tabular-nums; color: #d9b8ff; }
+  #sc-say { margin: 0 0 8px; font-size: 15px; line-height: 1.4; text-wrap: balance; } #sc-best { margin: 0; font-size: 12px; letter-spacing: .14em; text-transform: uppercase; opacity: .5; }
+  @media (max-width: 700px) { #score { top: 14vh; translate: 0 0; } }
   #ride { top: 74px; left: 50%; translate: -50% 0; transform: translateY(-8px); font-size: 20px; letter-spacing: .2em; padding: 12px 26px; font-variant-numeric: tabular-nums; }
   /* choosing from inside the world (elevator panel, vending machine): the panel sits to one side so the scene stays in view */
   dialog.side { width: min(340px, 90vw); padding: 22px; }
@@ -198,6 +210,18 @@
 <div id="toast" class="hud chip"></div>
 <div id="prompt" class="hud chip"><kbd id="prompt-key">F</kbd><span id="prompt-text">Break the glass</span></div>
 <div id="ride" class="hud chip"></div>
+<aside id="score" aria-live="polite">
+  <h2>The Drop</h2>
+  <p id="sc-sub"></p>
+  <div class="judges">
+    <div><b id="sc-h">0.0</b><span>Height</span><i>Domino's</i></div>
+    <div><b id="sc-s">0.0</b><span>Style</span><i>Your RLA</i></div>
+    <div><b id="sc-l">0.0</b><span>Landing</span><i>The guard</i></div>
+  </div>
+  <p class="total"><span>Total</span><b id="sc-total">0.0</b></p>
+  <p id="sc-say"></p>
+  <p id="sc-best"></p>
+</aside>
 <div id="minimap" class="hud always"><canvas id="mini" aria-label="Minimap"></canvas></div>
 <button id="gear" class="hud always" aria-label="Settings"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 13.5a7.8 7.8 0 0 0 0-3l2-1.5-2-3.4-2.3.9a7.7 7.7 0 0 0-2.6-1.5L14 2.5h-4l-.5 2.5a7.7 7.7 0 0 0-2.6 1.5l-2.3-.9-2 3.4 2 1.5a7.8 7.8 0 0 0 0 3l-2 1.5 2 3.4 2.3-.9a7.7 7.7 0 0 0 2.6 1.5l.5 2.5h4l.5-2.5a7.7 7.7 0 0 0 2.6-1.5l2.3.9 2-3.4z"/></svg></button>
 <div id="chat" class="hud always">

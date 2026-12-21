@@ -15,7 +15,7 @@ export { makePerson };
 
 export function createPlayer({ camera, dom, world, look, keymap = () => ({ fwd: 'KeyW', back: 'KeyS', left: 'KeyA', right: 'KeyD', run: 'ShiftLeft', jump: 'Space' }) }) {
   const pos = new THREE.Vector3(), vel = new THREE.Vector3();
-  const st = { impact: 0, dip: 0, crash: 0, ride: null, lean: 0, crank: 0, speed: 0, sip: 0, boost: 1, jumpV: 3.3, auto: null, noclip: false, carry: false, yaw: 0, camYaw: 0, camPitch: -0.12, vy: 0, ground: true, phase: 0, amp: 0, boom: BOOM, mode: 'auto', punch: 0, active: false, slow: 1 };
+  const st = { tumble: 0, lying: 0, impact: 0, dip: 0, crash: 0, ride: null, lean: 0, crank: 0, speed: 0, sip: 0, boost: 1, jumpV: 3.3, auto: null, noclip: false, carry: false, yaw: 0, camYaw: 0, camPitch: -0.12, vy: 0, ground: true, phase: 0, amp: 0, boom: BOOM, mode: 'auto', punch: 0, active: false, slow: 1 };
   const keys = new Set(), touch = { x: 0, y: 0, id: null, ox: 0, oy: 0, look: null, lx: 0, ly: 0 };
   let person = makePerson(look); const rig = new THREE.Group(); rig.add(person.group);
 
@@ -110,7 +110,8 @@ export function createPlayer({ camera, dom, world, look, keymap = () => ({ fwd: 
 
     // camera
     person.body.position.y -= st.dip * 0.24; person.limbs.shinL.rotation.x -= st.dip * 0.7; person.limbs.shinR.rotation.x -= st.dip * 0.7; person.limbs.legL.rotation.x += st.dip * 0.5; person.limbs.legR.rotation.x += st.dip * 0.5; // knees take the landing
-    pivot.set(pos.x, pos.y + EYE - st.dip * 0.3, pos.z);
+    person.group.rotation.x = st.lying ? -Math.PI / 2 * st.lying : st.tumble; person.group.position.y = st.lying ? 0.14 * st.lying : st.tumble ? 0.5 : 0; // head over heels in the air, flat on the pavement after
+    pivot.set(pos.x, pos.y + EYE - st.dip * 0.3 - st.lying * 1.0, pos.z);
     dir.set(Math.sin(st.camYaw) * Math.cos(st.camPitch), -Math.sin(st.camPitch), Math.cos(st.camYaw) * Math.cos(st.camPitch));
     let free = first ? 0 : (world.boom?.() ?? (st.ride ? BOOM * 1.25 : BOOM)) * (run && speed > WALK ? 1.1 : 1);
     for (let d = 0.25; d <= free; d += 0.2) { p.copy(pivot).addScaledVector(dir, d); if (world.solid(p.x, p.y, p.z)) { free = Math.max(0, d - 0.45); break; } }

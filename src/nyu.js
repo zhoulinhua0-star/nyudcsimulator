@@ -149,5 +149,5 @@ export function buildDominos(rec, panes, faceX) {
   const glass = glowMaterial('#a9cbe0', '#3a4458', { transparent: true, opacity: 0.4, depthWrite: false, side: THREE.DoubleSide, opacityDayNight: [0.4, 0.18] });
   for (let k = 0; k < n - 1; k++) pane(group, panes, glass, xa + k * bw + 0.06, xa + (k + 1) * bw - 0.06, 0.3, 2.93, zf - 0.42, -1, "Domino's");
   return { group, blocker: [xa, zf - 0.62, xb - bw + 0.06, zf + 0.25],
-    shop: { id: rec.id, x0: ix0, x1: ix1, zf, z1: zb, door, blocks, ceiling: CH, cut: [xa - 0.05, zf - 0.3, xb + 0.05, zb + 0.05], till: [cx1 - 0.8, cz0 - 0.9], staff: [cx1 - 1.4, cz1 + 0.75] } };
+    shop: { id: rec.id, x0: ix0, x1: ix1, zf, z1: zb, door, blocks, panes: panes.filter(g => g.place === "Domino's"), ceiling: CH, cut: [xa - 0.05, zf - 0.3, xb + 0.05, zb + 0.05], till: [cx1 - 0.8, cz0 - 0.9], staff: [cx1 - 1.4, cz1 + 0.75] } };
 }
