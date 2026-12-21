@@ -11,7 +11,7 @@ export const T = () => window.toolkit;
 export const sleep = ms => new Promise(r => setTimeout(r, ms));
 // step frames until a promise settles (conversations and tweens run on the game's own clock)
 export const drain = async (promise, max = 700) => {
-  let done = false, value; promise.then(v => { done = true; value = v; }, e => { done = true; value = e; });
+  let done = false, value; Promise.resolve(promise).then(v => { done = true; value = v; }, e => { done = true; value = `threw: ${e && e.message}`; });
   for (let i = 0; i < max && !done; i++) { T().step(10); await sleep(0); }
   return done ? value : 'drain: never settled';
 };
@@ -454,8 +454,8 @@ check('heat', 'run and leave the floor: you lose them, and they remember', async
   return (chasing && out === 'lost' && n === 0 && g >= 1) || `chase started ${chasing}, outcome ${out}, write-ups ${n}, grudge ${g}`;
 });
 // a clear spot on someone's floor a few metres from them
-const clearSpotFar = p => { const I = T().interior, [ox, oz] = T().nyu.centre, y = I.Y(p.level); let best = null, bd = 1e9;
-  for (let x = -6; x <= 6; x += 0.5) for (let z = -13; z <= 13; z += 0.5) { const d = Math.hypot(x - p.g.position.x, z - p.g.position.z); if (d < 4 || d > 9 || Math.abs(d - 6) >= bd) continue; let ok = true; for (const [a, b] of [[0, 0], [0.6, 0], [-0.6, 0], [0, 0.6], [0, -0.6]]) if (I.solid(ox + x + a, y + 1, oz + z + b, y)) ok = false; if (ok) { bd = Math.abs(d - 6); best = [ox + x, oz + z, y + 0.1]; } }
+const clearSpotFar = (p, want = 6) => { const I = T().interior, [ox, oz] = T().nyu.centre, y = I.Y(p.level); let best = null, bd = 1e9;
+  for (let x = -6; x <= 6; x += 0.5) for (let z = -13; z <= 13; z += 0.5) { const d = Math.hypot(x - p.g.position.x, z - p.g.position.z); if (d < want - 2 || d > want + 3 || Math.abs(d - want) >= bd) continue; let ok = true; for (const [a, b] of [[0, 0], [0.6, 0], [-0.6, 0], [0, 0.6], [0, -0.6]]) if (I.solid(ox + x + a, y + 1, oz + z + b, y)) ok = false; if (ok) { bd = Math.abs(d - want); best = [ox + x, oz + z, y + 0.1]; } }
   return best; };
 check('heat', 'hit the guard: three write-ups at once, and you are walked out', async () => {
   await hot(); openDoors(); const g = who('guard'), e = T().escorts(); faceUp(g); const r = T().hitAnything(); await settleDown(300);
@@ -578,12 +578,12 @@ check('rooms', 'each professor waits in their own classroom, with their subject,
     const p = person(id); if (!p) { bad.push(`${name} is missing`); continue; }
     const y = I.Y(p.level), inWall = [[0, 0], [0.35, 0], [-0.35, 0], [0, 0.35], [0, -0.35]].some(([a, b]) => I.solid(p.g.position.x + ox + a, y + 1, p.g.position.z + oz + b, y));
     if (p.name !== name || p.subject !== subject || p.level !== level || !room.test(roomOf(p)) || p.beat || inWall) bad.push(`${name}: "${p.name}", ${p.subject}, level ${p.level}, in "${roomOf(p)}", walks ${!!p.beat}, in something ${inWall}`); }
-  const boards = ['B201', 'B202', 'B206'].length; return !bad.length || bad.join('; ');
+  return !bad.length || bad.join('; ');
 });
 check('rooms', 'a name shows over someone\'s head when you are near, and not from across the floor', async () => {
   await fresh(); calm(); const p = who('peer'); if (!faceUp(p)) return 'nowhere to stand'; T().step(5); const near = !!p.tag && p.tag.visible;
-  T().player.go(...clearSpotFar(p)); T().step(5); const d = Math.hypot(T().player.pos.x - whereIs(p)[0], T().player.pos.z - whereIs(p)[2]), far = !!p.tag && p.tag.visible;
-  return (near && (d < 7 || !far)) || `shown when near ${near}; shown at ${d.toFixed(1)} m ${far}`;
+  T().player.go(...clearSpotFar(p, 11)); T().step(5); const d = Math.hypot(T().player.pos.x - whereIs(p)[0], T().player.pos.z - whereIs(p)[2]), far = !!p.tag && p.tag.visible;
+  return (near && d > 8 && !far) || `shown when near ${near}; shown at ${d.toFixed(1)} m ${far}`;
 });
 check('rooms', 'the second button fist-bumps a student, waves to staff, and is left hanging by someone you hit', async () => {
   await fresh(); calm(); const out = [], bad = [];
@@ -655,15 +655,54 @@ check('rooms', 'the second button naps on a bed that has its mattress: three hou
   const m = b.m; b.m = null; T().step(3); const gone = T().altAction(); b.m = m;
   return (label === 'Nap' && Math.abs(dh - 3) < 0.2 && !gone && !document.body.classList.contains('busy')) || `button "${label}", ${dh.toFixed(2)} h passed, offered on a bare frame ${!!gone}`;
 });
-check('rooms', 'popcorn in the common room brings the floor over, around the walls, and they all go home', async () => {
+check('rooms', 'popcorn in the common room brings people into the room, around the walls, and they go home', async () => {
   await quiet(); const s = spot('popcorn'), I = T().interior, [ox, oz] = T().nyu.centre, y = I.Y(5), here = T().people.people.filter(p => p.level === 5), n = T().vend.holding; standAt(s, 5); T().step(3);
-  const t = R_().run(s); let came = 0, through = 0; for (let f = 0; f < 420; f++) { T().step(1); came = Math.max(came, here.filter(p => p.busy).length); for (const p of here) if (I.solid(p.g.position.x + ox, y + 1, p.g.position.z + oz, y)) through++; if (f % 20 === 0) await sleep(0); }
-  await drain(t); street(); await settleDown(200); const away = here.filter(p => Math.hypot(p.g.position.x - p.home[0], p.g.position.z - p.home[1]) > 0.15 && !p.beat).map(p => p.name);
-  return (came >= 1 && through === 0 && !away.length && T().vend.holding === n + 1) || `came over ${came}, frames in a wall ${through}, not home ${away}, popcorn in hand ${T().vend.holding - n}`;
+  const t = R_().run(s); let inRoom = 0, through = 0, profs = 0; for (let f = 0; f < 520; f++) { T().step(1); inRoom = Math.max(inRoom, here.filter(p => p.g.position.x < -5.45 && Math.hypot(p.g.position.x - s.x, p.g.position.z - s.z) < 3.2).length); for (const p of here) { if (I.solid(p.g.position.x + ox, y + 1, p.g.position.z + oz, y)) through++; if (p.busy && p.role === 'prof') profs++; } if (f % 20 === 0) await sleep(0); }
+  const said_ = await drain(t), toastText = $('toast').textContent; street(); await settleDown(200); const away = here.filter(p => Math.hypot(p.g.position.x - p.home[0], p.g.position.z - p.home[1]) > 0.15 && !p.beat).map(p => p.name);
+  return (inRoom >= 1 && said_ === inRoom && through === 0 && !away.length && T().vend.holding === n + 1) || `in the room ${inRoom}, counted ${said_}, "${toastText}", frames in a wall ${through}, not home ${away}`;
+});
+check('rooms', 'professors are never called out of their classrooms', async () => {
+  await quiet(); const bad = [];
+  for (const [id, level] of [['study', -1], ['stage', -1], ['piano', -2]]) { const s = spot(id); standAt(s, level); T().step(3); const t = R_().run(s, [0, 0, 0, 0, 0, 0]); for (let f = 0; f < 200; f++) { T().step(1); for (const p of T().people.people) if (p.role === 'prof' && p.busy) bad.push(`${p.name} for ${id}`); if (f % 20 === 0) await sleep(0); } await drain(t, 1500); await settleDown(60); }
+  return !bad.length || [...new Set(bad)].join('; ');
+});
+check('rooms', 'walk straight up to anyone and Use is Talk, whatever else is nearby', async () => {
+  await quiet(); const bad = []; let tried = 0;
+  for (const p of T().people.people) for (let k = 0; k < 4; k++) { if (!faceUp(p, k)) continue; tried++; T().step(2); const a = T().action(); if (!a || a[3] !== 'Talk') bad.push(`${p.name} from side ${k}: "${a && a[3]}"`); }
+  return (tried > 40 && !bad.length) || `tried ${tried}; ${bad.slice(0, 6).join('; ')}`;
+});
+check('rooms', 'start a study group, then take the elevator: nothing happens to you in the lift', async () => {
+  await quiet(); const s = spot('study'), P = T().player, I = T().interior; standAt(s, -1); T().step(3); const t = R_().run(s); T().step(4); await sleep(0);
+  let odd = 0; const lift = document.body.classList.contains('busy') ? null : (P.go(...I.carSpots(0).front.map((v, k) => v - (k ? 0 : 0.6)), I.Y(-1) + 0.1), T().step(2), T().useLift(0));
+  for (let f = 0; f < 500; f++) { T().step(1); if (P.state.noclip && (P.state.active || document.body.classList.contains('ko'))) odd++; if (f % 20 === 0) await sleep(0); }
+  await drain(t, 1500); if (lift) await drain(lift, 1500); await settleDown(60);
+  return (odd === 0 && !document.body.classList.contains('busy') && !document.body.classList.contains('ko')) || `${odd} frames loose or blacked out inside the lift; busy ${document.body.classList.contains('busy')}`;
+});
+check('rooms', 'pressing Study twice is one study group', async () => {
+  await quiet(); const s = spot('study'); standAt(s, -1); T().step(3); const h0 = T().clock.hour, a = R_().run(s), b = R_().run(s); await drain(a, 1500); await drain(b, 1500); await settleDown(60); const dh = (T().clock.hour - h0 + 24) % 24;
+  return (dh > 0.9 && dh < 1.3) || `${dh.toFixed(2)} hours passed`;
+});
+check('rooms', 'Escape during a professor\'s question is not an answer', async () => {
+  await quiet(); const s = spot('class-volpe'); standAt(s, -1); T().step(3); const before = JSON.stringify(JSON.parse(localStorage.getItem('nyudc')).grades || []), t = R_().run(s);
+  for (let i = 0; i < 300 && !$('opts').classList.contains('on'); i++) { T().step(10); await sleep(0); } key('keydown', 'Escape'); T().step(30); await sleep(0);
+  const still = $('opts').classList.contains('on'), same = JSON.stringify(JSON.parse(localStorage.getItem('nyudc')).grades || []) === before; $('opts').children[0].click(); await drain(t, 1500);
+  return (still && same) || `question still open ${still}, grades untouched ${same}`;
+});
+check('rooms', 'the timing game answers a press at once, and ignores a held key', async () => {
+  await quiet(); const s = spot('pingpong'); standAt(s, -3); T().step(3); const t = R_().run(s); T().step(8); await sleep(0);
+  window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Space', repeat: true, bubbles: true, cancelable: true })); T().step(2); const held = $('game-dot').className;
+  key('keydown', 'Space'); T().step(4); await sleep(0); T().step(2); const pressed = $('game-dot').className; for (let k = 0; k < 6; k++) { await settleDown(40); key('keydown', 'Space'); } await drain(t, 1500);
+  return (held === '' && pressed !== '' && !shown('game')) || `after a held key "${held}", 6 frames after a press "${pressed}", overlay still up ${shown('game')}`;
+});
+check('rooms', 'a nap is three hours for everything: the Domino\'s ban and the wash move on with it', async () => {
+  await quiet(); const I = T().interior, [ox, oz] = T().nyu.centre, P = T().player, s = T().shop; P.go(s.staff[0], s.staff[1] - 1.9, 0.1); T().look(SOUTH, -0.1); T().step(5); T().hitAnything(); T().step(100); await sleep(0); const ban = T().ban();
+  standAt(spot('laundry'), -3); await drain(R_().run(spot('laundry'))); const b = I.beds.find(q => q.level === 5 && q.m); P.go(ox + b.x + 0.95, oz + b.z, I.Y(5) + 0.1); T().step(4); await drain(T().altAction()[1]());
+  return (ban > 40 && T().ban() === 0 && R_().state.washed === true) || `ban before ${ban.toFixed(0)}, after ${T().ban().toFixed(0)}; wash finished ${R_().state.washed}`;
 });
 check('rooms', 'the 9th floor: a fort goes up, and the roommate who keeps going up there is there', async () => {
   await quiet(); const s = spot('fort'), p = person('ninth'); standAt(s, 8); const v1 = s.verbNow(); await drain(R_().run(s)); const up = R_().state.fort === true, v2 = s.verbNow();
-  return (v1 === 'Build' && up && v2 === 'Hide' && p && p.level === 8 && inPool(p, 'hi', T().people.say(p, 'hi', { day: 'evening' }))) || `verbs ${v1} → ${v2}, fort ${up}, roommate ${p && p.level}`;
+  const walled = T().interior.solid(T().nyu.centre[0] - 0.8, T().interior.Y(8) + 1, T().nyu.centre[1] + 7.6, T().interior.Y(8)); R_().reset(); const cleared = !T().interior.solid(T().nyu.centre[0] - 0.8, T().interior.Y(8) + 1, T().nyu.centre[1] + 7.6, T().interior.Y(8));
+  return (v1 === 'Build' && up && v2 === 'Hide' && walled && cleared && p && p.level === 8 && p.role === 'peer') || `verbs ${v1} → ${v2}, fort ${up}, roommate ${p && p.level}`;
 });
 check('rooms', 'ping-pong, the piano and the Switch are the same timing game, scored by what you hit', async () => {
   await quiet(); const bad = [];

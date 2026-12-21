@@ -38,6 +38,7 @@ if (coarse) document.body.classList.add('touch'); // the phone layout hangs off 
 const saved = (() => { try { return JSON.parse(localStorage.getItem('nyudc') || '{}'); } catch { return {}; } })();
 const opts = { camera: 'auto', shadows: !coarse, sound: true, street: true, flow: true, mini: true, ...saved };
 opts.keys = { fwd: 'KeyW', back: 'KeyS', left: 'KeyA', right: 'KeyD', run: 'ShiftLeft', jump: 'Space', use: 'KeyE', hit: 'KeyF', alt: 'KeyG', drink: 'KeyQ', drop: 'KeyR', cam: 'KeyV', map: 'KeyM', chat: 'Enter', ...(saved.keys || {}) };
+if (saved.keys && !saved.keys.alt) opts.keys.alt = ['KeyG', 'KeyB', 'KeyH', 'KeyT', 'KeyY'].find(c => !Object.values(saved.keys).includes(c)) || 'KeyG'; // keys chosen before this one existed keep their meaning: the new one takes a free key
 const save = () => { try { localStorage.setItem('nyudc', JSON.stringify(opts)); } catch { /* private mode */ } };
 
 async function load(name) {
@@ -127,6 +128,9 @@ async function main() {
     const bike = !held && !where.inside && street.nearBike(player.pos);
     if (bike) return ['Ride the bike', () => { street.mount(bike, player); audio.bell(); toast(document.body.classList.contains('touch') ? 'Push the stick to pedal, all the way to go faster. Hit rings the bell, Use gets off.' : 'W to pedal, Shift to go faster, F rings the bell, E gets off.'); }, false, 'Ride'];
     if (shop && world.inShop(player.pos) && Math.hypot(player.pos.x - shop.till[0], player.pos.z - shop.till[1]) < 1.7) return ['Order at the counter', () => order(), false, 'Order'];
+    // someone you have walked straight up to comes before anything else that happens to be there: an elevator, a door to knock on, a notice board
+    const face = where.inside && people.near(player.pos, where.level);
+    if (face) { const dx = face.g.position.x + nyu.centre[0] - player.pos.x, dz = face.g.position.z + nyu.centre[1] - player.pos.z, d = Math.hypot(dx, dz); if (d < 1.3 && (d < 0.5 || (dx * player.fwd.x + dz * player.fwd.z) / d > 0.3)) return [`Talk to ${face.name}`, () => talk(face), false, 'Talk']; }
     if (interior.atLift(player.pos)) return ['Take the elevator', openLift, false, 'Elevator'];
     const who = where.inside && people.near(player.pos, where.level), sp = !held && rooms ? rooms.near(player.pos, where) : null;
     const dWho = who ? Math.hypot(who.g.position.x + nyu.centre[0] - player.pos.x, who.g.position.z + nyu.centre[1] - player.pos.z) : 9;
@@ -294,7 +298,7 @@ async function main() {
     if (e.code.startsWith('Digit')) pickLine?.(+e.code.slice(5) - 1);
     else if (e.code === 'ArrowDown' || e.code === 'KeyS') moveLine?.(1); else if (e.code === 'ArrowUp' || e.code === 'KeyW') moveLine?.(-1);
     else if (e.code === 'Enter' || e.code === 'KeyE') pickLine?.('hi');
-    else if (e.code === 'Escape' || e.code === 'Tab') { e.preventDefault(); pickLine?.(optsEl.children.length - 1); }
+    else if (e.code === 'Escape' || e.code === 'Tab') { e.preventDefault(); if (!stagedNow) pickLine?.(optsEl.children.length - 1); } // in a conversation the last line is goodbye; in a professor's question it is just the worst answer
     else if (e.code === 'Space') { e.preventDefault(); if (pickLine) pickLine('hi'); else skipLine = true; }
   });
   const ctx = () => { const h = clock.hour; return { day: h < 12 ? 'morning' : h < 18 ? 'afternoon' : 'evening', time: $('clock').textContent, windows: glass.count, carrying: !!held, night: h >= 22 || h < 6 }; };
@@ -310,13 +314,14 @@ async function main() {
   const endBark = () => { barkNo++; body.classList.remove('bark'); };
   // a staged moment that is not a whole conversation (a professor's question, choosing what to write on a board): the
   // same letterbox and choices, around whatever `fn` does. p: who you are facing, if anyone. rows: how many choices to leave room for.
+  let stagedNow = false;
   const staged = async (p, fn, rows = 4) => {
     if (busy) return null;
-    endBark(); setRows(rows); hold(); document.exitPointerLock?.(); talking = true;
+    stagedNow = true; endBark(); setRows(rows); hold(); document.exitPointerLock?.(); talking = true;
     if (p) { p.talking = true; people.face(p, player.pos); const aim = Math.atan2(-(p.g.position.x + nyu.centre[0] - player.pos.x), -(p.g.position.z + nyu.centre[1] - player.pos.z)), from = player.state.camYaw, view = aim + 0.42, pitch0 = player.state.camPitch;
       player.state.yaw = aim; tween(0.7, t => { player.state.camYaw = from + Math.atan2(Math.sin(view - from), Math.cos(view - from)) * t; player.state.camPitch = pitch0 + (-0.16 - pitch0) * t; }); }
     body.classList.add('talking'); subLine.textContent = ''; subWho.textContent = ''; await tween(0.45, () => {});
-    try { return await fn(); } finally { body.classList.remove('talking'); optsEl.classList.remove('on'); if (p) p.talking = false; talking = false; release(); }
+    try { return await fn(); } finally { stagedNow = false; body.classList.remove('talking'); optsEl.classList.remove('on'); if (p) p.talking = false; talking = false; release(); }
   };
   async function talk(p, script) { // script: for tests, the option numbers to pick
     if (busy) return;
@@ -456,7 +461,9 @@ async function main() {
   };
   const doAlt = () => { altAction()?.[1](); };
   let rooms = null;
-  rooms = createRooms({ interior, people, player, origin: nyu.centre, audio, toast, bark, tween, say, choose, staged, hold, release, heat, vend, opts, save, where: () => where,
+  // time passing all at once (a nap, an hour of study): the sky moves, and so does everything that was counting: the Domino's ban, the wash
+  const skip = hours => { setTime((clock.hour + hours) % 24); banLeft = Math.max(0, banLeft - hours * 50); rooms.update(hours * 50); };
+  rooms = createRooms({ interior, people, player, origin: nyu.centre, audio, toast, bark, tween, say, choose, staged, hold, release, heat, vend, opts, save, where: () => where, skip, keys: () => opts.keys,
     onGpa: g => { if (!g.n) return; $('stat-gpa').textContent = g.value.toFixed(1); $('stat-gpa-wrap').hidden = false; $('stats').classList.add('on'); } });
   // what a swing would land on, in the order it is tried: a person, the clerk over the counter, glass, the bag, a vending machine
   const facing = (x, z, reach) => { const dx = x - player.pos.x, dz = z - player.pos.z, d = Math.hypot(dx, dz); return d < reach && (d < 0.7 || (dx * player.fwd.x + dz * player.fwd.z) / d > 0.25); };
@@ -486,7 +493,7 @@ async function main() {
     const act = mode === 'play' && action(), hit = !act && !busy && mode === 'play' && (glass.target() ? 'Break the glass' : interior.bagNear(p) ? 'Hit the bag' : '');
     $('prompt').classList.toggle('on', !!(act || hit));
     if (act || hit) { { const alt = altAction(); $('prompt-more').textContent = act && act[2] ? `${keyName(opts.keys.drop)}  drop it here` : alt ? `${keyName(opts.keys.alt)}  ${alt[0]}` : ''; } $('prompt-key').textContent = keyName(act ? opts.keys.use : opts.keys.hit); $('prompt-text').textContent = act ? act[0] : hit; }
-    if (mode === 'play') { const use = act ? act[3] : 'Use', hv = hitVerb(); if (tUse.textContent !== use) tUse.textContent = use; tUse.classList.toggle('idle', !act); if (tHit.textContent !== hv) tHit.textContent = hv; $('t-drop').hidden = !(act && act[2]); const alt = altAction(); $('t-alt').hidden = !alt; if (alt && $('t-alt').textContent !== alt[2]) $('t-alt').textContent = alt[2]; }
+    if (mode === 'play') { const use = act ? act[3] : 'Use', hv = hitVerb(); if (tUse.textContent !== use) tUse.textContent = use; tUse.classList.toggle('idle', !act); if (tHit.textContent !== hv) tHit.textContent = hv; $('t-drop').hidden = !(act && act[2]); const alt = altAction(); $('t-alt').hidden = !alt; if (alt && $('t-alt').textContent !== alt[2]) { $('t-alt').textContent = alt[2]; $('t-alt').setAttribute('aria-label', alt[0]); } }
     if (performance.now() - toastAt > 3200) $('toast').classList.remove('on');
     const h = Math.floor(clock.hour), m = Math.floor((clock.hour - h) * 60);
     $('clock').textContent = `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;

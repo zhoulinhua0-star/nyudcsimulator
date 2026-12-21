@@ -12,7 +12,7 @@
 //   state   a thing that remembers: the wash that is running, the printer that is jammed, the fort
 // Coordinates are the building's own (see interior.js): +x east, +z toward L Street.
 import * as THREE from 'three';
-import { paint, solidMaterial, clock, setTime } from './look.js';
+import { paint, solidMaterial, clock } from './look.js';
 import { NO_CAST } from './shadows.js';
 
 const pick = a => a[Math.floor(Math.random() * a.length)];
@@ -28,7 +28,7 @@ const CLASS = {
   rubin: [
     ['Look at the painting on the slide. What do you see first?', [['The light', 'Where the light is coming from.', 'Good. Start there, always.', 4], ['A feeling', 'It makes me a little sad, honestly.', 'Then it is working. Say why, next time.', 3], ['The price', 'How much it would sell for.', 'That is a different department.', 1]]],
     ['Is a mattress on a ninth floor art?', [['Depends', 'Depends who put it there, and why.', 'That is the whole course in one sentence.', 4], ['Yes', 'Yes. Obviously.', 'Confident. Defend it in five pages.', 3], ['Not me', 'I had nothing to do with that.', 'I did not ask who did it.', 1]]],
-    ['What is the difference between looking and seeing?', [['A minute', 'About a minute of patience.', 'Lovely. Yes.', 4], ['Glasses', 'Glasses.', '...I walked into that one.', 3], ['None', "They're the same thing.", 'They are not. Sit closer.', 1]]],
+    ['What is the difference between looking and seeing?', [['A minute', 'About a minute of patience.', 'Lovely. Yes.', 4], ['Glasses', 'Glasses.', '...I set that one up myself.', 3], ['None', "They're the same thing.", 'They are not. Sit closer.', 1]]],
   ],
   sam: [
     ['Give me your opening sentence. Go.', [['Something real', '"The elevator stopped at nine, and nobody had pressed it."', 'Now THAT I want to keep reading.', 4], ['The truth', '"I started this essay at 2 a.m."', 'True, at least. Now make it about something.', 3], ['A dictionary', '"Webster\'s dictionary defines exploration as..."', 'No. We talked about this.', 1]]],
@@ -41,10 +41,10 @@ const CLASS = {
     ['The vending machine raises its prices. What happens to demand?', [['It falls a bit', "It falls, unless it's 2 a.m.", 'Elasticity, with a time of day. Excellent.', 4], ['People hit it', 'People hit the machine.', 'Empirically true, in this building.', 3], ['Nothing', "Nothing. It's a machine.", 'The machine has no feelings. The curve does.', 1]]],
   ],
 };
-const BOARD = ['Week 9: still Antiquity', 'Free pizza in B109 (not true)', 'Who took my mattress?', 'The 9th floor is open (it is not)'];
+const BOARD = [['Antiquity', 'Week 9: still Antiquity'], ['Free pizza', 'Free pizza in B109 (not true)'], ['My mattress', 'Who took my mattress?'], ['The 9th floor', 'The 9th floor is open (it is not)']]; // [the short word on the button, what gets written]
 const FLYERS = ['Open mic, 3rd floor, Thursday. Bring a poem or a grievance.', 'LOST: one sock, grey. Last seen in the laundry room. Reward: the other sock.', 'Study group for Global Works. We are also still in Antiquity.', 'Floor event: snacks. That is the whole event.', 'Housing reminder: mattresses are counted. Somebody is counting them.', 'For sale: one textbook, never opened, spiritually used.'];
 
-export function createRooms({ interior, people, player, origin, audio, toast, bark, tween, say, choose, staged, hold, release, heat, vend, opts, save, onGpa, where }) {
+export function createRooms({ interior, people, player, origin, audio, toast, bark, tween, say, choose, staged, hold, release, heat, vend, opts, save, onGpa, where, skip, keys }) {
   const [ox, oz] = origin, state = { jam: false, wash: 0, washed: false, rings: 0, ringAt: 0, booked: false, fort: false, parcel: -1, signed: 0, board: '' };
   const mat = solidMaterial(), bags = {};
   const from = (key, lines) => { let b = bags[key]; if (!b || !b.length) b = bags[key] = [...lines].sort(() => Math.random() - 0.5); return b.pop(); }; // nothing repeats until the bag is empty
@@ -55,27 +55,34 @@ export function createRooms({ interior, people, player, origin, audio, toast, ba
   // ---- people nearby (positions are the building's own)
   const others = (i, x, z, max = 30) => people.people.filter(p => p.level === i && !p.busy && !p.talking).map(p => [p, Math.hypot(p.g.position.x - x, p.g.position.z - z)]).filter(([, d]) => d < max).sort((a, b) => a[1] - b[1]);
   const react = (lines, max = 14, delay = 0.7) => { const f = feet(), hit = others(level(), f.x, f.z, max)[0]; if (!hit) return null; const p = hit[0], line = typeof lines === 'function' ? lines(p) : pick(lines); tween(delay, () => {}).then(() => bark(p.name, line, p.voice)); return p; };
-  // people walk over to where you are (around the walls, as a chaser would), one says something, and they go home by themselves
-  const gather = async (n, lines, max = 26) => {
-    const f = feet(), at = { x: player.pos.x, z: player.pos.z }, who = others(level(), f.x, f.z, max).map(([p]) => p).filter(p => !p.seated && !p.wheelchair).slice(0, n);
-    who.forEach((p, k) => tween(0.9 + k * 0.9, () => {}).then(() => bark(p.name, pick(lines), p.voice)));
-    await Promise.all(who.map(p => people.approach(p, at))); return who.length;
+  // People on the floor walk over to where you are, each by a route given for them (`via(p)`: along the corridor and
+  // through the doorway), say something when they get there, and go home by themselves. Professors are never called:
+  // they are found in their classrooms and nowhere else. Returns { done: a promise of how many arrived, n: how many so far }.
+  const gather = (n, lines, { max = 26, via = () => [] } = {}) => {
+    const f = feet(), at = { x: player.pos.x, z: player.pos.z }, g = { n: 0, done: null };
+    const who = others(level(), f.x, f.z, max).map(([p]) => p).filter(p => !p.seated && !p.wheelchair && p.role !== 'prof').slice(0, n);
+    g.done = Promise.all(who.map(p => people.approach(p, at, via(p)).then(ok => { if (ok) { g.n++; bark(p.name, pick(lines), p.voice); } }))).then(() => g.n);
+    return g;
   };
+  // the way from anywhere on a dorm floor to its common room: round the lounge by the nearer corridor, down the west one, in at the door
+  const toCommon = p => { const x = p.g.position.x, z = p.g.position.z, s = z >= 0 ? 1 : -1, way = []; if (x > -3.5 && x < 2.8 && Math.abs(z) < 4.5) way.push([1.6, 3.9], [1.6, 5.4]); else if (x >= 2.8 && Math.abs(z) < 5) way.push([3.6, s * 5.4]); if (way.length || Math.abs(z) > 4.4) way.push([-4.5, way.length === 2 ? 5.4 : s * 5.4]); way.push([-4.5, 0], [-6.1, 0.2]); return way; };
   // ---- the timing game: a dot crosses a bar, stop it in the lit part. Any button, any tap, Space, E or F.
   const el = id => document.getElementById(id);
   let press = null;
   addEventListener('pointerdown', e => { if (press) { e.preventDefault(); press(); } }, true);
-  addEventListener('keydown', e => { if (press && ['Space', 'KeyE', 'KeyF', 'Enter'].includes(e.code)) { e.preventDefault(); e.stopImmediatePropagation(); press(); } }, true);
+  addEventListener('keydown', e => { if (!press) return; const k = keys(); if (![k.jump, k.use, k.hit, 'Space', 'Enter'].includes(e.code)) return; e.preventDefault(); e.stopImmediatePropagation(); if (!e.repeat) press(); }, true); // (a key held down from before is not a press)
   async function timing({ title, hint, rounds = 5, tones = [523, 587, 659, 784, 880, 1046] }, script) {
     hold(); el('game-title').textContent = title; el('game-hint').textContent = hint; el('game').hidden = false; let hits = 0;
     try {
       for (let k = 0; k < rounds; k++) {
         const c = 0.3 + Math.random() * 0.5, w = 0.22 - k * 0.015, dur = 1.5 - k * 0.1; let at = null, pos = 0;
-        el('game-zone').style.left = `${(c - w / 2) * 100}%`; el('game-zone').style.width = `${w * 100}%`; el('game-dot').className = '';
-        press = () => { if (at === null) at = pos; };
-        await tween(dur, t => { if (at !== null) return; pos = t; el('game-dot').style.left = `${t * 100}%`; if (script && script[k] && t >= c) at = c; }, false);
+        el('game-zone').style.left = `${(c - w / 2) * 100}%`; el('game-zone').style.width = `${w * 100}%`; el('game-dot').className = ''; el('game-dot').style.left = '0%';
+        await new Promise(res => { // the round ends the moment you press, or when the dot runs out of bar
+          press = () => { if (at === null) { at = pos; res(); } };
+          tween(dur, t => { if (at !== null) return; pos = t; el('game-dot').style.left = `${t * 100}%`; if (script && script[k] && t >= c) { at = c; res(); } }, false).then(res);
+        });
         press = null; const ok = at !== null && Math.abs(at - c) <= w / 2; if (ok) { hits++; audio.tick(tones[k % tones.length]); } else audio.tick(180);
-        el('game-dot').className = ok ? 'hit' : 'miss'; await tween(0.28, () => {});
+        el('game-dot').className = ok ? 'hit' : 'miss'; await tween(0.34, () => {});
       }
     } finally { press = null; el('game').hidden = true; release(); }
     return hits;
@@ -97,8 +104,8 @@ export function createRooms({ interior, people, player, origin, audio, toast, ba
   // ---- props that were not in the building yet
   box(0, 4.18, 1.13, 10.62, 4.42, 1.2, 10.86, '#c9a227'); box(0, 4.27, 1.2, 10.71, 4.33, 1.25, 10.77, '#8a6f1c');                              // the bell on the guard's desk
   box(-2, -6.35, 0.85, -15.33, -5.85, 1.35, -14.95, '#2b2d33'); box(-2, -6.25, 0.9, -14.95, -5.95, 1.05, -14.9, '#c9ccd1'); box(-2, -6.18, 0.85, -14.93, -6.02, 0.97, -14.82, '#f4f3ef'); // the staff coffee machine, and a cup
-  for (let i = 3; i <= 7; i++) { box(i, -7.5, 0.74, 2.35, -7.0, 1.04, 2.75, '#eceff1'); box(i, -7.01, 0.79, 2.4, -7.0, 0.99, 2.62, '#2b2d33'); corkboard(i, 6.33, -5.0, false); } // a microwave in each common room, and the floor's notice board
-  corkboard(-3, 2.69, -11, false); corkboard(-2, 6.33, 8.3, false); corkboard(-1, 2.69, -7.5, false); corkboard(2, 3.29, -10, false); corkboard(2, -3.5, 3.71, true);
+  for (let i = 3; i <= 7; i++) { box(i, -7.5, 0.74, 2.35, -7.0, 1.04, 2.75, '#eceff1'); box(i, -7.01, 0.79, 2.4, -7.0, 0.99, 2.62, '#2b2d33'); corkboard(i, 6.38, -5.0, false); } // a microwave in each common room, and the floor's notice board
+  corkboard(-3, 2.69, -10.2, false); corkboard(-2, 6.38, 8.3, false); corkboard(-1, 2.69, -7.5, false); corkboard(2, 3.29, -10, false); corkboard(2, -3.5, 3.71, true);
   const fort = new THREE.Group(); interior.levels[8].group.add(fort); fort.visible = false; // four mattresses on edge and one on top, by the pile
   { const add = (x0, y0, z0, x1, y1, z1) => { const m = box(8, x0, y0, z0, x1, y1, z1, '#2c3d63'); interior.levels[8].group.remove(m); fort.add(m); };
     add(-1.8, 0, 6.6, -1.6, 0.95, 8.6); add(0.0, 0, 6.6, 0.2, 0.95, 8.6); add(-1.8, 0, 6.6, 0.2, 0.95, 6.8); add(-1.8, 0.95, 6.6, 0.2, 1.15, 8.6); add(-1.8, 0, 8.4, -1.1, 0.95, 8.6); }
@@ -135,35 +142,35 @@ export function createRooms({ interior, people, player, origin, audio, toast, ba
     react(p => (p.role === 'peer' ? pick(['Get me one.', 'Free stuff hours. Respect.']) : pick(['I see nothing.', 'Those are for everyone. Technically.'])), 9);
   });
   S('stinky', -3, 1.0, -1.9, 1.1, 'The stinky corner', 'Sniff', 'Sniff the stinky corner', async () => {
-    document.body.classList.add('woozy'); tween(4, () => {}).then(() => document.body.classList.remove('woozy')); audio.gulp(false);
+    woozy(4); audio.gulp(false);
     toast(from('stink', ['Why. Why did you do that.', 'It is worse up close. Science confirms.', 'Nobody knows what it is. Everybody knows where it is.', 'You will smell this in your dreams.']));
     react(p => (p.role === 'peer' ? pick(['Did you just SNIFF it?', 'We do not go near the corner.']) : pick(['Facilities has been told. Twice.', 'Please do not encourage it.'])), 10);
   }, { strict: false });
-  notice('board-b3', -3, 3.4, -11, 'Hallway'); basin('basin-b3m', -3, 5.3, -4.7, "Men's room"); basin('basin-b3w', -3, 5.3, -7.5, "Women's room");
+  notice('board-b3', -3, 3.4, -10.2, 'Hallway'); basin('basin-b3m', -3, 5.3, -4.7, "Men's room"); basin('basin-b3w', -3, 5.3, -7.5, "Women's room");
 
   // B2
   S('class-sam', -2, -1.0, 0, 1.6, 'B205 · Writing as Exploration', 'Sit in', 'Sit in on Writing as Exploration', script => ask('sam', script));
   const board = (id, x, z, room) => S(id, -2, x, z, 1.2, room, 'Write', 'Write on the whiteboard', async script => {
-    const o = script ? { text: BOARD[script[0] || 0] } : await staged(null, () => choose(BOARD.map(text => ({ label: text.length > 22 ? text.slice(0, 21) + '…' : text, text }))), BOARD.length);
+    const list = BOARD.map(([label, text]) => ({ label, text })), o = script ? list[script[0] || 0] : await staged(null, () => choose(list), list.length); if (!o) return;
     state.board = o.text; audio.tick(700); toast(`The board now says: "${o.text}"`);
     react(p => (/pizza/i.test(o.text) ? 'Wait, is there actually pizza?' : /mattress/i.test(o.text) ? 'It was not me. This time.' : /9th/i.test(o.text) ? 'It is NOT open. Who wrote that?' : 'It has said that since September.'), 40, 1.4);
   });
   board('board-b206', -7.0, -6.4, 'B206'); board('board-b201', -7.0, 12.94, 'B201'); board('board-b202', 7.0, 12.94, 'B202');
   S('piano', -2, -1.8, 5.8, 1.2, 'Piano hall', 'Play', 'Play the piano', async script => {
-    toast('You fold back the cover. It is in tune, somehow.'); const came = gather(2, ['Is someone playing?', 'Oh, it works?', 'Play the one from the ad.']);
-    const n = await timing({ title: 'The piano on B2', hint: 'Stop on the green to hit the note' }, script); await came;
+    toast('You fold back the cover. It is in tune, somehow.'); const came = gather(2, ['Is someone playing?', 'Oh, it works?', 'Play the one from the ad.'], { max: 9 });
+    const n = await timing({ title: 'The piano on B2', hint: 'Stop on the green to hit the note' }, script);
     toast(n >= 4 ? 'A small crowd. A real ending. You put the cover back like a professional.' : n >= 2 ? 'Recognisable. Barely. You put the cover back.' : 'That was not music. The cover goes back on.');
     react(n >= 4 ? ['*claps*', 'Okay, Mozart.', 'Play at the open mic!'] : ['*winces*', 'It is covered for a reason.', 'Maybe stick to Writing as Exploration.'], 8, 0.4); return n;
   }, { strict: false });
   S('coffee', -2, -6.1, -13.9, 1.2, 'Staff room', 'Coffee', 'Take a staff coffee', async () => {
     audio.fizz(); vend.give({ name: 'Staff coffee', col: '#5a3b24', shape: 'can', fx: 'energy' }); toast('One staff coffee. It is much better than yours. That is the point of it.');
-    const seen = others(-2, -6.1, -13.9, 12).map(([p]) => p).find(p => p.role !== 'peer' && p.role !== 'maker');
-    if (seen && Math.random() < 0.5) { heat.add(1); bark(seen.name, pick(['That is the STAFF coffee.', 'Students have a machine. It is on the 1st floor. It is worse.']), seen.voice); }
+    const seen = others(-2, -6.1, -13.9, 60).map(([p]) => p).find(p => p.role !== 'peer' && p.role !== 'maker'); // anyone on the floor who is not a student: they can smell it from down the hall
+    if (seen && Math.random() < 0.35) { heat.add(1); bark(seen.name, pick(['That is the STAFF coffee.', 'Students have a machine. It is on the 1st floor. It is worse.']), seen.voice); }
   });
   S('fountain', -2, 7.4, 4.9, 1.1, 'Water fountain', () => (beside(spots.find(s => s.id === 'fountain')) ? 'Splash' : 'Drink'), () => { const p = beside(spots.find(s => s.id === 'fountain')); return p ? `Splash ${p.name}` : 'Drink from the fountain'; }, async () => {
     const p = beside(spots.find(s => s.id === 'fountain')); audio.fizz();
     if (!p) return toast(from('drink', ['Cold. Metallic. Free.', 'The pressure is either nothing or everything.', 'You drink like you have been in Global Works for three hours.']));
-    p.flinch = 1; people.face(p, player.pos); bark(p.name, p.role === 'peer' || p.role === 'maker' ? pick(['HEY! Okay, you are dead.', 'Cold! COLD!', 'That is war.']) : pick(['Excuse me!', 'This is a dry-clean blazer.', 'We are adults. One of us is.']), p.voice);
+    p.flinch = 1; people.face(p, player.pos); bark(p.name, p.role === 'peer' || p.role === 'maker' ? pick(['HEY! Okay, it is ON.', 'Cold! COLD!', 'That is war.']) : pick(['Excuse me!', 'This is a dry-clean blazer.', 'We are adults. One of us is.']), p.voice);
   });
   notice('board-b2', -2, 5.5, 8.3, 'Hallway');
 
@@ -171,14 +178,15 @@ export function createRooms({ interior, people, player, origin, audio, toast, ba
   S('class-volpe', -1, 5.0, -13.0, 1.6, 'B109', 'Sit in', 'Sit in on International Economics', script => ask('volpe', script));
   S('stage', -1, -6.2, -9.0, 1.2, 'Auditorium', 'Speak', 'Take the stage', async script => {
     const lines = [['Promise pizza', 'If elected to anything, I promise free pizza.', 1], ['Read a poem', 'Roses are red, the 9th floor is closed, I went there anyway.', 1], ['Complain', 'The printer on B3 has been jammed since I enrolled.', 1], ['Mic check', 'Is this on?', 0]].map(([label, text, good]) => ({ label, text, good }));
-    const o = script ? lines[script[0] || 0] : await staged(null, () => choose(lines), lines.length);
-    audio.ding(); bark('You, into the microphone', o.text); const n = await gather(3, o.good ? ['WOOO!', 'Speech! Speech!', 'I would vote for that.'] : ['...', 'We can hear you.', 'Is this an event? Is there food?']);
-    toast(n ? (o.good ? 'The auditorium, all ' + n + ' of it, is with you.' : 'A tough room.') : 'You gave it to an empty auditorium. It was your best work.');
+    const o = script ? lines[script[0] || 0] : await staged(null, () => choose(lines), lines.length); if (!o) return;
+    audio.ding(); bark('You, into the microphone', o.text); toast('Your voice goes out over the empty seats. Somebody, somewhere, heard that.');
+    const n = await gather(3, o.good ? ['WOOO!', 'Speech! Speech!', 'I would vote for that.'] : ['...', 'We can hear you.', 'Is this an event? Is there food?'], { via: p => (p.g.position.z > -3.8 ? [[-7, -3.0], [-7, -4.8]] : []) }).done; // in through the auditorium's own door
+    toast(n ? (o.good ? `The auditorium, all ${n} of it, is with you.` : 'A tough room.') : 'You gave it to an empty auditorium. It was your best work.');
   }, { strict: false });
   S('study', -1, 1.8, 1.7, 1.2, 'Open space', 'Study', 'Start a study group', async () => {
-    const n = await gather(2, ['Are we studying? I can pretend.', 'I brought nothing. I am ready.', 'What class is this for?']);
-    hold(); document.body.classList.add('ko'); await tween(1.1, () => {}); setTime((clock.hour + 1) % 24); await tween(0.5, () => {}); document.body.classList.remove('ko'); release();
-    toast(n ? `An hour passes. You studied for eleven minutes of it, which is a group record.` : 'An hour passes. You studied alone, which is to say you actually studied.');
+    hold(); const g = gather(2, ['Are we studying? I can pretend.', 'I brought nothing. I am ready.', 'What class is this for?'], { max: 12 }); // held from the first moment: nothing else can start while people are on their way
+    try { await Promise.race([g.done, tween(2.8, () => {})]); document.body.classList.add('ko'); await tween(1.1, () => {}); skip(1); await tween(0.5, () => {}); } finally { document.body.classList.remove('ko'); release(); }
+    toast(g.n ? 'An hour passes. You studied for eleven minutes of it, which is a group record.' : 'An hour passes. You studied alone, which is to say you actually studied.');
   });
   notice('board-b1', -1, 3.4, -7.5, 'Hallway'); basin('basin-b1m', -1, 5.3, -4.7, "Men's room"); basin('basin-b1w', -1, 5.3, -8.1, "Women's room");
 
@@ -188,7 +196,7 @@ export function createRooms({ interior, people, player, origin, audio, toast, ba
     const line = state.rings === 1 ? 'Yes?' : state.rings === 2 ? 'I am right here. You can see me.' : state.rings === 3 ? 'Ring it again. I dare you.' : 'That is a write-up. For the bell.';
     if (state.rings >= 4) { heat.add(1); state.rings = 0; } if (g) { g.flinch = state.rings === 0 ? 0.6 : 0; bark(g.name, line, g.voice); }
   }, { strict: false });
-  S('parcel', 0, -4.6, -7.2, 1.3, 'Mail desk', 'Package', 'Ask for your package', async () => {
+  S('parcel', 0, -3.0, -7.3, 1.1, 'Mail desk', 'Package', 'Ask for your package', async () => {
     const day = Math.floor(performance.now() / 1200000); if (state.parcel === day) return toast('Nothing else for you today. You checked. You will check again.');
     state.parcel = day; audio.thud(); const it = pick([{ name: "Mom's cookies", col: '#b5651d', shape: 'bag', fx: 'snack' }, { name: 'Instant noodles', col: '#e0a63c', shape: 'bag', fx: 'snack' }, null]);
     if (it) { vend.give(it); toast(`A care package from home: ${it.name}. There is a note. You will read it later, alone.`); } else toast('A care package from home: a sweater. You will wear it exactly once, on a video call.');
@@ -204,15 +212,16 @@ export function createRooms({ interior, people, player, origin, audio, toast, ba
   });
   S('meeting', 1, -6.5, 13, 1.3, 'Meeting room', () => (state.booked ? 'Spin' : 'Book'), () => (state.booked ? 'Spin on a chair' : 'Book the meeting room'), async () => {
     if (!state.booked) { state.booked = true; audio.ding(); return toast('Booked: Tuesday, 3 a.m. It was the only slot. The room is yours now.'); }
-    const y0 = player.state.camYaw; hold(); document.body.classList.add('woozy'); await tween(2.2, t => { player.state.camYaw = y0 + t * Math.PI * 4; player.state.yaw = player.state.camYaw; }); player.state.camYaw = y0; release();
-    tween(2.5, () => {}).then(() => document.body.classList.remove('woozy')); toast('Two full turns. This is what the room is for.');
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return toast('You spin the chair with one finger and watch it go. This is what the room is for.'); // no spinning the whole view for someone who has asked for less motion
+    const y0 = player.state.camYaw; hold(); try { await tween(2.2, t => { player.state.camYaw = y0 + t * Math.PI * 4; player.state.yaw = player.state.camYaw; }); } finally { player.state.camYaw = y0; release(); }
+    woozy(2.5); toast('Two full turns. This is what the room is for.');
   }, { twice: true });
 
   // 3rd floor
   let turn = 0;
   S('class-3', 2, -2.74, -9.5, 1.6, 'Classroom · Global Works / Arts and Culture', 'Sit in', () => `Sit in on ${turn % 2 ? 'Arts and Culture' : 'Global Works'}`, script => ask(turn++ % 2 ? 'rubin' : 'cheng', script), { twice: true });
   S('read', 2, 4.6, 9.5, 1.2, 'Reading room', 'Read', 'Read for a while', async () => {
-    hold(); await tween(1.6, () => {}); setTime((clock.hour + 0.5) % 24); release(); toast(from('books', ['Half an hour with a book you chose yourself. Nobody will test you on it.', 'You read the same paragraph four times. It was a good paragraph.', 'A library book, due in 2019. You put it back carefully.']));
+    hold(); document.body.classList.add('ko'); try { await tween(1.0, () => {}); skip(0.5); await tween(0.4, () => {}); } finally { document.body.classList.remove('ko'); release(); } toast(from('books', ['Half an hour with a book you chose yourself. Nobody will test you on it.', 'You read the same paragraph four times. It was a good paragraph.', 'A library book, due in 2019. You put it back carefully.']));
   });
   S('mic', 2, -6.0, 9.5, 1.0, 'Reading room', 'Mic', 'Test the microphone', async () => {
     audio.ding(); bark('You, into the microphone', pick(['Testing. Testing.', 'Is this thing on?', 'Hello, reading room!'])); react(['Shh!', 'This is the READING room.', 'Some of us have draft three due.'], 30, 1.2);
@@ -226,9 +235,9 @@ export function createRooms({ interior, people, player, origin, audio, toast, ba
 
   // dorm floors
   S('popcorn', DORMS, -5.9, 2.9, 1.1, 'Common room', 'Popcorn', 'Microwave some popcorn', async () => {
-    audio.hum(2.2); hold(); await tween(2.3, () => {}); release(); audio.ding(); vend.give({ name: 'Popcorn', col: '#f1e3a0', shape: 'bag', fx: 'snack' });
-    const n = await gather(4, ['Is that popcorn?', 'I smelled it from my room.', 'Sharing is a floor value.', 'Who burnt it? Oh. Nobody. Carry on.']);
-    toast(n ? `Popcorn. ${n} ${n === 1 ? 'person appears' : 'people appear'} within seconds, as they always do.` : 'Popcorn, and nobody to share it with. A rare and precious thing.');
+    audio.hum(2.2); hold(); try { await tween(2.3, () => {}); } finally { release(); } audio.ding(); vend.give({ name: 'Popcorn', col: '#f1e3a0', shape: 'bag', fx: 'snack' }); toast('Popcorn. You have about ten seconds before the floor knows.');
+    const n = await gather(4, ['Is that popcorn?', 'I smelled it from my room.', 'Sharing is a floor value.', 'Who burnt it? Oh. Nobody. Carry on.'], { via: toCommon }).done;
+    toast(n ? `Popcorn. ${n} ${n === 1 ? 'person appears' : 'people appear'} within seconds, as they always do.` : 'Popcorn, and nobody came. A rare and precious thing.'); return n;
   });
   S('switch', DORMS, -2.2, -0.6, 1.1, 'Lounge', 'Play', 'Play the Switch', async script => {
     const rival = others(level(), -2.2, -0.6, 14).map(([p]) => p).find(p => p.role === 'peer' || p.role === 'maker'), n = await timing({ title: rival ? `The lounge Switch · you against ${rival.name}` : 'The lounge Switch · you against the CPU', hint: 'Stop on the green' }, script);
@@ -242,22 +251,25 @@ export function createRooms({ interior, people, player, origin, audio, toast, ba
   notice('board-dorm', DORMS, 5.6, -5.0, 'Hallway');
 
   // the 9th floor
-  S('fort', 8, -0.8, 9.6, 1.3, 'The 9th floor', () => (state.fort ? 'Hide' : 'Build'), () => (state.fort ? 'Hide in the fort' : 'Build a mattress fort'), async () => {
+  S('fort', 8, -0.8, 9.5, 1.0, 'The 9th floor', () => (state.fort ? 'Hide' : 'Build'), () => (state.fort ? 'Hide in the fort' : 'Build a mattress fort'), async () => {
     if (!state.fort) { hold(); for (let k = 0; k < 5; k++) { audio.thud(); await tween(0.32, () => {}); } state.fort = true; fort.visible = true; fortWall(true); release(); return toast('Four walls and a roof, all mattress. Housing must never know.'); }
     hold(); document.body.classList.add('ko'); await tween(1.6, () => {}); document.body.classList.remove('ko'); release(); toast(from('fort', ['It is quiet in here. It smells like a mattress. You understand your roommate now.', 'Nobody can find you. Nobody is looking. Still.', 'You could live here. People have.']));
   }, { twice: true });
 
+  let woozyNo = 0; const woozy = secs => { const no = ++woozyNo; document.body.classList.add('woozy'); tween(secs, () => {}).then(() => { if (no === woozyNo) document.body.classList.remove('woozy'); }); }; // the latest one decides when it wears off
+  const running = new Set();
   const reset = () => { Object.assign(state, { jam: false, wash: 0, washed: false, late: 0, rings: 0, ringAt: 0, booked: false, fort: false, parcel: -1, signed: 0, board: '' }); fort.visible = false; fortWall(false); turn = 0; document.body.classList.remove('woozy'); };
   showGpa();
   return {
     spots, state, gpa, reset,
     // the spot you are standing at, if any: the nearest whose reach you are inside
     near(pos, w) { if (!w.inside) return null; const x = pos.x - ox, z = pos.z - oz; let best = null; for (const s of spots) { if (!s.levels.includes(w.level)) continue; const d = Math.hypot(s.x - x, s.z - z); if (d < s.r && (!best || d < best.d)) best = { spot: s, d }; } return best; },
-    run: (s, script) => Promise.resolve(s.run(script)),
+    // one at a time: a second press on the same thing while it is still going does nothing
+    async run(s, script) { if (running.has(s.id)) return undefined; running.add(s.id); try { return await s.run(script); } finally { running.delete(s.id); } },
     // the second button: a nap on any bed that still has its mattress
     alt(pos, w) {
       if (!w.inside) return null; const x = pos.x - ox, z = pos.z - oz, b = interior.beds.find(q => q.level === w.level && q.m && Math.hypot(q.x - x, q.z - z) < 1.6); if (!b) return null;
-      return ['Nap on the bed', async () => { hold(); document.body.classList.add('ko'); await tween(1.3, () => {}); setTime((clock.hour + 3) % 24); await tween(0.6, () => {}); document.body.classList.remove('ko'); release(); const h = Math.floor(clock.hour), m = Math.floor((clock.hour - h) * 60); toast(`You slept three hours. It is ${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}. Whose bed was that?`); }, 'Nap'];
+      return ['Nap on the bed', async () => { hold(); document.body.classList.add('ko'); try { await tween(1.3, () => {}); skip(3); await tween(0.6, () => {}); } finally { document.body.classList.remove('ko'); release(); } const h = Math.floor(clock.hour), m = Math.floor((clock.hour - h) * 60); toast(`You slept three hours. It is ${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}. Whose bed was that?`); }, 'Nap'];
     },
     // a swing at something of the building's that answers to one: the jammed printer
     canHit(pos, w) { return w.inside && w.level === -3 && state.jam && Math.hypot(pos.x - ox + 7.8, pos.z - oz + 3.05) < 2.0; },

@@ -125,7 +125,7 @@ const R = {
     done: ['Anyway, I should get back to it.', 'I\'ve got to get on with things. Good talking to you.', 'Right, back to work for me.'],
   },
   guard: {
-    wave: ['*nods*', 'Evening. Swipe in.', 'Hello. Still watching you.'],
+    wave: ['*nods*', 'Good {day}. Swipe in.', 'Hello. Still watching you.'],
     hey: ['HEY. Do not move.', 'Stop. Right. There.'],
     confront: ['I\'ve got you on four cameras. Start talking.', 'I watch this lobby for a living. Explain.'],
     caught: ['I ran track in school. Two write-ups.', 'Nobody outruns the front desk. Two.'],
@@ -292,9 +292,10 @@ export function createPeople({ interior, origin }) {
   // move someone a step in a direction, sliding along whatever the player would slide along
   const step = (p, ux, uz, len) => { probe.x = p.g.position.x + ux * len + ox; probe.y = interior.Y(p.level); probe.z = p.g.position.z + uz * len + oz; interior.collide(probe, 0.34); p.g.position.x = probe.x - ox; p.g.position.z = probe.z - oz; };
   function drive(p, dt, level, state) {
-    const b = p.busy, dx = b.pos.x - ox - p.g.position.x, dz = b.pos.z - oz - p.g.position.z, d = Math.hypot(dx, dz) || 1e-3, gone = level !== p.level || state === 'gone', held = state === 'busy' && b.kind !== 'approach', end = v => { p.busy = null; p.off = !p.seated && !p.wheelchair; p.away = 1.2; b.res(v); };
+    const b = p.busy; if (b.via && b.via.length && Math.hypot(b.via[0].x - ox - p.g.position.x, b.via[0].z - oz - p.g.position.z) < 0.45) b.via.shift(); // through that doorway: on to the next
+    const goal = b.via && b.via.length ? b.via[0] : b.pos, last = goal === b.pos, dx = goal.x - ox - p.g.position.x, dz = goal.z - oz - p.g.position.z, d = Math.hypot(dx, dz) || 1e-3, gone = level !== p.level || state === 'gone', held = state === 'busy' && b.kind !== 'approach', end = v => { p.busy = null; p.off = !p.seated && !p.wheelchair; p.away = 1.2; b.res(v); };
     if (!held) b.t += dt; // a chase does not run down its clock, or catch anyone, while the player is in a panel or an elevator: they wait at the doors
-    if (b.kind === 'approach') { if (gone || b.t > 4) return end(false); if (d < 1.25) return end(true); }
+    if (b.kind === 'approach') { if (gone || b.t > (b.limit || 4)) return end(false); if (last && d < 1.25) return end(true); }
     else if (b.kind === 'shout') { if (gone || b.t > 1.2) return end('lost'); }
     else { if (gone || b.t > 8) return end('lost'); if (d < 0.9 && !held) return end('caught'); }
     const speed = b.kind === 'approach' ? 2.2 : b.kind === 'chase' && !(held && d < 1.4) ? 5 : 0;
@@ -345,7 +346,13 @@ export function createPeople({ interior, origin }) {
     say: (p, topic, ctx = {}) => fill(bag(p, topic, lines(p, topic)), p, { day: 'day', time: '', windows: 0, ...ctx }), // one line on a topic, outside a conversation
     // Walk over to the player (2.2 m/s, around what is in the way, never through it). Resolves true on arrival, false if
     // it takes more than 4 s, the player leaves the floor, or this is someone who stays where they are (the guard at the desk).
-    approach(p, pos) { return p.seated || p.wheelchair ? Promise.resolve(false) : new Promise(res => { p.busy = { kind: 'approach', pos, t: 0, res }; }); },
+    // `via`: places to pass through on the way (along a corridor, outside a doorway and then inside it), in the building's
+    // own coordinates, for someone who has to come round a wall. They get as long as the walk needs.
+    approach(p, pos, via = []) {
+      if (p.seated || p.wheelchair) return Promise.resolve(false);
+      const pts = via.map(([x, z]) => ({ x: x + ox, z: z + oz })); let len = 0, ax = p.g.position.x + ox, az = p.g.position.z + oz; for (const q of [...pts, pos]) { len += Math.hypot(q.x - ax, q.z - az); ax = q.x; az = q.z; }
+      return new Promise(res => { p.busy = { kind: 'approach', pos, t: 0, res, via: pts, limit: Math.max(4, len / 2.2 + 2) }; });
+    },
     // Run after the player for 8 s. Resolves 'caught' within arm's reach, 'lost' on time or when the player leaves the floor.
     chase(p, pos) { return new Promise(res => { p.busy = { kind: p.seated || p.wheelchair ? 'shout' : 'chase', pos, t: 0, res }; }); },
     // the person a swing would land on: close, on this floor, and roughly ahead
