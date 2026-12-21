@@ -56,7 +56,7 @@ export function createWorld({ heightAt, buildings, blockers = [], interior, skip
 
 // ---- sound: all synthesised, nothing to download
 export function createAudio() {
-  let ctx = null, on = true, cityGain = null, pat = null; const next = { siren: 9, horn: 4, voices: 3 };
+  let ctx = null, on = true, cityGain = null, pat = null; const next = { siren: 80, horn: 4, voices: 3 }; let patDist = 1e9, patUntil = 0;
   const ready = () => { if (!ctx) { try { ctx = new (window.AudioContext || window.webkitAudioContext)(); } catch { return null; } } if (ctx.state === 'suspended') ctx.resume(); return on ? ctx : null; };
   return {
     set on(v) { on = v; }, get on() { return on; },
@@ -116,7 +116,7 @@ export function createAudio() {
     },
     // The city outside: a bed of traffic, and now and then a siren passing, a horn, voices. `out` is 0 indoors and 1 on
     // the street; everything hangs off one gain so stepping through the door fades the whole city down to nothing.
-    city(dt, out) {
+    city(dt, out, hour = 12) {
       const c = ready(); if (!c) { if (ctx && cityGain) cityGain.gain.setTargetAtTime(0, ctx.currentTime, 0.2); return; }
       if (!cityGain) {
         cityGain = c.createGain(); cityGain.gain.value = 0; cityGain.connect(c.destination);
@@ -132,8 +132,12 @@ export function createAudio() {
       cityGain.gain.setTargetAtTime(out * 0.6, c.currentTime, 0.35);
       if (out < 0.05) return;
       const t = c.currentTime, pan = () => { const p = c.createStereoPanner?.() || c.createGain(); if (p.pan) p.pan.value = Math.random() * 1.6 - 0.8; p.connect(cityGain); return p; };
-      if ((next.siren -= dt) < 0) { // a siren crossing town: rises, passes, drops in pitch, fades
-        next.siren = 28 + Math.random() * 55;
+      // Sirens, at about the rate you would really hear them downtown. DC Fire and EMS alone make roughly 1,200 vehicle
+      // responses a day across the city; within earshot of one downtown corner, with police added, that works out to a
+      // handful an hour. So: one every 6 to 14 minutes of play, closer together in the 4 to 8 pm peak, and never constant.
+      if ((next.siren -= dt) < 0 && patDist < 240) { next.siren = (360 + Math.random() * 480) * (hour >= 16 && hour < 20 ? 0.6 : 1); patUntil = t + 18 + Math.random() * 10; } // the police car nearby takes this call
+      else if (next.siren < 0) { // otherwise it is somewhere across town: rises, passes, drops in pitch, fades
+        next.siren = (360 + Math.random() * 480) * (hour >= 16 && hour < 20 ? 0.6 : 1);
         const dur = 9 + Math.random() * 6, o = c.createOscillator(), g = c.createGain(), lp = c.createBiquadFilter(), lfo = c.createOscillator(), lg = c.createGain(), yelp = Math.random() < 0.35, p = pan();
         o.type = 'sawtooth'; o.frequency.setValueAtTime(980, t); o.frequency.linearRampToValueAtTime(900, t + dur); lfo.type = yelp ? 'triangle' : 'sine'; lfo.frequency.value = yelp ? 3.2 : 0.28; lg.gain.value = 330;
         lfo.connect(lg).connect(o.frequency); lp.type = 'lowpass'; lp.frequency.value = 2300;
@@ -160,11 +164,11 @@ export function createAudio() {
         const s = c.createBufferSource(), bp = c.createBiquadFilter(), g = c.createGain(); s.buffer = buf; bp.type = 'bandpass'; bp.frequency.value = f; bp.Q.value = 6; g.gain.value = g0; s.connect(bp).connect(g).connect(c.destination); s.start(t + d);
       }
     },
-    patrol(dist) { // the police car in traffic: one siren, as loud as it is close
-      const c = ready(); if (!c || !cityGain) return;
+    patrol(dist) { // the police car in traffic: silent on patrol; on a call, its siren is as loud as it is close. Returns whether it is on a call.
+      patDist = dist; const c = ready(); if (!c || !cityGain) return false;
       if (!pat) { const o = c.createOscillator(), lfo = c.createOscillator(), lg = c.createGain(), lp = c.createBiquadFilter(), g = c.createGain(); o.type = 'sawtooth'; o.frequency.value = 960; lfo.frequency.value = 0.31; lg.gain.value = 340; lp.type = 'lowpass'; lp.frequency.value = 2400; g.gain.value = 0;
         lfo.connect(lg).connect(o.frequency); o.connect(lp).connect(g).connect(cityGain); o.start(); lfo.start(); pat = g; }
-      pat.gain.setTargetAtTime(dist < 240 ? 0.11 * Math.pow(1 - dist / 240, 2) : 0, c.currentTime, 0.25);
+      const live = c.currentTime < patUntil; pat.gain.setTargetAtTime(live && dist < 240 ? 0.11 * Math.pow(1 - dist / 240, 2) : 0, c.currentTime, 0.25); return live;
     },
     bell() { const c = ready(); if (!c) return; const t = c.currentTime; for (const [f, d] of [[2090, 0], [2640, 0.004], [2090, 0.17], [2640, 0.174]]) { const o = c.createOscillator(), g = c.createGain(); o.type = 'sine'; o.frequency.value = f; g.gain.setValueAtTime(0.0001, t + d); g.gain.exponentialRampToValueAtTime(0.09, t + d + 0.004); g.gain.exponentialRampToValueAtTime(0.0001, t + d + 0.5); o.connect(g).connect(c.destination); o.start(t + d); o.stop(t + d + 0.55); } },
     blip(f = 220) { // a syllable of someone talking: no words, just the rhythm of a voice

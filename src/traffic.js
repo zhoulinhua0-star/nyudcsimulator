@@ -29,7 +29,7 @@ export function buildTraffic(data, centre) {
   };
   cars.forEach(place);
   return {
-    group, count: cars.length, dynamic: [],
+    group, count: cars.length, dynamic: [], call: false, // call: the police car is answering one (lights on, and it speeds up)
     update(dt, p, visible) {
       group.visible = visible; this.dynamic.length = 0; if (!visible) return Infinity;
       for (const L of lanes) L.cars.sort((a, b) => a.s - b.s);
@@ -45,7 +45,7 @@ export function buildTraffic(data, centre) {
       });
       mesh.instanceMatrix.needsUpdate = true;
       if (!police) return Infinity;
-      const t = performance.now() / 1000; bar.position.set(police.x, 1.56, police.z); bar.rotation.y = police.yaw; bar.material.color.set(Math.floor(t * 5) % 2 ? '#ff2b2b' : '#2b6bff');
+      const t = performance.now() / 1000; bar.position.set(police.x, 1.56, police.z); bar.rotation.y = police.yaw; bar.material.color.set(!this.call ? '#3a3d44' : Math.floor(t * 5) % 2 ? '#ff2b2b' : '#2b6bff'); police.top = this.call ? 15 : 9;
       return Math.hypot(p.x - police.x, p.z - police.z);
     },
   };

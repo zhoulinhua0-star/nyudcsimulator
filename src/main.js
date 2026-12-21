@@ -351,8 +351,8 @@ async function main() {
       if (v > 13.5 && !busy) knockOut(); else if (v > 7.5) toast('That one went through your knees.');
     }
     if (player.state.crash) { const v = player.state.crash; player.state.crash = 0; street.dismount(player); player.state.dip = 1; player.vel.multiplyScalar(0.3); audio.thud(); audio.clatter(); toast(`You hit that at ${Math.round(v * 3.6)} km/h. The bike is fine. You are mostly fine.`); }
-    audio.city(dt, mode === 'title' ? 0.45 : where.inside ? 0 : world.inShop(player.pos) ? 0.08 : 1); // the city is loud; indoors it is silent
-    const policeAt = traffic.update(Math.min(dt, 0.05), player.pos, !where.inside || where.level === 0 || where.level === 2); world.dynamic = traffic.dynamic; audio.patrol(policeAt);
+    audio.city(dt, mode === 'title' ? 0.45 : where.inside ? 0 : world.inShop(player.pos) ? 0.08 : 1, clock.hour); // the city is loud; indoors it is silent
+    const policeAt = traffic.update(Math.min(dt, 0.05), player.pos, !where.inside || where.level === 0 || where.level === 2); world.dynamic = traffic.dynamic; traffic.call = !!audio.patrol(policeAt);
     online?.update(Math.min(dt, 0.05));
     glass.update(Math.min(dt, 0.05));
     sky.update(camera.position); trees.update(camera.position);
