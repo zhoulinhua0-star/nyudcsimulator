@@ -97,6 +97,14 @@
   body[data-mode="play"] #hand.on { pointer-events: auto; } #hand kbd { font: inherit; padding: 4px 10px; margin-right: .6em; border-radius: 6px; background: rgb(255 255 255 / .16); }
   @media (hover: hover) { #hand:hover { background: rgb(138 63 209 / .6); } } #hand:active { transform: scale(.97); }
   .touch #hand { bottom: calc(190px + var(--sb)); right: calc(16px + var(--sr)); } .touch #hand kbd { display: none; }
+  /* ---- the timing game (ping-pong, the piano, the Switch): a dot crosses a bar; stop it in the lit part */
+  #game { position: fixed; left: 50%; bottom: calc(120px + var(--sb, 0px)); translate: -50% 0; width: min(520px, 88vw); padding: 18px 20px 16px; border-radius: 20px; background: rgb(24 13 40 / .82); border: 1px solid rgb(255 255 255 / .16); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); text-align: center; }
+  #game[hidden] { display: none; } #game-title { margin: 0 0 14px; font-size: 12px; letter-spacing: .24em; text-transform: uppercase; opacity: .8; } #game-hint { margin: 12px 0 0; font-size: 13px; opacity: .6; }
+  #game-track { position: relative; height: 18px; border-radius: 9px; background: rgb(255 255 255 / .12); overflow: hidden; } #game-zone { position: absolute; top: 0; bottom: 0; background: #57d98a; opacity: .75; }
+  #game-dot { position: absolute; top: -3px; width: 6px; height: 24px; margin-left: -3px; border-radius: 3px; background: #fff; box-shadow: 0 0 10px #fff; } #game-dot.hit { background: #57d98a; box-shadow: 0 0 14px #57d98a; } #game-dot.miss { background: #ff6b6b; box-shadow: 0 0 14px #ff6b6b; }
+  /* after the stinky corner, or a spin on a meeting-room chair */
+  .woozy #view { animation: woozy 1.3s ease-in-out infinite; } @keyframes woozy { 0%, 100% { filter: contrast(1.06) saturate(1.4) hue-rotate(0deg) blur(0); transform: scale(1.03) rotate(-.6deg); } 50% { filter: contrast(1.06) saturate(1.7) hue-rotate(28deg) blur(1.6px); transform: scale(1.05) rotate(.7deg); } }
+  @media (prefers-reduced-motion: reduce) { .woozy #view { animation: none; filter: saturate(1.6) hue-rotate(20deg); } }
   /* ---- conversation, the way open-world games stage it: no box. A letterbox, subtitles, and a short stack of prompts. */
   #bars i { position: fixed; left: 0; right: 0; height: 7vh; background: #07040c; transform: scaleY(0); transition: transform .7s var(--ease); pointer-events: none; }
   #bars i:first-child { top: 0; transform-origin: 50% 0; } #bars i:last-child { bottom: 0; transform-origin: 50% 100%; height: 9vh; }
@@ -159,8 +167,8 @@
   .touch #t-menu, .touch #online, .touch #chat-open { display: none !important; } /* the gear already opens the menu; the head-count rides on the chat button */
   .touch #gear { right: calc(14px + var(--sr)); } .touch #clock { right: calc(70px + var(--sr)) !important; }
   .touch #place { top: calc(var(--st) + var(--mm) + 10px); max-width: calc(100vw - 32px); }
-  .touch #stats { top: calc(var(--st) + var(--mm) + 52px) !important; left: calc(16px + var(--sl)); }
-  .touch #chat { top: calc(var(--st) + var(--mm) + 94px); bottom: auto; left: calc(16px + var(--sl)); width: min(300px, 72vw); }
+  .touch #stats { top: calc(var(--st) + var(--mm) + 52px) !important; left: calc(16px + var(--sl)); max-width: calc(100vw - 32px); white-space: normal; border-radius: 18px; line-height: 1.75; padding: 5px 16px; } /* the tallies wrap to a second line on a phone rather than run off it */
+  .touch #chat { top: calc(var(--st) + var(--mm) + 122px); bottom: auto; left: calc(16px + var(--sl)); width: min(300px, 72vw); }
   .touch #chat-log p { padding: 0; background: none; border-radius: 0; text-shadow: 0 1px 2px rgb(0 0 0 / .9), 0 0 12px rgb(0 0 0 / .55); }
   .touch #chat-go kbd { display: none; }
   .touch #chat-form { position: fixed; top: calc(var(--st) + var(--mm) + 10px); left: calc(16px + var(--sl)); right: calc(16px + var(--sr)); width: auto; display: grid; grid-template-columns: 1fr 46px; gap: 8px; }
@@ -168,12 +176,12 @@
   .touch #chat-send { display: grid; place-content: center; width: 46px; height: 46px; padding: 0; border-radius: 50%; border: 1px solid rgb(200 160 255 / .55); background: rgb(138 63 209 / .7); } #chat-send:active { transform: scale(.94); }
   .touch #chat-quick { grid-column: 1 / -1; display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; margin: 0 -16px; padding: 0 16px; } #chat-quick::-webkit-scrollbar { display: none; }
   #chat-quick button { flex: none; height: 40px; padding: 0 16px; border-radius: 20px; border: 1px solid rgb(255 255 255 / .2); background: rgb(24 13 40 / .82); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); font-size: 14px; white-space: nowrap; transition: background-color .15s var(--ease), transform .15s var(--ease); } #chat-quick button:active { background: rgb(138 63 209 / .6); transform: scale(.96); }
-  .touch.chatting #place, .touch.chatting #stats { opacity: 0 !important; } .touch.chatting #chat { top: calc(var(--st) + var(--mm) + 122px); }
+  .touch.chatting #place, .touch.chatting #stats { opacity: 0 !important; } .touch.chatting #chat { top: calc(var(--st) + var(--mm) + 130px); }
   #t-chat { display: none; place-content: center; } body.touch[data-mode="play"] #t-chat { display: grid; }
   #chat-n { position: absolute; right: -3px; bottom: -3px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: rgb(24 13 40 / .95); border: 1px solid rgb(255 255 255 / .25); font-size: 11px; font-weight: 600; line-height: 16px; letter-spacing: 0; } #chat-n:empty { display: none; }
   #t-chat.unread::after { content: ""; position: absolute; right: -1px; top: -1px; width: 11px; height: 11px; border-radius: 50%; background: #c79bff; box-shadow: 0 0 0 2px rgb(22 12 36 / .9); }
   @media (orientation: landscape) {
-    .touch #place { top: var(--st); max-width: calc(100vw - 440px); } .touch #stats { top: calc(var(--st) + var(--mm) + 10px) !important; } .touch #chat { top: calc(var(--st) + var(--mm) + 52px) !important; }
+    .touch #place { top: var(--st); max-width: calc(100vw - 440px); } .touch #stats { top: calc(var(--st) + var(--mm) + 10px) !important; } .touch #chat { top: calc(var(--st) + var(--mm) + 80px) !important; }
     .touch #chat-form { top: var(--st); left: calc(var(--mm) + 32px + var(--sl)); right: calc(176px + var(--sr)); } .touch.chatting #place { opacity: 0 !important; }
     .touch #toast { bottom: calc(14px + var(--sb)); max-width: calc(100vw - 400px); }
   }
@@ -255,7 +263,7 @@
 <div id="ko" aria-hidden="true"></div>
 
 <div id="place" class="hud chip"></div>
-<div id="stats" class="hud chip">Windows<b id="stat-glass">0</b> &nbsp;·&nbsp; Mattresses<b id="stat-beds">0</b><span id="stat-heat-wrap" hidden> &nbsp;·&nbsp; <span id="stat-heat-label">Write-ups</span><b id="stat-heat">▯▯▯</b></span></div>
+<div id="stats" class="hud chip">Windows<b id="stat-glass">0</b> &nbsp;·&nbsp; Mattresses<b id="stat-beds">0</b><span id="stat-heat-wrap" hidden> &nbsp;·&nbsp; <span id="stat-heat-label">Write-ups</span><b id="stat-heat">▯▯▯</b></span><span id="stat-gpa-wrap" hidden> &nbsp;·&nbsp; GPA<b id="stat-gpa"></b></span></div>
 <div id="clock" class="hud chip always">--:--</div>
 <div id="toast" class="hud chip"></div>
 <div id="prompt" class="hud chip"><kbd id="prompt-key">F</kbd><span id="prompt-text">Break the glass</span><em id="prompt-more"></em></div>
@@ -286,6 +294,7 @@
 </div>
 <div id="online" class="hud chip"></div>
 <button id="hand" class="hud chip"><kbd>Q</kbd><span id="hand-text"></span></button>
+<div id="game" hidden aria-live="polite"><p id="game-title"></p><div id="game-track"><i id="game-zone"></i><i id="game-dot"></i></div><p id="game-hint"></p></div>
 <div id="bars" aria-hidden="true"><i></i><i></i></div>
 <section id="talk" aria-live="polite">
   <p id="sub"><b id="sub-who"></b><span id="sub-line"></span></p>

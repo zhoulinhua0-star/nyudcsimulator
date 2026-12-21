@@ -42,6 +42,8 @@ export function cast() {
     { id: 'linhua', name: 'Linhua Zhou', role: 'maker', level: 5, x: 0.9, z: 2.6, yaw: Math.PI / 2, mood: 'bright', look: look({ top: '#57068c', hood: true, style: 'short', hair: '#1c1917', skin: '#e3b58f', legs: '#23252c', shoes: '#e9e9ea' }), pack: true },
     ...[['Your roommate', 5, 4.4, -5.2, Math.PI, [4.4, 4.9]], ['A first-year', 0, -2.0, 5.3, Math.PI / 2], ['An upperclassman', 3, 4.5, 5.2, 0, [-4.3, 5.4]], ['A classmate', -2, 0.6, 7.2, -Math.PI / 2, [3.4, 7.6]], ['Someone from your floor', -3, 2.2, 6.4, Math.PI / 2], ['A classmate', 2, -5.5, 0.2, Math.PI / 2]]
       .map(([name, level, x, z, yaw, beat], k) => ({ id: `peer${k}`, name, role: 'peer', level, x, z, yaw, beat, pack: Math.random() < 0.6, look: look({ hood: Math.random() < 0.7, top: pick(['#57068c', '#3f5d7a', '#2b2d33', '#7a4a52', '#6d7f5a', '#c9b79c', '#d9d4c8']), shoes: '#e9e9ea' }) })),
+    { id: 'ninth', name: 'The roommate from 9', role: 'peer', level: 8, x: 3.6, z: 10.4, yaw: -Math.PI / 2, pack: false, look: look({ hood: true, top: '#2b2d33', legs: '#23252c', shoes: '#e9e9ea' }),
+      own: { hi: ['Oh. You found it.', 'Shh. Close the elevator behind you.', 'Welcome to nine. Take a mattress, leave a mattress.'], ninth: ['It is quiet. Nobody counts anything up here.', 'I come up here to think. And to nap. Mostly to nap.', 'You did not see me. I did not see you. That is the rule of nine.'], secret: ['The pile never gets smaller. I have stopped asking why.', 'The RLAs know. They are just tired.'] } },
     ...staff, ...rlas,
   ];
 }

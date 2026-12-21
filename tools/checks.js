@@ -23,6 +23,7 @@ export const fresh = async () => {
   document.body.classList.add('touch');
   if (T().state() !== 'play') { T().play(); T().step(70); } // and let the camera finish coming down from the title flyover
   if (T().heat) { T().heat.muted = true; T().heat.reset(); }
+  { const st = T().player.state; st.jumpBoost = 1; st.boost = 1; st.carry = false; st.slow = 1; } // no energy drink left over from an earlier check
   street(); await settle();
 };
 const BUTTONS = ['t-use', 't-hit', 't-jump', 't-cam', 't-chat'];
@@ -106,8 +107,8 @@ check('hud', 'subtitle sits above the choices', async () => {
 const HUD = ['minimap', 'gear', 'clock', 'online', 'place', 'stats', 't-cam', 't-menu', 't-chat', 't-use', 't-hit', 't-jump', 't-drop', 't-alt', 'chat-log', 'toast', 'hand'];
 check('hud', 'nothing on the HUD overlaps, with every chip showing', async () => {
   await fresh(); T().fakeOnline(); const [x, z] = T().nyu.front; T().go(x, z + 4, 0.6); await settle();
-  $('stats').classList.add('on'); $('t-drop').hidden = false; if ($('t-alt')) $('t-alt').hidden = false; $('hand-text').textContent = 'Eat the pepperoni pizza  (+2)'; $('hand').classList.add('on'); T().chatLine('Sam', 'is anyone on the 9th floor right now, asking for a friend', false); T().toast('A long toast, the longest the game ever shows, about your knees and L Street.'); await sleep(700);
-  const bad = clashes(HUD), off = HUD.filter(id => $(id) && shown(id) && !onScreen(rect(id)));
+  $('stats').classList.add('on'); $('stat-heat-wrap').hidden = false; $('stat-gpa-wrap').hidden = false; $('stat-gpa').textContent = '3.4'; $('stat-glass').textContent = '164'; $('t-drop').hidden = false; if ($('t-alt')) $('t-alt').hidden = false; $('hand-text').textContent = 'Eat the pepperoni pizza  (+2)'; $('hand').classList.add('on'); T().chatLine('Sam', 'is anyone on the 9th floor right now, asking for a friend', false); T().toast('A long toast, the longest the game ever shows, about your knees and L Street.'); await sleep(700);
+  const bad = clashes(HUD), off = HUD.filter(id => $(id) && shown(id) && !onScreen(rect(id))); if ($('stats').scrollWidth > $('stats').clientWidth + 1) off.push('stats (cut off)');
   $('stats').classList.remove('on'); $('t-drop').hidden = true; $('hand').classList.toggle('on', T().vend.holding > 0);
   return (!bad.length && !off.length) || `overlap: ${bad.join(', ')} off screen: ${off.join(', ')}`;
 });
@@ -599,6 +600,83 @@ check('rooms', 'G does what the second button does, and can be rebound like any 
   return (T().people.pool(p, 'bump').includes(line) && row) || `said "${line}", rebind row ${row}`;
 });
 
+// ---- something to do in every room
+const R_ = () => T().rooms, spot = id => R_().spots.find(s => s.id === id);
+const standAt = (s, level) => { const [ox, oz] = T().nyu.centre; T().player.go(ox + s.x, oz + s.z, T().interior.Y(level) + 0.1); T().step(4); return Math.hypot(T().player.pos.x - ox - s.x, T().player.pos.z - oz - s.z); };
+const emptyFloor = async (level, fn) => { const moved = T().people.people.filter(q => q.level === level); for (const q of moved) q.level = 99; try { return await fn(); } finally { for (const q of moved) q.level = level; } };
+const quiet = async () => { await fresh(); calm(); mend(); R_().reset(); };
+const ROOMS_WITH_THEIR_OWN = [/^Dorm room/, /^Vending room$/]; // beds to nap on and mattresses to take; the machines
+check('rooms', 'every room on every floor has something to do in it', async () => {
+  await quiet(); const I = T().interior, bad = [];
+  for (let i = -3; i <= 8; i++) for (const r of I.levels[i].rooms) { if (ROOMS_WITH_THEIR_OWN.some(x => x.test(r.name))) continue; if (!R_().spots.some(s => s.levels.includes(i) && s.room === r.name)) bad.push(`L${i} ${r.name}`); }
+  return !bad.length || `nothing to do in: ${bad.join(', ')}`;
+});
+check('rooms', 'every spot can be walked to, is in the room it says, and Use names it', async () => {
+  await quiet(); const I = T().interior, bad = []; let n = 0;
+  for (const s of R_().spots) for (const level of s.levels) { n++;
+    await emptyFloor(level, async () => { const off = standAt(s, level); T().step(2); const a = T().action(), near = R_().near(T().player.pos, { inside: true, level }), room = I.roomAt(T().player.pos);
+      if (off > 0.5 || !near || near.spot.id !== s.id || !a || a[3] !== s.verbNow() || (s.strict !== false && room !== s.room)) bad.push(`${s.id} L${level}: ${off.toFixed(2)} m off, nearest ${near?.spot.id}, Use "${a?.[3]}" want "${s.verbNow()}", in "${room}"`); }); }
+  return (n > 40 && !bad.length) || `${n} spots; ${bad.slice(0, 6).join(' | ')}`;
+});
+check('rooms', 'every interaction runs to its end and leaves you free to move', async () => {
+  await quiet(); T().heat.muted = true; const bad = [];
+  for (const s of R_().spots) { const level = s.levels[0]; standAt(s, level); T().step(3);
+    for (let pass = 0; pass < (s.twice ? 2 : 1); pass++) { const r = await Promise.race([drain(R_().run(s, [0, 0, 0, 0, 0, 0]), 1500), sleep(15000).then(() => 'stuck')]); await settleDown(60);
+      if (r === 'stuck' || r === 'drain: never settled' || document.body.classList.contains('busy') || document.body.classList.contains('talking') || !T().player.state.active || document.querySelector('dialog[open]') || shown('game')) { bad.push(`${s.id}: ${r === 'stuck' ? 'never finished' : 'left you held'}`); break; } } }
+  R_().reset(); street(); await settleDown(100); return !bad.length || bad.join('; ');
+});
+check('rooms', 'a class: the professor asks, a good answer is a 4.0, and the GPA is kept', async () => {
+  await quiet(); const s = spot('class-volpe'); standAt(s, -1); T().step(3); const before = T().gpa().n; const out = await drain(R_().run(s, [0]), 1500); const g = T().gpa();
+  return (out === 4 && g.n === Math.min(12, before + 1) && // (the last twelve grades are the ones that count)
+    /GPA/.test($('stats').textContent) && JSON.parse(localStorage.getItem('nyudc')).grades.length === g.n) || `grade ${out}, grades kept ${g.n - before}, chip "${$('stats').textContent}"`;
+});
+check('rooms', 'the printer jams, and a hit unjams it', async () => {
+  await quiet(); const s = spot('printer'); standAt(s, -3); T().look(Math.PI * 0.75, -0.1); T().step(3); await withRandom(0.1, () => drain(R_().run(s)));
+  const jam = R_().state.jam, verb = $('t-hit') && (await settle(3), $('t-hit').textContent.trim()), r = T().hitAnything(); T().step(3);
+  return (jam === true && verb === 'Hit' && r === 'printer' && R_().state.jam === false) || `jammed ${jam}, button "${verb}", hit result ${r}, jam after ${R_().state.jam}`;
+});
+check('rooms', 'laundry: start a wash, come back late, and someone has moved it', async () => {
+  await quiet(); const s = spot('laundry'); standAt(s, -3); await drain(R_().run(s)); const going = R_().state.wash > 0, v1 = s.verbNow(); R_().update(200); const v2 = s.verbNow(); await drain(R_().run(s)); const t = $('toast').textContent;
+  return (going && v1 === 'Wait' && v2 === 'Collect' && /sock|moved|table/i.test(t) && !(R_().state.wash > 0)) || `started ${going}, verbs ${v1} → ${v2}, "${t}"`;
+});
+check('rooms', 'the desk bell: the guard runs out of patience, and the fourth ring is a write-up', async () => {
+  await quiet(); T().heat.muted = false; T().heat.reset(); const s = spot('bell'), g = person('guard'), heard = []; standAt(s, 0);
+  for (let k = 0; k < 4; k++) { await drain(R_().run(s)); T().step(3); heard.push(said()); T().step(90); await sleep(0); }
+  const n = T().heat.n; calm(); return (new Set(heard).size === 4 && n === 1 && $('sub-who').textContent === g.name) || `write-ups ${n}; heard ${JSON.stringify(heard)}`;
+});
+check('rooms', 'the water fountain: a drink alone, a splash when someone is beside you', async () => {
+  await quiet(); const s = spot('fountain'), p = T().people.people.find(q => q.role === 'peer' && q.level === -2), keep = [p.g.position.clone(), p.level]; standAt(s, -2); const alone = await emptyFloor(-2, async () => s.verbNow());
+  p.g.position.set(s.x - 1.2, T().interior.Y(-2), s.z + 0.4); T().step(3); const withOne = s.verbNow(); await drain(R_().run(s)); T().step(3); const f = p.flinch > 0, g = p.grudge; T().step(90); await sleep(0); p.g.position.copy(keep[0]); p.level = keep[1]; calm();
+  return (alone === 'Drink' && withOne === 'Splash' && f && !g) || `alone "${alone}", with someone "${withOne}", they flinched ${f}, grudge ${g}`;
+});
+check('rooms', 'the second button naps on a bed that has its mattress: three hours pass', async () => {
+  await quiet(); const I = T().interior, [ox, oz] = T().nyu.centre, b = I.beds.find(q => q.level === 5 && q.m), P = T().player; P.go(ox + b.x + 0.95, oz + b.z, I.Y(5) + 0.1); T().step(4); await settle(3);
+  const a = T().altAction(), label = $('t-alt').textContent.trim(), h0 = T().clock.hour; if (!a) return 'no nap offered'; await drain(a[1]()); const dh = (T().clock.hour - h0 + 24) % 24;
+  const m = b.m; b.m = null; T().step(3); const gone = T().altAction(); b.m = m;
+  return (label === 'Nap' && Math.abs(dh - 3) < 0.2 && !gone && !document.body.classList.contains('busy')) || `button "${label}", ${dh.toFixed(2)} h passed, offered on a bare frame ${!!gone}`;
+});
+check('rooms', 'popcorn in the common room brings the floor over, around the walls, and they all go home', async () => {
+  await quiet(); const s = spot('popcorn'), I = T().interior, [ox, oz] = T().nyu.centre, y = I.Y(5), here = T().people.people.filter(p => p.level === 5), n = T().vend.holding; standAt(s, 5); T().step(3);
+  const t = R_().run(s); let came = 0, through = 0; for (let f = 0; f < 420; f++) { T().step(1); came = Math.max(came, here.filter(p => p.busy).length); for (const p of here) if (I.solid(p.g.position.x + ox, y + 1, p.g.position.z + oz, y)) through++; if (f % 20 === 0) await sleep(0); }
+  await drain(t); street(); await settleDown(200); const away = here.filter(p => Math.hypot(p.g.position.x - p.home[0], p.g.position.z - p.home[1]) > 0.15 && !p.beat).map(p => p.name);
+  return (came >= 1 && through === 0 && !away.length && T().vend.holding === n + 1) || `came over ${came}, frames in a wall ${through}, not home ${away}, popcorn in hand ${T().vend.holding - n}`;
+});
+check('rooms', 'the 9th floor: a fort goes up, and the roommate who keeps going up there is there', async () => {
+  await quiet(); const s = spot('fort'), p = person('ninth'); standAt(s, 8); const v1 = s.verbNow(); await drain(R_().run(s)); const up = R_().state.fort === true, v2 = s.verbNow();
+  return (v1 === 'Build' && up && v2 === 'Hide' && p && p.level === 8 && inPool(p, 'hi', T().people.say(p, 'hi', { day: 'evening' }))) || `verbs ${v1} → ${v2}, fort ${up}, roommate ${p && p.level}`;
+});
+check('rooms', 'ping-pong, the piano and the Switch are the same timing game, scored by what you hit', async () => {
+  await quiet(); const bad = [];
+  for (const [id, level] of [['pingpong', -3], ['piano', -2], ['switch', 5]]) { const s = spot(id); standAt(s, level); T().step(3); const all = await drain(R_().run(s, [1, 1, 1, 1, 1, 1]), 1500); await settleDown(80); standAt(s, level); const none = await drain(R_().run(s, [0, 0, 0, 0, 0, 0]), 1500); await settleDown(80); if (!(all >= 4 && none === 0)) bad.push(`${id}: all hit ${all}, all missed ${none}`); }
+  return !bad.length || bad.join('; ');
+});
+check('rooms', 'something near you and someone near you: the nearer one is on Use, and Talk is never lost', async () => {
+  await quiet(); const s = spot('mailroom'), p = T().people.people.find(q => q.role === 'peer' && q.level === -3), keep = [p.g.position.clone(), p.level], // someone who lives on this floor: a figure is drawn with its own floor
+    [ox, oz] = T().nyu.centre, y = T().interior.Y(-3); standAt(s, -3);
+  p.level = -3; p.g.position.set(s.x + 1.9, y, s.z + 0.3); T().step(3); const far = T().action()[3]; p.g.position.set(s.x + 0.5, y, s.z + 0.5); T().player.go(ox + s.x + 0.6, oz + s.z + 0.9, y + 0.1); T().step(3); const near = T().action()[3]; p.g.position.copy(keep[0]); p.level = keep[1];
+  return (far === s.verb && near === 'Talk') || `person 1.9 m away: "${far}"; person beside you: "${near}"`;
+});
+
 // ---- the small things
 check('small', 'on a phone the Controls tab explains the thumbs, not the keyboard', async () => {
   await fresh(); $('gear').click(); [...$('menu').querySelectorAll('.tabs button')].find(b => b.dataset.tab === 'controls').click(); await sleep(30);
@@ -607,8 +685,9 @@ check('small', 'on a phone the Controls tab explains the thumbs, not the keyboar
 });
 check('small', 'a double jump off the canopy is just a jump, not a scored Drop', async () => {
   await fresh(); mend(); const P = T().player, [fx, fz] = T().nyu.front, when = [];
-  for (const second of [10, 11, 12, 13, 14, 15]) for (const run of [false, true]) { P.go(fx, fz + 0.7, 3.2); T().look(SOUTH, -0.1); T().step(5); let dropped = false;
-    key('keydown', 'KeyW'); if (run) key('keydown', 'ShiftLeft'); hop({ second, frames: 90, each: () => { if (T().drop()) dropped = true; } }); key('keyup', 'KeyW'); key('keyup', 'ShiftLeft'); await settleDown(150); T().endDrop(); street(); T().step(3); if (dropped) when.push(`${run ? 'running' : 'walking'}, second jump at frame ${second}`); }
+  for (const boost of [1, 1.2]) for (const second of [10, 12, 14, 16]) for (const run of [false, true]) { P.state.jumpBoost = boost; P.go(fx, fz + 0.7, 3.2); T().look(SOUTH, -0.1); T().step(5); let dropped = false;
+    key('keydown', 'KeyW'); if (run) key('keydown', 'ShiftLeft'); hop({ second, frames: 90, each: () => { if (T().drop()) dropped = true; } }); key('keyup', 'KeyW'); key('keyup', 'ShiftLeft'); await settleDown(150); T().endDrop(); street(); T().step(3); if (dropped) when.push(`${boost > 1 ? 'energy drink, ' : ''}${run ? 'running' : 'walking'}, second jump at frame ${second}`); }
+  P.state.jumpBoost = 1;
   return (!when.length && !document.body.classList.contains('busy')) || `Drop started: ${when.join('; ')}`;
 });
 check('small', 'a jump out of a 2nd-floor window is still a Drop', async () => {
