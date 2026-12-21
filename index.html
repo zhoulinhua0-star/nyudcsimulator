@@ -80,12 +80,21 @@
   #knob { position: absolute; inset: 31px; border-radius: 50%; background: rgb(255 255 255 / .5); }
   .tbtn { position: fixed; width: 60px; height: 60px; border-radius: 50%; border: 1px solid var(--line); background: var(--panel); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); font-size: 12px; letter-spacing: .12em; text-transform: uppercase; display: none; touch-action: manipulation; transition: transform .12s var(--ease), background-color .12s; }
   .tbtn:active { transform: scale(.92); background: rgb(138 63 209 / .6); }
-  @media (pointer: coarse) { body[data-mode="play"] .tbtn { display: block; } #hint, #prompt kbd { display: none; } #prompt { bottom: 170px; } #toast { bottom: 220px; } }
-  #t-hit { right: max(22px, env(safe-area-inset-right)); bottom: 96px; width: 72px; height: 72px; } #t-jump { right: 106px; bottom: 40px; } #t-use { right: 110px; bottom: 116px; }
+  .tbtn { padding: 0; line-height: 1.15; touch-action: none; -webkit-user-select: none; user-select: none; }
+  .tbtn[hidden] { display: none !important; } .tbtn.idle { opacity: .38; }
+  body.touch[data-mode="play"] .tbtn { display: block; } .touch #hint, .touch #prompt { display: none; } .touch #toast { bottom: calc(196px + var(--sb)); }
+  .touch[data-mode="play"] #credit { display: none; }
+  /* out of the way whenever the game is not taking moves: a conversation, a panel, the elevator, typing */
+  .busy .tbtn, .talking .tbtn, body:has(dialog[open]) .tbtn { visibility: hidden; pointer-events: none; }
+  /* the thumb's corner: Use is the big one and says what it will do; Hit beside it, Jump above that, Drop when carrying */
+  :root { --sb: env(safe-area-inset-bottom, 0px); --sr: env(safe-area-inset-right, 0px); }
+  #t-use { right: calc(20px + var(--sr)); bottom: calc(36px + var(--sb)); width: 72px; height: 72px; font-size: 11px; letter-spacing: .06em; background: rgb(138 63 209 / .42); border-color: rgb(200 160 255 / .55); }
+  #t-hit { right: calc(104px + var(--sr)); bottom: calc(28px + var(--sb)); } #t-jump { right: calc(96px + var(--sr)); bottom: calc(100px + var(--sb)); }
+  #t-drop { right: calc(28px + var(--sr)); bottom: calc(120px + var(--sb)); width: 56px; height: 56px; font-size: 11px; }
   #hand { right: 16px; bottom: 44px; pointer-events: none; cursor: pointer; color: inherit; font-family: inherit; transform: translateX(8px); transition: opacity .4s var(--ease), transform .4s var(--ease), background-color .2s var(--ease); }
   body[data-mode="play"] #hand.on { pointer-events: auto; } #hand kbd { font: inherit; padding: 4px 10px; margin-right: .6em; border-radius: 6px; background: rgb(255 255 255 / .16); }
   @media (hover: hover) { #hand:hover { background: rgb(138 63 209 / .6); } } #hand:active { transform: scale(.97); }
-  @media (pointer: coarse) { #hand { bottom: 190px; } #hand kbd { display: none; } }
+  .touch #hand { bottom: calc(190px + var(--sb)); } .touch #hand kbd { display: none; }
   /* ---- conversation, the way open-world games stage it: no box. A letterbox, subtitles, and a short stack of prompts. */
   #bars i { position: fixed; left: 0; right: 0; height: 7vh; background: #07040c; transform: scaleY(0); transition: transform .7s var(--ease); pointer-events: none; }
   #bars i:first-child { top: 0; transform-origin: 50% 0; } #bars i:last-child { bottom: 0; transform-origin: 50% 100%; height: 9vh; }
@@ -137,11 +146,13 @@
   #chat-in { width: 100%; height: 46px; padding: 0 16px; border-radius: 14px; border: 1px solid rgb(255 255 255 / .22); background: rgb(24 13 40 / .82); color: inherit; font: inherit; font-size: 15px; backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
   #chat-in:focus-visible { outline: 2px solid #d9b8ff; outline-offset: 2px; }
   #chat-log { display: grid; gap: 5px; width: 100%; } #chat-log p { margin: 0; padding: 7px 12px; border-radius: 12px; background: rgb(22 12 36 / .6); font-size: 14px; line-height: 1.35; animation: rise .3s var(--ease) both; overflow-wrap: anywhere; } #chat-log b { font-weight: 600; margin-right: .5em; color: #d9b8ff; } #chat-log p.me b { color: #fff; }
-  @media (pointer: coarse) { #chat { bottom: 250px; } #minimap { width: 120px; height: 120px; } #stats { top: calc(max(16px, env(safe-area-inset-top)) + 132px) !important; } }
+  .touch #chat { bottom: 250px; } .touch #minimap { width: 120px; height: 120px; } .touch #stats { top: calc(max(16px, env(safe-area-inset-top)) + 132px) !important; }
   /* ---- settings tabs, key list, map */
   .tabs { display: flex; gap: 4px; margin: 0 0 14px; border-bottom: 1px solid rgb(255 255 255 / .12); }
-  .tabs button { border: 0; background: none; padding: 10px 12px; font-size: 12px; letter-spacing: .22em; text-transform: uppercase; opacity: .55; border-bottom: 2px solid transparent; margin-bottom: -1px; transition: opacity .2s var(--ease), border-color .2s var(--ease); }
+  .tabs button { flex: 1 1 0; min-width: 0; border: 0; background: none; padding: 10px 2px; font-size: 12px; letter-spacing: .22em; text-transform: uppercase; opacity: .55; border-bottom: 2px solid transparent; margin-bottom: -1px; transition: opacity .2s var(--ease), border-color .2s var(--ease); }
   .tabs button[aria-selected="true"] { opacity: 1; border-bottom-color: #cfa8ff; } @media (hover: hover) { .tabs button:hover { opacity: .9; } }
+  @media (max-width: 480px) { .tabs button { letter-spacing: .1em; } dialog { padding: 22px 18px; } }
+  dialog { overflow: hidden auto; } /* a panel only ever scrolls up and down */
   dialog section { max-height: min(52dvh, 460px); overflow: auto; margin: 0 -8px 16px; padding: 0 8px; scrollbar-width: thin; }
   #m-keys h3 { margin: 14px 0 4px; font-size: 12px; font-weight: 500; letter-spacing: .3em; text-transform: uppercase; opacity: .5; } #m-keys h3:first-child { margin-top: 2px; }
   .key { display: flex; align-items: center; justify-content: space-between; min-height: 44px; font-size: 15px; } .key button { min-width: 108px; height: 34px; padding: 0 12px; border-radius: 9px; border: 1px solid rgb(255 255 255 / .22); background: rgb(255 255 255 / .06); font-size: 13px; transition: background-color .18s var(--ease), border-color .18s var(--ease); }
@@ -244,6 +255,7 @@
 <button class="tbtn" id="t-hit" aria-label="Hit">Hit</button>
 <button class="tbtn" id="t-jump" aria-label="Jump">Jump</button>
 <button class="tbtn" id="t-use" aria-label="Use">Use</button>
+<button class="tbtn" id="t-drop" aria-label="Drop what you carry" hidden>Drop</button>
 <button class="tbtn" id="t-cam" aria-label="Switch camera">Cam</button>
 <button class="tbtn" id="t-menu" aria-label="Menu">≡</button>
 

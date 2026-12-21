@@ -30,6 +30,7 @@ const tick = () => new Promise(r => setTimeout(r, 0));
 const fail = msg => { $('status').textContent = msg; document.body.classList.add('error'); throw new Error(msg); };
 const ease = t => t * t * (3 - 2 * t);
 const coarse = matchMedia('(pointer: coarse)').matches;
+if (coarse) document.body.classList.add('touch'); // the phone layout hangs off this class, so it can be checked on a desktop too
 
 const saved = (() => { try { return JSON.parse(localStorage.getItem('nyudc') || '{}'); } catch { return {}; } })();
 const opts = { camera: 'auto', shadows: !coarse, sound: true, street: true, flow: true, mini: true, ...saved };
@@ -118,16 +119,16 @@ async function main() {
   };
   const action = () => { // what E would do right now: [label, function]
     if (busy) return null;
-    if (player.state.ride) return ['Get off the bike', () => { street.dismount(player); audio.tick(300); }];
+    if (player.state.ride) return ['Get off the bike', () => { street.dismount(player); audio.tick(300); }, false, 'Get off'];
     const bike = !held && !where.inside && street.nearBike(player.pos);
-    if (bike) return ['Ride the bike', () => { street.mount(bike, player); audio.bell(); toast('W to pedal, Shift to go faster, F rings the bell, E gets off.'); }];
-    if (shop && world.inShop(player.pos) && Math.hypot(player.pos.x - shop.till[0], player.pos.z - shop.till[1]) < 1.7) return ['Order at the counter', () => order()];
-    if (interior.atLift(player.pos)) return ['Take the elevator', openLift];
+    if (bike) return ['Ride the bike', () => { street.mount(bike, player); audio.bell(); toast('W to pedal, Shift to go faster, F rings the bell, E gets off.'); }, false, 'Ride'];
+    if (shop && world.inShop(player.pos) && Math.hypot(player.pos.x - shop.till[0], player.pos.z - shop.till[1]) < 1.7) return ['Order at the counter', () => order(), false, 'Order'];
+    if (interior.atLift(player.pos)) return ['Take the elevator', openLift, false, 'Elevator'];
     const who = where.inside && people.near(player.pos, where.level);
-    if (who) return [`Talk to ${who.name}`, () => talk(who)];
+    if (who) return [`Talk to ${who.name}`, () => talk(who), false, 'Talk'];
     const machine = vend.near(player.pos);
-    if (machine && !held) return [`Buy from the ${machine.title} machine`, () => useVend(machine)];
-    if (atDoor()) return ['Swipe your card', () => { for (const g of doors) { g.broken = true; g.mesh.visible = false; } audio.ding(); toast('Card accepted. Welcome back.'); }];
+    if (machine && !held) return [`Buy from the ${machine.title} machine`, () => useVend(machine), false, 'Buy'];
+    if (atDoor()) return ['Swipe your card', () => { for (const g of doors) { g.broken = true; g.mesh.visible = false; } audio.ding(); toast('Card accepted. Welcome back.'); }, false, 'Swipe'];
     const dropHere = dropFn = () => {
       const m = held, yaw = player.state.yaw, at = d => [player.pos.x - Math.sin(yaw) * d, player.pos.z - Math.cos(yaw) * d];
       let [x, z] = at(1.25);
@@ -149,7 +150,7 @@ async function main() {
       return slot ? ['Put it back on the bed', () => {
         const m = held; interior.levels[slot.level].group.add(m.mesh); m.mesh.position.set(slot.x, slot.y, slot.z); m.mesh.rotation.set(0, slot.ry, 0); slot.m = m; m.slot = slot;
         m.held = false; held = null; player.state.carry = false; player.state.slow = 1; audio.thud(); toast('Back on the bed. Nobody saw anything.');
-      }, true] : ['Put the mattress down', dropHere];
+      }, true, 'Put back'] : ['Put the mattress down', dropHere, false, 'Drop'];
     }
     const m = nearMattress();
     if (m) return ['Take the mattress', () => {
@@ -158,7 +159,7 @@ async function main() {
       if (m.home) { const home = m.home; m.home = null; tween(1.4, () => {}).then(() => { interior.addSpare(8, ...home); if (!stashTold) { stashTold = true; toast('The pile on the 9th floor never gets smaller. Nobody knows why.'); } }); } // the 9th-floor stash refills itself: infinite mattresses
       if (!m.taken) { m.taken = true; stolen++; $('stat-beds').textContent = stolen; $('stats').classList.add('on'); toast(stolen === 1 ? 'One mattress, liberated.' : `${stolen} mattresses. Someone is sleeping on the floor tonight.`); }
       audio.tick(300);
-    }];
+    }, false, 'Take'];
     return null;
   };
   // ---- small machinery shared by the elevator and the vending machines
@@ -174,7 +175,7 @@ async function main() {
     dlg.addEventListener('click', click);
     dlg.addEventListener('close', () => { dlg.removeEventListener('click', click); res(dlg.returnValue === '' ? null : dlg.returnValue); }, { once: true });
   });
-  const hold = () => { busy = true; player.state.active = false; }, release = () => { busy = false; player.state.active = true; lock(); };
+  const hold = () => { busy = true; player.state.active = false; document.body.classList.add('busy'); }, release = () => { busy = false; player.state.active = true; document.body.classList.remove('busy'); lock(); };
 
   // ---- the elevator: doors open, you walk in, they close, you choose a floor from inside, ride, and walk out
   const lift = $('lift'), rideChip = $('ride');
@@ -354,6 +355,8 @@ async function main() {
     camera.fov = 56 + (84 - 56) * k; camera.updateProjectionMatrix();
     if (k > 0.25) player.rig.visible = true;
   };
+  const tUse = $('t-use'), tHit = $('t-hit');
+  const hitVerb = () => (player.state.ride ? 'Bell' : glass.target() ? 'Break' : 'Hit'); // what the Hit button would do right now
   const named = data.areas.filter(a => a.name).map(a => ({ name: a.name, rings: a.rings.map(toPts) })).map(a => ({ ...a, size: Math.abs(area(a.rings[0])) })).sort((a, b) => a.size - b.size);
   let placeAt = 0, placeName = '';
   const place = t => {
@@ -364,6 +367,7 @@ async function main() {
     const act = mode === 'play' && action(), hit = !act && !busy && mode === 'play' && (glass.target() ? 'Break the glass' : interior.bagNear(p) ? 'Hit the bag' : '');
     $('prompt').classList.toggle('on', !!(act || hit));
     if (act || hit) { $('prompt-more').textContent = act && act[2] ? `${keyName(opts.keys.drop)}  drop it here` : ''; $('prompt-key').textContent = keyName(act ? opts.keys.use : opts.keys.hit); $('prompt-text').textContent = act ? act[0] : hit; }
+    if (mode === 'play') { const use = act ? act[3] : 'Use', hv = hitVerb(); if (tUse.textContent !== use) tUse.textContent = use; tUse.classList.toggle('idle', !act); if (tHit.textContent !== hv) tHit.textContent = hv; $('t-drop').hidden = !(act && act[2]); }
     if (performance.now() - toastAt > 3200) $('toast').classList.remove('on');
     const h = Math.floor(clock.hour), m = Math.floor((clock.hour - h) * 60);
     $('clock').textContent = `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
@@ -438,24 +442,29 @@ async function main() {
   menu.addEventListener('click', e => { if (e.target === menu) menu.close(); }); // click the backdrop to close
   document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement && mode === 'play' && player.state.active && !coarse) openMenu(); });
   canvas.addEventListener('click', () => { if (mode === 'play' && !busy && !menu.open && !coarse && document.pointerLockElement !== canvas) { player.state.active = true; lock(); } }); // not mid-conversation: there a click only hurries the line along
-  canvas.addEventListener('mousedown', e => { if (e.button === 0 && document.pointerLockElement === canvas && mode === 'play' && !busy && !player.state.ride) glass.hit(); });
+  canvas.addEventListener('mousedown', e => { if (e.button === 0 && document.pointerLockElement === canvas && mode === 'play' && !busy && !player.state.ride) doHit(); });
   const cycle = () => { const order = ['auto', 'third', 'first']; setCam(order[(order.indexOf(opts.camera) + 1) % 3]); toast(`Camera: ${{ auto: 'auto', third: 'third person', first: 'first person' }[opts.camera]}`); };
   addEventListener('keydown', e => {
     if (e.target?.tagName === 'INPUT') return;
     const K = opts.keys;
     if (e.code === K.map && !e.repeat && mode === 'play' && !menu.open && (mapDlg.open || !busy)) return toggleMap();
     if (e.repeat || menu.open || busy || mode !== 'play') return;
-    if (e.code === K.hit) { if (player.state.ride) audio.bell(); else glass.hit(); }
+    if (e.code === K.hit) doHit();
     else if (e.code === K.use) action()?.[1]();
     else if (e.code === K.drink) vend.consume();
-    else if (e.code === K.drop) { if (held) { action(); dropFn?.(); } }
+    else if (e.code === K.drop) doDrop();
     else if (e.code === K.cam) cycle();
     else if (e.code === K.chat) { e.preventDefault(); openChat(); }
     else if (e.code === 'KeyP') openMenu();
   });
-  $('t-hit').addEventListener('click', () => { if (!busy) player.state.ride ? audio.bell() : glass.hit(); });
-  $('t-use').addEventListener('click', () => action()?.[1]());
-  $('t-jump').addEventListener('click', () => player.jump());
+  // Hit and Jump act the moment the thumb lands. Use waits for the tap to finish: it can open a panel, and a panel
+  // that opened under a finger still coming up would take that tap as a tap outside it and close again.
+  const doHit = () => { if (busy || mode !== 'play') return; if (player.state.ride) audio.bell(); else glass.hit(); };
+  const doUse = () => { if (mode === 'play') action()?.[1](); };
+  const doDrop = () => { if (mode === 'play' && !busy && held) { action(); dropFn?.(); } };
+  const down = (id, fn) => $(id).addEventListener('pointerdown', e => { e.preventDefault(); fn(); });
+  down('t-hit', doHit); down('t-jump', () => player.jump());
+  $('t-use').addEventListener('click', doUse); $('t-drop').addEventListener('click', doDrop);
   $('t-menu').addEventListener('click', openMenu);
   $('t-cam').addEventListener('click', cycle);
 
@@ -563,7 +572,7 @@ async function main() {
 
   const info = { traffic: traffic.count, cars: cars.count, buildings: buildings.stats, trees: trees.stats, lamps: ground.lamps.length, panes: panes.length };
   installDebug({ renderer, frame, player, heightAt, info });
-  Object.assign(window.toolkit, { glass, setTime, play, panes, interior, world, action, useLift, vend, people, talk, order, street, shop, drop: () => drop, state: () => mode });
+  Object.assign(window.toolkit, { nyu, press: id => ({ 't-use': doUse, 't-hit': doHit, 't-drop': doDrop, 't-jump': () => player.jump() })[id]?.(), glass, setTime, play, panes, interior, world, action, useLift, vend, people, talk, order, street, shop, drop: () => drop, state: () => mode });
 
   let last = performance.now();
   renderer.setAnimationLoop(t => { frame(Math.min(0.1, (t - last) / 1000)); last = t; });
