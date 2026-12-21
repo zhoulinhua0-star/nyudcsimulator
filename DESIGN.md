@@ -137,6 +137,12 @@ The street is busier: about 620 parked cars and 90 moving ones nearest the build
 and for each other), one police car with a light bar and a siren that grows with distance, 26 passers-by, and more
 tents and bedding along the block, shown plainly.
 
+HUD: a round minimap that turns with the camera (click it or press M for the full map), a gear button, and a
+settings panel in four tabs: Controls (every key listed and rebindable; a key already in use swaps), Display,
+Sound, Online (status, go online or leave). Campus chat (Enter) reaches everyone online and shows as a line in the
+log and a bubble over the speaker; offline it offers to connect. Chat text is length-limited and always rendered as
+plain text.
+
 Mechanics built: breakable glass on every street-front pane (break out of a dorm room and you fall to L Street),
 mattresses you can carry anywhere, the punching bag, elevators to every floor.
 Left out on purpose: instructors' names on whiteboards (real people, public site). Course names only.

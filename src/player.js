@@ -13,7 +13,7 @@ const G = 9.81, BIKE = 6.2, BIKE_FAST = 10.5, R = 0.35, WALK = 4.0, RUN = 8.2, S
 
 export { makePerson };
 
-export function createPlayer({ camera, dom, world, look }) {
+export function createPlayer({ camera, dom, world, look, keymap = () => ({ fwd: 'KeyW', back: 'KeyS', left: 'KeyA', right: 'KeyD', run: 'ShiftLeft', jump: 'Space' }) }) {
   const pos = new THREE.Vector3(), vel = new THREE.Vector3();
   const st = { impact: 0, dip: 0, crash: 0, ride: null, lean: 0, crank: 0, speed: 0, sip: 0, boost: 1, jumpV: 3.3, auto: null, noclip: false, carry: false, yaw: 0, camYaw: 0, camPitch: -0.12, vy: 0, ground: true, phase: 0, amp: 0, boom: BOOM, mode: 'auto', punch: 0, active: false, slow: 1 };
   const keys = new Set(), touch = { x: 0, y: 0, id: null, ox: 0, oy: 0, look: null, lx: 0, ly: 0 };
@@ -21,7 +21,7 @@ export function createPlayer({ camera, dom, world, look }) {
 
   // ---- input
   const jump = () => { if (st.active && st.ground && !st.ride) { st.vy = st.jumpV; st.ground = false; } };
-  addEventListener('keydown', e => { if (e.repeat) return; keys.add(e.code); if (e.code === 'Space') { e.preventDefault(); jump(); } });
+  addEventListener('keydown', e => { if (e.repeat) return; keys.add(e.code); if (e.target?.tagName === 'INPUT') return; if (e.code === keymap().jump) { e.preventDefault(); jump(); } });
   addEventListener('keyup', e => keys.delete(e.code));
   addEventListener('blur', () => keys.clear());
   addEventListener('mousemove', e => {
@@ -61,11 +61,11 @@ export function createPlayer({ camera, dom, world, look }) {
     let run = false;
     if (st.active) {
       const k = c => keys.has(c);
-      const mx = (k('KeyD') || k('ArrowRight') ? 1 : 0) - (k('KeyA') || k('ArrowLeft') ? 1 : 0) + touch.x;
-      const mz = (k('KeyW') || k('ArrowUp') ? 1 : 0) - (k('KeyS') || k('ArrowDown') ? 1 : 0) - touch.y;
+      const km = keymap(), mx = (k(km.right) || k('ArrowRight') ? 1 : 0) - (k(km.left) || k('ArrowLeft') ? 1 : 0) + touch.x;
+      const mz = (k(km.fwd) || k('ArrowUp') ? 1 : 0) - (k(km.back) || k('ArrowDown') ? 1 : 0) - touch.y;
       want.addScaledVector(fwd, mz).addScaledVector(right, mx);
       const len = want.length();
-      run = k('ShiftLeft') || k('ShiftRight') || Math.hypot(touch.x, touch.y) > 0.92;
+      run = k(km.run) || k('ShiftRight') || Math.hypot(touch.x, touch.y) > 0.92;
       if (len > 0.05) want.multiplyScalar(Math.min(1, len) / len * (run ? RUN : WALK) * st.slow * st.boost * (1 - 0.75 * st.dip)); else want.set(0, 0, 0);
     }
     if (st.auto) { // walking itself somewhere (into an elevator, say): straight to the spot, then report back

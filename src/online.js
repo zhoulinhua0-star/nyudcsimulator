@@ -21,11 +21,14 @@ function nameTag(text) {
   return s;
 }
 
-export async function createOnline({ scene, interior, me, onCount, toast }) {
+export async function createOnline({ scene, interior, me, onCount, onChat, toast }) {
   let lib;
   try { lib = await import('https://esm.sh/trystero@0.21.6'); } catch (e) { console.warn('online: could not load', e); toast('Online play is unavailable right now. You are playing solo.'); return null; }
   const room = lib.joinRoom({ appId: 'nyudcsimulator-l-street' }, 'campus'), peers = new Map();
-  const [sendLook, onLook] = room.makeAction('look'), [sendAt, onAt] = room.makeAction('at');
+  const [sendLook, onLook] = room.makeAction('look'), [sendAt, onAt] = room.makeAction('at'), [sendChat, getChat] = room.makeAction('chat');
+  const tidy = t => String(t ?? '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, 140);
+  const bubble = (p, text) => { if (p.bubble) p.g.remove(p.bubble); p.bubble = nameTag(text.length > 34 ? text.slice(0, 33) + '…' : text); p.bubble.position.y = 2.34; p.bubble.scale.set(2.3, 0.43, 1); p.g.add(p.bubble); p.bubbleUntil = performance.now() + 6000; };
+  getChat((t, id) => { const p = peers.get(id), text = tidy(t); if (p && text) { bubble(p, text); onChat(p.name, text); } });
   const count = () => onCount(peers.size + 1);
   const put = (id, look) => {
     const old = peers.get(id); if (old) scene.remove(old.g);
@@ -42,9 +45,12 @@ export async function createOnline({ scene, interior, me, onCount, toast }) {
   return {
     get count() { return peers.size + 1; },
     relook() { sendLook(me.look()); },
+    say(text) { const t = tidy(text); if (t) { sendChat(t); onChat(cleanLook(me.look()).name, t, true); } },
+    leave() { try { room.leave(); } catch { /* already gone */ } for (const p of peers.values()) scene.remove(p.g); peers.clear(); },
     update(dt) {
       if ((clock += dt) > 0.11) { clock = 0; sendAt(me.at()); } // about nine times a second
       for (const p of peers.values()) {
+        if (p.bubble && performance.now() > p.bubbleUntil) { p.g.remove(p.bubble); p.bubble = null; }
         const a = p.at; if (!a) continue; // [x, y, z, yaw, speed, level or -9 outside, flags]
         if (!p.seen) { p.g.position.set(a[0], a[1], a[2]); p.seen = true; }
         const k = 1 - Math.exp(-dt * 9), moved = Math.hypot(a[0] - p.g.position.x, a[2] - p.g.position.z);

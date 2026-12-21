@@ -15,6 +15,7 @@ import { createVending } from './vending.js';
 import { createStreet } from './street.js';
 import { buildCars } from './cars.js';
 import { buildTraffic } from './traffic.js';
+import { createMinimap } from './minimap.js';
 import { createOnline, cleanLook } from './online.js';
 import { makePerson, pose } from './figure.js';
 import { createWorld, createAudio, createGlass } from './game.js';
@@ -31,7 +32,8 @@ const ease = t => t * t * (3 - 2 * t);
 const coarse = matchMedia('(pointer: coarse)').matches;
 
 const saved = (() => { try { return JSON.parse(localStorage.getItem('nyudc') || '{}'); } catch { return {}; } })();
-const opts = { camera: 'auto', shadows: !coarse, sound: true, street: true, flow: true, ...saved };
+const opts = { camera: 'auto', shadows: !coarse, sound: true, street: true, flow: true, mini: true, ...saved };
+opts.keys = { fwd: 'KeyW', back: 'KeyS', left: 'KeyA', right: 'KeyD', run: 'ShiftLeft', jump: 'Space', use: 'KeyE', hit: 'KeyF', drink: 'KeyQ', cam: 'KeyV', map: 'KeyM', chat: 'Enter', ...(saved.keys || {}) };
 const save = () => { try { localStorage.setItem('nyudc', JSON.stringify(opts)); } catch { /* private mode */ } };
 
 async function load(name) {
@@ -90,7 +92,7 @@ async function main() {
   const cars = buildCars(data, (x, z) => rings.some(b => inside(b.rings, x, z)), [[nyu.front[0] - 3, nyu.front[1], nyu.front[0] + 3, nyu.front[1] + 12]], nyu.centre);
   scene.add(cars.mesh);
   const world = createWorld({ heightAt, buildings, blockers: [...(dominos ? [dominos.blocker] : []), ...street.blockers, ...cars.blockers], interior, skipId: NYU_ID, shop });
-  const player = createPlayer({ camera, dom: canvas, world, look: saved.look });
+  const player = createPlayer({ camera, dom: canvas, world, look: saved.look, keymap: () => opts.keys });
   const traffic = buildTraffic(data, nyu.centre); scene.add(traffic.group);
   scene.add(player.rig);
   world.focus = player.pos;
@@ -309,7 +311,7 @@ async function main() {
     if (name !== placeName) { placeName = name; $('place').classList.toggle('on', !!name); if (name) $('place').textContent = name; }
     const act = mode === 'play' && action(), hit = !act && !busy && mode === 'play' && (glass.target() ? 'Break the glass' : interior.bagNear(p) ? 'Hit the bag' : '');
     $('prompt').classList.toggle('on', !!(act || hit));
-    if (act || hit) { $('prompt-key').textContent = act ? 'E' : 'F'; $('prompt-text').textContent = act ? act[0] : hit; }
+    if (act || hit) { $('prompt-key').textContent = keyName(act ? opts.keys.use : opts.keys.hit); $('prompt-text').textContent = act ? act[0] : hit; }
     if (performance.now() - toastAt > 3200) $('toast').classList.remove('on');
     const h = Math.floor(clock.hour), m = Math.floor((clock.hour - h) * 60);
     $('clock').textContent = `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
@@ -358,6 +360,7 @@ async function main() {
     sky.update(camera.position); trees.update(camera.position);
     shadows.update(mode === 'title' ? look : player.pos);
     place(performance.now());
+    if (mode === 'play' && opts.mini) minimap.draw(player.pos, player.state.camYaw, player.state.yaw, performance.now());
     renderer.render(scene, camera);
   };
 
@@ -383,12 +386,16 @@ async function main() {
   canvas.addEventListener('mousedown', e => { if (e.button === 0 && document.pointerLockElement === canvas && mode === 'play' && !player.state.ride) glass.hit(); });
   const cycle = () => { const order = ['auto', 'third', 'first']; setCam(order[(order.indexOf(opts.camera) + 1) % 3]); toast(`Camera: ${{ auto: 'auto', third: 'third person', first: 'first person' }[opts.camera]}`); };
   addEventListener('keydown', e => {
+    if (e.target?.tagName === 'INPUT') return;
+    const K = opts.keys;
+    if (e.code === K.map && !e.repeat && mode === 'play' && !menu.open && (mapDlg.open || !busy)) return toggleMap();
     if (e.repeat || menu.open || busy || mode !== 'play') return;
-    if (e.code === 'KeyF') { if (player.state.ride) audio.bell(); else glass.hit(); }
-    else if (e.code === 'KeyE') action()?.[1]();
-    else if (e.code === 'KeyQ') vend.consume();
-    else if (e.code === 'KeyV') cycle();
-    else if (e.code === 'KeyM' || e.code === 'KeyP') openMenu();
+    if (e.code === K.hit) { if (player.state.ride) audio.bell(); else glass.hit(); }
+    else if (e.code === K.use) action()?.[1]();
+    else if (e.code === K.drink) vend.consume();
+    else if (e.code === K.cam) cycle();
+    else if (e.code === K.chat) { e.preventDefault(); openChat(); }
+    else if (e.code === 'KeyP') openMenu();
   });
   $('t-hit').addEventListener('click', () => (player.state.ride ? audio.bell() : glass.hit()));
   $('t-use').addEventListener('click', () => action()?.[1]());
@@ -418,10 +425,64 @@ async function main() {
   applyLook();
   const goOnline = async () => {
     if (online) return;
-    online = await createOnline({ scene, interior, toast, onCount: n => { $('online').textContent = `${n} on campus`; $('online').classList.add('on'); },
+    online = await createOnline({ scene, interior, toast, onChat: chatLine, onCount: n => { $('online').textContent = `${n} on campus`; $('online').classList.add('on'); },
       me: { look: () => cleanLook(opts.look), at: () => [+player.pos.x.toFixed(2), +player.pos.y.toFixed(2), +player.pos.z.toFixed(2), +player.state.yaw.toFixed(2), +Math.hypot(player.vel.x, player.vel.z).toFixed(1), where.inside ? where.level : -9, held ? 1 : 0] } });
   };
+  const onlineUi = () => { $('m-online-status').textContent = online ? `Online · ${online.count} on campus` : 'Offline'; $('m-online').textContent = online ? 'Leave' : 'Go online'; };
+  $('m-online').addEventListener('click', async () => { audio.tick(); if (online) { online.leave(); online = null; $('online').classList.remove('on'); } else { $('m-online').textContent = 'Connecting...'; await goOnline(); } onlineUi(); });
+  menu.addEventListener('toggle', onlineUi);
   $('b-online').addEventListener('click', () => { play(); toast('Going online. Anyone else playing right now will appear as they connect.'); goOnline(); });
+
+  // ---- keys you can change, the minimap and full map, settings tabs, campus chat
+  const KEYS0 = { fwd: 'KeyW', back: 'KeyS', left: 'KeyA', right: 'KeyD', run: 'ShiftLeft', jump: 'Space', use: 'KeyE', hit: 'KeyF', drink: 'KeyQ', cam: 'KeyV', map: 'KeyM', chat: 'Enter' };
+  const KEY_ROWS = [['Move', ['fwd', 'Forward'], ['back', 'Back'], ['left', 'Left'], ['right', 'Right'], ['run', 'Run'], ['jump', 'Jump']], ['Do', ['use', 'Use, talk, ride'], ['hit', 'Hit, ring the bell'], ['drink', 'Drink or eat']], ['Camera', ['cam', 'Next view']], ['World', ['map', 'Open map']], ['Online', ['chat', 'Campus chat']]];
+  const keyName = c => ({ ShiftLeft: 'L Shift', ShiftRight: 'R Shift', ControlLeft: 'L Ctrl', AltLeft: 'L Alt', Space: 'Space', Enter: 'Enter', Backquote: '`', Slash: '/', ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→' }[c] || c.replace(/^Key|^Digit/, ''));
+  const showKeys = () => {
+    $('m-keys').innerHTML = KEY_ROWS.map(([title, ...rows]) => `<h3>${title}</h3>` + rows.map(([act, label]) => `<div class="key"><span>${label}</span><button data-act="${act}">${keyName(opts.keys[act])}</button></div>`).join('')).join('');
+    $('chat-key').textContent = keyName(opts.keys.chat); document.querySelector('#hand kbd').textContent = keyName(opts.keys.drink);
+  };
+  $('m-keys').addEventListener('click', e => { // rebind: click the box, press the key
+    const b = e.target.closest('button[data-act]'); if (!b) return;
+    audio.tick(); b.classList.add('wait'); b.textContent = 'Press a key';
+    addEventListener('keydown', ev => {
+      ev.preventDefault(); ev.stopImmediatePropagation();
+      if (ev.code !== 'Escape') { for (const k of Object.keys(opts.keys)) if (opts.keys[k] === ev.code && k !== b.dataset.act) opts.keys[k] = opts.keys[b.dataset.act]; opts.keys[b.dataset.act] = ev.code; save(); } // a key already in use swaps places
+      showKeys();
+    }, { capture: true, once: true });
+  });
+  $('m-keys-reset').addEventListener('click', () => { audio.tick(440); Object.assign(opts.keys, KEYS0); save(); showKeys(); });
+  showKeys();
+  const tabs = [...document.querySelectorAll('.tabs button')];
+  const showTab = name => { tabs.forEach(b => b.setAttribute('aria-selected', b.dataset.tab === name)); document.querySelectorAll('#menu section').forEach(s => { s.hidden = s.dataset.panel !== name; }); };
+  tabs.forEach(b => b.addEventListener('click', () => { audio.tick(); showTab(b.dataset.tab); }));
+  const minimap = createMinimap({ data, field, nyuId: NYU_ID, shopId: DOMINOS_ID }), mapDlg = $('map');
+  let mapOpen = false;
+  const toggleMap = () => {
+    if (mapDlg.open) return mapDlg.close();
+    if (busy) return;
+    hold(); document.exitPointerLock?.(); mapOpen = true; mapDlg.showModal(); minimap.drawFull(player.pos, player.state.yaw); audio.tick();
+  };
+  mapDlg.addEventListener('close', () => { if (mapOpen) { mapOpen = false; release(); } });
+  mapDlg.addEventListener('click', e => { if (e.target === mapDlg) mapDlg.close(); });
+  $('minimap').addEventListener('click', toggleMap);
+  // chat: everyone online sees it. Offline, the box offers to connect instead.
+  const chatIn = $('chat-in'), chatLog = $('chat-log');
+  const chatLine = (name, text, mine) => {
+    const p = document.createElement('p'), b = document.createElement('b'); if (mine) p.className = 'me'; b.textContent = name; p.append(b, document.createTextNode(text)); // text only: nothing typed is ever treated as markup
+    chatLog.append(p); while (chatLog.children.length > 6) chatLog.firstChild.remove(); setTimeout(() => p.remove(), 16000); if (!mine) audio.tick(760);
+  };
+  const closeChat = () => { if (chatIn.hidden) return; chatIn.hidden = true; chatIn.value = ''; chatIn.blur(); $('chat-open').hidden = false; release(); };
+  const openChat = () => {
+    if (busy || mode !== 'play') return;
+    if (!online) { $('chat-go').hidden = false; $('chat-open').hidden = true; setTimeout(() => { $('chat-go').hidden = true; $('chat-open').hidden = false; }, 6000); return; }
+    $('chat-go').hidden = true;
+    hold(); document.exitPointerLock?.(); $('chat-open').hidden = true; chatIn.hidden = false; chatIn.focus();
+  };
+  chatIn.addEventListener('keydown', e => { e.stopPropagation(); if (e.code === 'Enter') { if (chatIn.value.trim()) online?.say(chatIn.value); closeChat(); } else if (e.code === 'Escape') { e.preventDefault(); closeChat(); } });
+  chatIn.addEventListener('blur', () => setTimeout(closeChat, 0));
+  $('chat-open').addEventListener('click', openChat);
+  $('chat-go').addEventListener('click', async () => { $('chat-go').hidden = true; $('chat-open').hidden = false; toast('Going online...'); await goOnline(); if (online) openChat(); });
+  $('gear').addEventListener('click', () => openMenu());
 
   // settings controls
   const seg = [...document.querySelectorAll('#m-cam button')];
@@ -433,7 +494,7 @@ async function main() {
   time.addEventListener('input', () => { setTime(+time.value); showTime(); });
   menu.addEventListener('toggle', () => { time.value = clock.hour; showTime(); });
   const toggle = (id, key, apply) => { const el = $(id); el.checked = opts[key]; el.addEventListener('change', () => { opts[key] = el.checked; apply?.(el.checked); save(); audio.tick(); }); };
-  toggle('m-flow', 'flow'); toggle('m-shadows', 'shadows', v => { shadows.on = v; }); toggle('m-sound', 'sound', v => { audio.on = v; }); toggle('m-street', 'street', v => { audio.street = v; });
+  toggle('m-flow', 'flow'); toggle('m-shadows', 'shadows', v => { shadows.on = v; }); toggle('m-sound', 'sound', v => { audio.on = v; }); toggle('m-street', 'street', v => { audio.street = v; }); toggle('m-mini', 'mini', v => $('minimap').classList.toggle('off', !v)); $('minimap').classList.toggle('off', !opts.mini);
 
   const info = { traffic: traffic.count, cars: cars.count, buildings: buildings.stats, trees: trees.stats, lamps: ground.lamps.length, panes: panes.length };
   installDebug({ renderer, frame, player, heightAt, info });
