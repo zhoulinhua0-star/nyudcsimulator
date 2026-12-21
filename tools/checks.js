@@ -21,7 +21,7 @@ export const shown = id => { const s = getComputedStyle($(id)); return s.display
 export const street = () => { const [x, z] = T().nyu.front; T().go(x + 9, z + 7, 0.6); T().look(0, -0.1); };
 export const fresh = async () => {
   document.body.classList.add('touch');
-  if (T().state() !== 'play') T().play();
+  if (T().state() !== 'play') { T().play(); T().step(70); } // and let the camera finish coming down from the title flyover
   if (T().heat) { T().heat.muted = true; T().heat.reset(); }
   street(); await settle();
 };
@@ -329,7 +329,8 @@ const faceUp = (p, k = null) => {
     if (Math.hypot(P.pos.x - sx, P.pos.z - sz) < 0.3) return true; }
   return false;
 };
-const who = role => T().people.people.find(p => p.role === role && !p.seated && !p.wheelchair) || T().people.people.find(p => p.role === role);
+// someone of a role; for RLAs, one whose floor has nobody else walking past their spot (on the 4th floor an upperclassman's beat crosses the RLA's)
+const who = role => T().people.people.find(p => p.role === role && !p.seated && !p.wheelchair && (role !== 'rla' || p.level === 6)) || T().people.people.find(p => p.role === role);
 const calm = () => { for (const p of T().people.people) { p.grudge = 0; p.blamed = false; } T().heat?.reset(); document.body.classList.remove('bark'); };
 const said = () => $('sub-line').textContent.trim();
 check('hit', 'a hit on someone lands, in their own words, and they hold a grudge', async () => {
@@ -396,6 +397,14 @@ check('hit', 'a bark is not a conversation: you can still move, and it fades aft
 check('hit', 'no hitting during a conversation', async () => {
   await fresh(); calm(); const p = who('peer'); faceUp(p); const t = T().talk(p, [9]); T().step(5); const r = T().hitAnything(), g = p.grudge; await drain(t); calm();
   return (r === null && !g) || `result ${r}, grudge ${g}`;
+});
+
+check('hit', 'a passer-by on the street answers a hit and hurries off; the neighbours by the tents are left alone', async () => {
+  await fresh(); calm(); const P = T().player, w = T().street.walkers[0], g = w.fig.group, keep = g.position.clone(); street(); T().step(3);
+  g.position.set(P.pos.x, 0, P.pos.z - 1.0); T().look(NORTH, -0.1); await settle(3);
+  const label = $('t-hit').textContent.trim(), r = T().hitAnything(); T().step(2); const name = $('sub-who').textContent, line = said(); T().step(60); const ran = Math.hypot(g.position.x - P.pos.x, g.position.z - P.pos.z);
+  const [cx] = T().nyu.centre, tz = T().shop.zf - 1.3; P.go(cx - 22 - 1.9, tz - 1.3, 0.1); T().look(SOUTH, -0.1); T().step(100); await sleep(0); const tent = T().hitAnything(); T().step(100); await sleep(0); g.position.copy(keep);
+  return (r === 'passer' && label === 'Hit' && name === 'Passer-by' && line.length > 3 && ran > 3 && tent !== 'passer') || `result ${r}, button "${label}", "${name}: ${line}", ${ran.toFixed(1)} m away after 2 s; at the tent: ${tent}`;
 });
 
 // ---- heat: write-ups, being confronted, being walked out
@@ -481,6 +490,77 @@ check('heat', 'whoever chases you never passes through a wall, and goes home aft
 });
 check('heat', 'a save from before write-ups existed still loads', async () => { await hot(); return (typeof T().escorts() === 'number' && T().heat.n === 0) || `escorts ${T().escorts()}`; });
 
+// ---- the sweep: a running double jump from every standable spot on every floor and along the street fronts.
+// Each frame: the head is under whatever is overhead, the floor number has not changed, no part of the body is in
+// anything solid, and neither is the camera.
+export const sweepFrom = (x, z, y, yaw, mode, indoors, i, jump = true) => {
+  const I = T().interior, W = T().world, P = T().player, cam = T().camera, bad = new Set(), [ox, oz] = T().nyu.centre;
+  P.go(x, z, y + 0.1); P.state.mode = mode; T().look(yaw, -0.12); T().step(4);
+  if (Math.hypot(P.pos.x - x, P.pos.z - z) > 0.4 || [0.3, 1.0, 1.72].some(h => W.solid(P.pos.x, P.pos.y + h, P.pos.z))) return null; // could not stand there after all (inside a counter, say: only a teleport gets you there)
+  key('keydown', 'KeyW'); key('keydown', 'ShiftLeft');
+  const each = f => {
+    const p = P.pos;
+    if (P.state.dive || P.state.flat) return;
+    if (p.y + HEAD > Math.max(W.ceilingAt(p.x, p.z, p.y), W.groundAt(p.x, p.z, p.y) + HEAD) + 0.03) bad.add('head through what is overhead'); // standing height is always allowed: you may walk where the stair above is at head height, you may not jump there
+    if (indoors && I.isInside(p) && I.levelOf(p.y + 0.3) !== i && !T().drop() && Math.hypot(p.x - ox + 6.8, p.z - oz - 8.3) > 2.8) bad.add('changed floor'); // (the spiral stair is the one place floors change on foot)
+    for (const h of [0.3, 1.0, 1.72]) if (W.solid(p.x, p.y + h, p.z)) bad.add(`body in something solid at +${h}`);
+    if (f > 2 && W.solid(cam.position.x, cam.position.y, cam.position.z)) bad.add(`camera in something solid (${mode}, boom ${P.state.boom.toFixed(1)}, ${P.state.ground ? 'on the ground' : 'in the air'}, cam ${Math.hypot(cam.position.x - p.x, cam.position.z - p.z).toFixed(1)} m away, ${(cam.position.y - p.y).toFixed(1)} up, pivot solid ${W.solid(p.x, cam.position.y, p.z)})`);
+  };
+  if (jump) hop({ second: 9, frames: 64, each }); else for (let f = 0; f < 64; f++) { T().step(1); each(f); } // without the jump: what was already so before anyone could jump
+  key('keyup', 'KeyW'); key('keyup', 'ShiftLeft'); T().endDrop(); P.state.mode = 'auto';
+  return [...bad];
+};
+check('sweep', 'a running double jump from every spot on every floor clips nothing', async () => {
+  await fresh(); calm(); mend(); const I = T().interior, [ox, oz] = T().nyu.centre, bad = []; let tried = 0, n = 0;
+  for (let i = -3; i <= 8; i++) { const y = I.Y(i);
+    for (let x = -7.5; x <= 7.5; x += 1) for (let z = -15; z <= 15; z += 1) {
+      if ([[0, 0], [0.4, 0], [-0.4, 0], [0, 0.4], [0, -0.4]].some(([a, b]) => I.solid(ox + x + a, y + 1, oz + z + b, y)) || Math.abs(I.groundAt(ox + x, oz + z, y + 0.2) - y) > 0.01) continue;
+      n++; const r = sweepFrom(ox + x, oz + z, y, n * 2.4, n % 5 === 0 ? 'first' : 'third', true, i); if (!r) continue; tried++;
+      if (r.length) bad.push(`L${i} (${x},${z}) heading ${(n * 2.4 % 6.28).toFixed(1)}: ${r.join(', ')}`);
+      if (n % 40 === 0) await sleep(0);
+    } }
+  street(); T().step(5); return (tried > 300 && !bad.length) || `${tried} spots, ${bad.length} bad: ${bad.slice(0, 6).join(' | ')}`;
+});
+check('sweep', 'the same along the street fronts, under the canopy and the balcony, and at Domino\'s', async () => {
+  await fresh(); calm(); mend(); const [fx, fz] = T().nyu.front, s = T().shop, bad = []; let tried = 0, n = 0;
+  const spots = []; for (let x = -12; x <= 12; x += 0.8) for (const dz of [0.6, 1.2, 2.2]) spots.push([fx + x, fz + dz]);
+  for (let x = s.x0 - 2; x <= s.x1 + 2; x += 0.8) for (const dz of [-0.9, -1.6]) spots.push([x, s.zf + dz]);
+  for (let x = s.x0 + 0.6; x <= s.x1 - 0.6; x += 0.9) for (let z = s.zf + 0.9; z <= s.z1 - 0.6; z += 0.9) spots.push([x, z]);
+  for (const [x, z] of spots) for (const yaw of [NORTH, SOUTH, 1.3]) { n++; const r = sweepFrom(x, z, 0, yaw, n % 4 === 0 ? 'first' : 'third', false, 0); if (!r) continue; tried++; if (r.length) bad.push(`(${(x - fx).toFixed(1)},${(z - fz).toFixed(1)}) yaw ${yaw.toFixed(1)}: ${r.join(', ')}`); if (n % 40 === 0) await sleep(0); }
+  street(); T().step(5); return (tried > 150 && !bad.length) || `${tried} spots, ${bad.length} bad: ${bad.slice(0, 6).join(' | ')}`;
+});
+
+// ---- keyboard and mouse: everything the buttons do has a key, and the desktop looks the way it did
+const desk = async () => { await fresh(); calm(); mend(); document.body.classList.remove('touch'); await settle(); };
+check('keys', 'desktop layout: no touch buttons, the prompt chip with its key, the chat pill at the bottom left', async () => {
+  await desk(); const s = T().shop; T().player.go(s.till[0], s.till[1] - 0.9, 0.6); await settle();
+  const buttons = [...document.querySelectorAll('.tbtn')].filter(b => getComputedStyle(b).display !== 'none').map(b => b.id), prompt = shown('prompt') && $('prompt-key').textContent === 'E' && $('prompt-text').textContent === 'Order at the counter', pill = shown('chat-open') || shown('chat-go'), r = rect(shown('chat-open') ? 'chat-open' : 'chat-go');
+  return (!buttons.length && prompt && pill && r.bottom > innerHeight * 0.8 && r.left < 60) || `touch buttons showing: ${buttons}; prompt ok ${prompt}; chat pill ${pill} at ${Math.round(r.left)},${Math.round(r.bottom)} of ${innerHeight}`;
+});
+check('keys', 'Space twice is a double jump; let go early and it is a hop', async () => {
+  await desk(); const P = T().player; key('keydown', 'Space'); T().step(12); key('keyup', 'Space'); key('keydown', 'Space'); T().step(2); const two = P.state.jumps, up = P.state.vy > 0; key('keyup', 'Space'); T().step(80);
+  key('keydown', 'Space'); T().step(2); key('keyup', 'Space'); let top = 0; for (let f = 0; f < 40; f++) { T().step(1); top = Math.max(top, P.pos.y); }
+  return (two === 1 && up && top < 0.45 && top > 0.1) || `air jumps ${two}, rising ${up}, tap reached ${top.toFixed(2)} m`;
+});
+check('keys', 'a rebound jump key jumps, and Reset puts Space back', async () => {
+  await desk(); const P = T().player; $('gear').click(); [...$('menu').querySelectorAll('.tabs button')].find(b => b.dataset.tab === 'controls').click();
+  $('m-keys').querySelector('button[data-act="jump"]').click(); key('keydown', 'KeyJ'); $('menu').close(); await sleep(30); T().step(3);
+  key('keydown', 'KeyJ'); T().step(3); const j = !P.state.ground; key('keyup', 'KeyJ'); T().step(60); key('keydown', 'Space'); T().step(3); const old = !P.state.ground; key('keyup', 'Space'); T().step(60);
+  $('gear').click(); $('m-keys-reset').click(); $('menu').close(); await sleep(30); T().step(3); key('keydown', 'Space'); T().step(3); const back = !P.state.ground; key('keyup', 'Space'); T().step(60);
+  return (j && !old && back) || `J jumps ${j}, Space still jumps while rebound ${old}, Space after reset ${back}`;
+});
+check('keys', 'F hits whoever is in front, E talks to them, Escape leaves', async () => {
+  await desk(); const p = who('peer'); faceUp(p); key('keydown', 'KeyF'); key('keyup', 'KeyF'); T().step(3); const hit = p.grudge === 1; T().step(100); await sleep(0);
+  key('keydown', 'KeyE'); key('keyup', 'KeyE'); T().step(3); const talking = document.body.classList.contains('talking');
+  for (let i = 0; i < 300 && !$('opts').classList.contains('on'); i++) { T().step(10); await sleep(0); } key('keydown', 'Escape'); await settleDown(300); calm();
+  return (hit && talking && !document.body.classList.contains('busy')) || `hit ${hit}, talking ${talking}, still busy ${document.body.classList.contains('busy')}`;
+});
+check('keys', 'Enter opens chat (or offers to go online), Escape closes it', async () => {
+  await desk(); key('keydown', 'Enter'); await sleep(30); const offered = shown('chat-go') || shown('chat-form');
+  if (shown('chat-form')) { key('keydown', 'Escape', $('chat-in')); await sleep(30); } T().step(3);
+  return (offered && !shown('chat-form') && !document.body.classList.contains('busy')) || `offered ${offered}, form open ${shown('chat-form')}, busy ${document.body.classList.contains('busy')}`;
+});
+
 export async function run(group) {
   const out = [], renderer = T().renderer, draw = renderer.render;
   renderer.render = () => {}; // nothing here looks at pixels, and thousands of frames are stepped: skip the drawing
@@ -488,7 +568,7 @@ export async function run(group) {
   for (const [g, list] of Object.entries(groups)) {
     if (group && g !== group) continue;
     for (const c of list) {
-      let got; try { got = await Promise.race([c.fn(), sleep(20000).then(() => 'timed out after 20 s')]); } catch (e) { got = `threw: ${e.message}`; }
+      let got; try { got = await Promise.race([c.fn(), sleep(g === 'sweep' ? 240000 : 20000).then(() => 'timed out after 20 s')]); } catch (e) { got = `threw: ${e.message}`; }
       if (got === 'timed out after 20 s') { out.push({ group: g, name: c.name, ok: false, got }); break; } // whatever hung is still running: nothing after it can be trusted
       out.push({ group: g, name: c.name, ok: got === true, got: got === true ? '' : String(got) });
     }

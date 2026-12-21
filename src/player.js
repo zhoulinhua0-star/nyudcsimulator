@@ -101,6 +101,7 @@ export function createPlayer({ camera, dom, world, look, keymap = () => ({ fwd: 
       pos.x += vel.x * dt; pos.z += vel.z * dt;
       if (!st.ground && !st.ride && !st.noclip && world.crash && Math.hypot(vel.x, vel.z) >= CRASH) world.crash(pos, z0); // through the glass, action-film style
       if (!st.noclip) world.collide(pos, st.ride ? 0.5 : R);
+      if (!st.noclip && world.solid(pos.x, pos.y + 1, pos.z) && !world.solid(x0, pos.y + 1, z0)) { pos.x = x0; pos.z = z0; } // wedged between two things that each pushed you into the other: you simply do not go there
       if (st.ride && world.noRide(pos)) { pos.x = x0; pos.z = z0; st.speed *= 0.2; } // bikes stay outside
       if (st.ride && st.speed > 5.2 && Math.hypot(pos.x - x0, pos.z - z0) < st.speed * dt * 0.35) st.crash = st.speed; // rode into something solid, fast
       let g = world.groundAt(pos.x, pos.z, pos.y);
@@ -120,7 +121,7 @@ export function createPlayer({ camera, dom, world, look, keymap = () => ({ fwd: 
       st.vy -= G * dt; pos.y += st.vy * dt;
       if (st.vy <= 0) st.rising = false;
       const c = st.noclip ? Infinity : world.ceilingAt(pos.x, pos.z, feet);
-      if (pos.y + head > c && c - head >= g) { pos.y = c - head; if (st.vy > 0) st.vy = 0; } // a ceiling stops a jump the way the ground stops a fall
+      if (pos.y + head > c) { pos.y = Math.max(g, c - head); if (st.vy > 0) st.vy = 0; } // a ceiling stops a jump the way the ground stops a fall; under something as low as your head there is no jumping at all
       if (pos.y <= g) { if (!st.ground && st.vy < -3.6) { st.impact = -st.vy; st.dip = Math.min(1, -st.vy / 11); } pos.y = g; st.vy = 0; st.ground = true; st.jumps = 0; st.rising = false; } // landing: the speed you hit at decides what it costs
       else if (st.ground && pos.y - g < 0.45 && st.vy <= 0) { pos.y = g; st.vy = 0; }
       else st.ground = false;
@@ -148,11 +149,13 @@ export function createPlayer({ camera, dom, world, look, keymap = () => ({ fwd: 
     const cap = world.ceilingAt(pos.x, pos.z, pos.y) - 0.34 - Math.max(0, dir.y) * st.boom, over = !st.ground && Number.isFinite(cap) ? Math.max(0, pivot.y - cap) : 0;
     st.camDrop = over > st.camDrop ? over : st.camDrop + (over - st.camDrop) * Math.min(1, dt * 9); pivot.y -= st.camDrop;
     let free = first ? 0 : (world.boom?.() ?? (st.ride ? BOOM * 1.25 : BOOM)) * (run && speed > WALK ? 1.1 : 1);
-    for (let d = 0.25; d <= free; d += 0.2) { p.copy(pivot).addScaledVector(dir, d); if (world.solid(p.x, p.y, p.z)) { free = Math.max(0, d - 0.45); break; } }
+    for (let d = 0.15, reach = free; ; d += 0.1) { const at = Math.min(d, reach); p.copy(pivot).addScaledVector(dir, at); if (world.solid(p.x, p.y, p.z)) { free = Math.max(0, at - 0.45); break; } if (at === reach) break; } // every 10 cm, and the far end itself: a table edge is thinner than a stride
+    if (st.boom > free + 0.2) st.boom = free + 0.2; // never a frame with the lens in the wall: easing is for looks, this is for the plaster
     if (st.mode === 'auto' && free < 1.0) free = 0; // auto: no room for a body in front of the lens, so go to the eyes
     st.boom += (free - st.boom) * (1 - Math.exp(-dt * (free < st.boom ? 16 : 3.5)));
     camera.position.copy(pivot).addScaledVector(dir, st.boom);
-    if (st.boom < 0.3) camera.position.addScaledVector(fwd, 0.12);
+    while (st.boom > 0 && world.solid(camera.position.x, camera.position.y, camera.position.z)) { st.boom = Math.max(0, st.boom - 0.15); camera.position.copy(pivot).addScaledVector(dir, st.boom); } // the last word: wherever the easing left it, the lens does not end a frame inside something (the corner of a wardrobe can sit between two samples)
+    if (st.boom < 0.3) { camera.position.addScaledVector(fwd, 0.12); if (world.solid(camera.position.x, camera.position.y, camera.position.z)) camera.position.addScaledVector(fwd, -0.12); }
     camera.rotation.set(st.camPitch, st.camYaw, 0, 'YXZ');
     rig.visible = st.boom > 0.75;
     const fov = (camera.aspect < 1 ? 74 : 56) + (run && speed > WALK ? 4 : 0) + (st.ride ? st.speed * 0.7 : 0);

@@ -70,7 +70,14 @@ export function createStreet({ scene, nyu, shopFront }) {
   const blockers = [...extra, [tx - 1.5, tz - 0.9, tx + 2.1, tz + 0.9], [cx + 4.9, fz + 2.1, cx + 8.1, fz + 2.8]];
 
   return {
-    bikes, blockers,
+    bikes, blockers, walkers,
+    // the passer-by a swing would land on. Only the people walking: the neighbours by the tents are not part of this game.
+    target(pos, fwd) {
+      if (pos.y > 1 || !group.visible) return null; let best = null, bd = 1.5;
+      for (const w of walkers) { const dx = w.fig.group.position.x - pos.x, dz = w.fig.group.position.z - pos.z, d = Math.hypot(dx, dz); if (d < bd && (d < 0.7 || (dx * fwd.x + dz * fwd.z) / d > 0.25)) { bd = d; best = w; } }
+      return best;
+    },
+    hit(w, from) { w.flinch = 1; w.hurry = 6; w.wait = 0; w.dir = Math.sign(w.fig.group.position.x - from.x) || w.dir; }, // they flinch, and leave the way that is away from you, quickly
     nearBike(pos) { if (pos.y > 0.6) return null; let best = null, bd = 1.7; for (const b of bikes) { if (b.ridden) continue; const d = Math.hypot(b.g.position.x - pos.x, b.g.position.z - pos.z); if (d < bd) { bd = d; best = b; } } return best; },
     mount(b, player) { b.ridden = true; b.free = b.down = false; player.rig.add(b.g); b.g.position.set(0, 0, 0); b.g.rotation.set(0, 0, 0); player.state.ride = b; player.state.speed = 0; player.state.yaw = player.state.camYaw; player.state.carry = false; },
     dismount(player) {
@@ -102,11 +109,12 @@ export function createStreet({ scene, nyu, shopFront }) {
       pose(sitter, { phase: 0, amp: 0, sit: true, t });
       for (const w of walkers) {
         const g = w.fig.group, near = Math.hypot(g.position.x - playerPos.x, g.position.z - playerPos.z) < 1.3 && playerPos.y < 1;
-        let v = near || w.wait > 0 ? 0 : w.v; if (w.wait > 0) w.wait -= dt;
+        let v = w.hurry > 0 ? w.v * 2.6 : near || w.wait > 0 ? 0 : w.v; if (w.wait > 0) w.wait -= dt;
+        w.hurry = Math.max(0, (w.hurry || 0) - dt); w.flinch = Math.max(0, (w.flinch || 0) - dt * 1.6);
         g.position.x += w.dir * v * dt; if (g.position.x > w.x1) { w.dir = -1; w.wait = Math.random() * 3; } else if (g.position.x < w.x0) { w.dir = 1; w.wait = Math.random() * 3; }
         g.rotation.y += Math.atan2(Math.sin((w.dir > 0 ? -Math.PI / 2 : Math.PI / 2) - g.rotation.y), Math.cos((w.dir > 0 ? -Math.PI / 2 : Math.PI / 2) - g.rotation.y)) * Math.min(1, dt * 5);
         w.phase = (w.phase + v * dt / 2.9) % 1; w.amp = (w.amp || 0) + ((v ? 0.8 : 0) - (w.amp || 0)) * Math.min(1, dt * 8);
-        pose(w.fig, { phase: w.phase, amp: w.amp, t: t + w.x0 });
+        pose(w.fig, { phase: w.phase, amp: w.amp, run: w.hurry > 0, flinch: w.flinch, t: t + w.x0 });
       }
     },
   };

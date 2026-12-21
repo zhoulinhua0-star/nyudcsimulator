@@ -432,13 +432,16 @@ async function main() {
   // what a swing would land on, in the order it is tried: a person, the clerk over the counter, glass, the bag, a vending machine
   const facing = (x, z, reach) => { const dx = x - player.pos.x, dz = z - player.pos.z, d = Math.hypot(dx, dz); return d < reach && (d < 0.7 || (dx * player.fwd.x + dz * player.fwd.z) / d > 0.25); };
   const hitTarget = () => (where.inside && people.target(player.pos, player.fwd, where.level)) || null, clerkNear = () => !!shop && world.inShop(player.pos) && facing(shop.staff[0], shop.staff[1], 2.6);
-  const hitVerb = () => (player.state.ride ? 'Bell' : hitTarget() || clerkNear() ? 'Hit' : glass.target() ? 'Break' : 'Hit'); // what the Hit button would do right now
+  const passer = () => (where.inside || world.inShop(player.pos) ? null : street.target(player.pos, player.fwd));
+  const PASSER = ['Hey! What is your problem?', 'I am calling someone!', 'This city, I swear.', 'Not today. NOT today.', 'I have a meeting!', 'Do I know you?!', 'Unbelievable. In front of a university.'];
+  const hitVerb = () => (player.state.ride ? 'Bell' : hitTarget() || clerkNear() || passer() ? 'Hit' : glass.target() ? 'Break' : 'Hit'); // what the Hit button would do right now
   function hitAnything() {
     if (busy || talking || mode !== 'play') return null;
     if (player.state.ride) { audio.bell(); return 'bell'; }
     const p = hitTarget();
     if (p) { const c = ctx(); player.state.punch = 1; audio.thud(); bark(p.name, people.hit(p, c, player.pos), p.voice); if (!c.carrying) hitSeen(p); return 'person'; }
     if (clerkNear()) { player.state.punch = 1; audio.thud(); banLeft = 50; bark("Domino's", "You're banned. For one hour.", 205); return 'clerk'; }
+    const w = passer(); if (w) { player.state.punch = 1; audio.thud(); street.hit(w, player.pos); bark('Passer-by', any(PASSER), 170 + Math.random() * 110); return 'passer'; }
     const r = glass.hit(); if (r) return r;
     const m = vend.near(player.pos); if (m) { audio.thud(); vend.hit(m); return 'vend'; }
     return null;

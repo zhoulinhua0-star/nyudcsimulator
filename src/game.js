@@ -9,7 +9,7 @@ export function createWorld({ heightAt, buildings, blockers = [], interior, skip
   const self = { focus: null, dynamic: [] };
   // the shop (Domino's): through its doorway you are in a room inside another building's footprint
   // ways in: the doorway, and any window that has been broken (you step over the sill)
-  const gaps = p => [shop.door, ...shop.panes.filter(g => g.broken && (p.y === undefined || p.y + 1.8 <= g.y1 + 0.35)).map(g => [g.x0, g.x1])], gapAt = (p, pad = 0) => gaps(p).find(d => p.x > d[0] + pad && p.x < d[1] - pad); // a broken window is a way in for anyone whose head clears its top
+  const gaps = p => [shop.door, ...shop.panes.filter(g => g.broken && (p.y === undefined || p.y + 1.8 <= g.y1 + 0.02)).map(g => [g.x0, g.x1])], gapAt = (p, pad = 0) => gaps(p).find(d => p.x > d[0] + pad && p.x < d[1] - pad); // a broken window is a way in for anyone whose head clears its top
   const paneBoxes = () => (shop ? shop.panes.filter(g => !g.broken).map(g => [g.x0 - 0.06, shop.zf - 0.62, g.x1 + 0.06, shop.zf + 0.25]) : []);
   const inDoor = (p, pad = 0) => !!gapAt(p, pad), inShop = p => !!shop && p.z > shop.zf - 0.75 && p.z < shop.z1 && p.x > shop.x0 - 0.2 && p.x < shop.x1 + 0.2 && (p.z > shop.zf + 0.3 || inDoor(p));
   const shopCollide = (p, R) => {
@@ -22,7 +22,7 @@ export function createWorld({ heightAt, buildings, blockers = [], interior, skip
   return Object.assign(self, {
     groundAt: (x, z, y = 0.6) => Math.max(self.pile ? self.pile(x, z, y) : -1e9, underCanopy(x, z) && y + 0.6 >= canopy[5] ? canopy[5] : -1e9, interior.groundAt(x, z, y) ?? (shop && z > shop.zf - 0.5 && z < shop.zf && x > shop.x0 && x < shop.door[0] - 0.1 ? 0.3 : heightAt(x, z))), // the window sill is a step; a pile of mattresses is a floor; so is the top of the canopy
     // what is overhead for someone whose feet are at y (Infinity under open sky): jumps stop here, the way falls stop at groundAt
-    ceilingAt: (x, z, y) => Math.min(interior.ceilingAt(x, z, y), shop && inShop({ x, z }) ? shop.ceiling - 0.05 : Infinity, underCanopy(x, z, 0.3) && y + 0.6 < canopy[5] ? canopy[4] : Infinity),
+    ceilingAt: (x, z, y) => Math.min(interior.ceilingAt(x, z, y), shop && inShop({ x, z }) ? shop.ceiling - 0.2 : Infinity, underCanopy(x, z, 0.3) && y + 0.6 < canopy[5] ? canopy[4] : Infinity),
     boom: () => (self.focus && (interior.isInside(self.focus) || (inShop(self.focus) && self.focus.z > shop.zf)) ? 2.5 : null),
     collide(pos, R) {
       for (let pass = 0; pass < 2; pass++) { // twice, so a corner between two buildings settles
@@ -267,7 +267,7 @@ export function createGlass({ scene, panes, player, audio, world, interior, onBr
     crash(pos, z0) {
       for (const g of panes) {
         if (g.broken || pos.x < g.x0 || pos.x > g.x1 || (g.z - z0) * (pos.z - z0) <= 0) continue;
-        if (g.z < Math.min(z0, pos.z) - 0.45 || g.z > Math.max(z0, pos.z) + 0.45 || pos.y < g.y0 - 0.5 || pos.y + 1.8 > g.y1 + 0.35) continue;
+        if (g.z < Math.min(z0, pos.z) - 0.45 || g.z > Math.max(z0, pos.z) + 0.45 || pos.y < g.y0 - 0.5 || pos.y + 1.8 > g.y1 + 0.02) continue;
         shatter(g, false); return g;
       }
       return null;
