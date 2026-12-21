@@ -73,6 +73,15 @@ export function buildTerrain(field, groundTex, lampTex, hole = [0, 0, 0, 0]) { /
         vec2 uv = (vWorld.xz - uRect.xy) / uRect.zw;
         bool off = any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0)));
         vec3 albedo = off ? uEdge : texture2D(uMap, vec2(uv.x, 1.0 - uv.y)).rgb;
+        float dist = distance(vWorld, cameraPosition), near = 1.0 - smoothstep(18.0, 70.0, dist);
+        if (!off && near > 0.01) { // asphalt has grain and patches, paving has joints, grass has blades of colour
+          vec2 wp = vWorld.xz; float lum = luma(albedo), green = step(albedo.r * 1.06, albedo.g);
+          float grain = fract(sin(dot(floor(wp * 16.0), vec2(12.9898, 78.233))) * 43758.5453), patchy = fract(sin(dot(floor(wp * 0.7), vec2(39.3, 11.1))) * 2375.3);
+          albedo *= 1.0 + near * ((grain - 0.5) * mix(0.16, 0.07, step(0.4, lum)) + (patchy - 0.5) * 0.05);
+          vec2 j = min(fract(wp / 1.5), 1.0 - fract(wp / 1.5)) * 1.5; float joint = 1.0 - smoothstep(0.012, 0.035 + dist * 0.0012, min(j.x, j.y));
+          albedo *= 1.0 - 0.2 * joint * near * step(0.42, lum) * (1.0 - green);
+          albedo *= 1.0 + green * near * (fract(sin(dot(floor(wp * 9.0), vec2(4.1, 9.7))) * 913.7) - 0.5) * 0.22;
+        }
         vec3 n = normalize(vN), lit = twoTone(albedo, n, sunShadow(vWorld, n));
         if (!off) lit += albedo * vec3(1.0, 0.78, 0.5) * texture2D(uLamp, vec2(uv.x, 1.0 - uv.y)).r * uNight * 0.9; // street lamp pools
         gl_FragColor = vec4(fog(lit, vWorld), 1.0);

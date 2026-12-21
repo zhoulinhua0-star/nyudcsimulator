@@ -9,13 +9,13 @@
 import * as THREE from 'three';
 import { makePerson, pose } from './figure.js';
 
-const BIKE = 6.5, BIKE_FAST = 11.5, R = 0.35, WALK = 4.0, RUN = 8.2, STRIDE = 1.45, BOOM = 4.6, EYE = 1.62;
+const G = 9.81, BIKE = 6.2, BIKE_FAST = 10.5, R = 0.35, WALK = 4.0, RUN = 8.2, STRIDE = 1.45, BOOM = 4.6, EYE = 1.62;
 
 export { makePerson };
 
 export function createPlayer({ camera, dom, world }) {
   const pos = new THREE.Vector3(), vel = new THREE.Vector3();
-  const st = { ride: null, lean: 0, crank: 0, speed: 0, sip: 0, boost: 1, jumpV: 5.2, auto: null, noclip: false, carry: false, yaw: 0, camYaw: 0, camPitch: -0.12, vy: 0, ground: true, phase: 0, amp: 0, boom: BOOM, mode: 'auto', punch: 0, active: false, slow: 1 };
+  const st = { impact: 0, dip: 0, crash: 0, ride: null, lean: 0, crank: 0, speed: 0, sip: 0, boost: 1, jumpV: 3.3, auto: null, noclip: false, carry: false, yaw: 0, camYaw: 0, camPitch: -0.12, vy: 0, ground: true, phase: 0, amp: 0, boom: BOOM, mode: 'auto', punch: 0, active: false, slow: 1 };
   const keys = new Set(), touch = { x: 0, y: 0, id: null, ox: 0, oy: 0, look: null, lx: 0, ly: 0 };
   const person = makePerson(), rig = person.group, L = person.limbs; L.hand = person.handR;
 
@@ -66,30 +66,35 @@ export function createPlayer({ camera, dom, world }) {
       want.addScaledVector(fwd, mz).addScaledVector(right, mx);
       const len = want.length();
       run = k('ShiftLeft') || k('ShiftRight') || Math.hypot(touch.x, touch.y) > 0.92;
-      if (len > 0.05) want.multiplyScalar(Math.min(1, len) / len * (run ? RUN : WALK) * st.slow * st.boost); else want.set(0, 0, 0);
+      if (len > 0.05) want.multiplyScalar(Math.min(1, len) / len * (run ? RUN : WALK) * st.slow * st.boost * (1 - 0.75 * st.dip)); else want.set(0, 0, 0);
     }
     if (st.auto) { // walking itself somewhere (into an elevator, say): straight to the spot, then report back
       const dx = st.auto.x - pos.x, dz = st.auto.z - pos.z, d = Math.hypot(dx, dz);
       if (d < 0.07) { pos.x = st.auto.x; pos.z = st.auto.z; vel.set(0, 0, 0); want.set(0, 0, 0); const done = st.auto.done; st.auto = null; done?.(); }
       else { want.set(dx / d, 0, dz / d).multiplyScalar(Math.min(WALK * 0.75, d / dt)); vel.copy(want); }
     }
-    if (st.ride && !st.auto) { // on the bike: it rolls along its own heading, turns toward where you point it, and keeps its momentum
-      const b = st.ride, goal = want.length(), top = run ? BIKE_FAST : BIKE;
-      if (goal > 0.1) { const a = Math.atan2(-want.x, -want.z), d = Math.atan2(Math.sin(a - st.yaw), Math.cos(a - st.yaw)), turn = Math.sign(d) * Math.min(Math.abs(d), dt * (2.6 - st.speed * 0.09)); st.yaw += turn; st.lean += (-turn / dt * st.speed * 0.022 - st.lean) * Math.min(1, dt * 6); }
-      else st.lean += (0 - st.lean) * Math.min(1, dt * 6);
-      st.speed += ((goal > 0.1 ? top : 0) - st.speed) * (1 - Math.exp(-dt * (goal > 0.1 ? 1.4 : 0.9)));
+    if (st.ride && !st.auto) { // on the bike. Real numbers: about 2 m/s2 of push from the legs, brakes near 6 m/s2, a slow coast
+      // down, turning limited by grip (sideways acceleration under ~4.5 m/s2), and the lean angle a turn at that speed needs.
+      const b = st.ride, goal = want.length(), top = run ? BIKE_FAST : BIKE; let rate = 0;
+      if (goal > 0.1) {
+        const a = Math.atan2(-want.x, -want.z), d = Math.atan2(Math.sin(a - st.yaw), Math.cos(a - st.yaw));
+        if (Math.abs(d) > 2.2 && st.speed > 0.6) st.speed = Math.max(0, st.speed - 6.2 * dt);            // pulling back: brake
+        else { rate = Math.sign(d) * Math.min(Math.abs(d) / dt, Math.min(2.6, 4.5 / Math.max(st.speed, 0.8))); st.yaw += rate * dt; st.speed += Math.max(-1.2 * dt, Math.min(top - st.speed, 2.1 * dt)); }
+      } else st.speed = Math.max(0, st.speed - (0.3 + 0.012 * st.speed * st.speed) * dt);                 // coasting: rolling drag plus air
+      st.lean += (-Math.atan(st.speed * rate / G) - st.lean) * Math.min(1, dt * 7);
       want.set(-Math.sin(st.yaw), 0, -Math.cos(st.yaw)).multiplyScalar(st.speed); vel.copy(want);
-      st.crank += st.speed * dt * (goal > 0.1 ? 2.4 : 0.4); for (const w of b.wheels) w.rotation.x -= st.speed * dt / 0.34;
+      st.crank += st.speed * dt * (goal > 0.1 ? 2.4 : 0.3); for (const w of b.wheels) w.rotation.x -= st.speed * dt / 0.34;
     } else
-    vel.lerp(want, 1 - Math.exp(-dt * (want.lengthSq() ? 9 : 12))); // ease in, ease out a little quicker
+    vel.lerp(want, 1 - Math.exp(-dt * (!st.ground ? 0.9 : want.lengthSq() ? 9 : 12))); // ease in, ease out a little quicker; in the air you keep the momentum you left the ground with
     const x0 = pos.x, z0 = pos.z;
     pos.x += vel.x * dt; pos.z += vel.z * dt;
     if (!st.noclip) world.collide(pos, st.ride ? 0.5 : R);
     if (st.ride && world.noRide(pos)) { pos.x = x0; pos.z = z0; st.speed *= 0.2; } // bikes stay outside
+    if (st.ride && st.speed > 5.2 && Math.hypot(pos.x - x0, pos.z - z0) < st.speed * dt * 0.35) st.crash = st.speed; // rode into something solid, fast
     const g = world.groundAt(pos.x, pos.z, pos.y);
-    st.vy -= 15 * dt; pos.y += st.vy * dt;
-    if (pos.y <= g) { pos.y = g; st.vy = 0; st.ground = true; }
-    else if (st.ground && pos.y - g < 0.45 && st.vy <= 0) pos.y = g;
+    st.vy -= G * dt; pos.y += st.vy * dt;
+    if (pos.y <= g) { if (!st.ground && st.vy < -3.6) { st.impact = -st.vy; st.dip = Math.min(1, -st.vy / 11); } pos.y = g; st.vy = 0; st.ground = true; } // landing: the speed you hit at decides what it costs
+    else if (st.ground && pos.y - g < 0.45 && st.vy <= 0) { pos.y = g; st.vy = 0; }
     else st.ground = false;
 
     const moved = Math.hypot(pos.x - x0, pos.z - z0), speed = moved / dt;
@@ -98,13 +103,14 @@ export function createPlayer({ camera, dom, world }) {
     else if (!st.ride && speed > 0.3 && vel.lengthSq() > 0.09) { const a = Math.atan2(-vel.x, -vel.z); st.yaw += Math.atan2(Math.sin(a - st.yaw), Math.cos(a - st.yaw)) * Math.min(1, dt * 11); }
     st.phase = (st.phase + moved / (STRIDE * (speed > WALK * 1.2 ? 1.55 : 1) * 2)) % 1;
     st.amp += (Math.min(1, speed / WALK) - st.amp) * Math.min(1, dt * 10);
-    st.punch = Math.max(0, st.punch - dt * 3.2);
+    st.punch = Math.max(0, st.punch - dt * 3.2); st.dip = Math.max(0, st.dip - dt * 1.5);
     const t = performance.now() / 1000;
     rig.position.copy(pos); rig.rotation.set(0, st.yaw, st.ride ? st.lean : 0, 'YXZ');
     pose(person, { phase: st.phase, amp: st.amp, run: speed > WALK * 1.2, air: !st.ground && !st.ride, ride: st.ride ? st.crank : null, carry: st.carry, punch: st.punch, sip: st.sip, t });
 
     // camera
-    pivot.set(pos.x, pos.y + EYE, pos.z);
+    person.body.position.y -= st.dip * 0.24; person.limbs.shinL.rotation.x -= st.dip * 0.7; person.limbs.shinR.rotation.x -= st.dip * 0.7; person.limbs.legL.rotation.x += st.dip * 0.5; person.limbs.legR.rotation.x += st.dip * 0.5; // knees take the landing
+    pivot.set(pos.x, pos.y + EYE - st.dip * 0.3, pos.z);
     dir.set(Math.sin(st.camYaw) * Math.cos(st.camPitch), -Math.sin(st.camPitch), Math.cos(st.camYaw) * Math.cos(st.camPitch));
     let free = first ? 0 : (world.boom?.() ?? (st.ride ? BOOM * 1.25 : BOOM)) * (run && speed > WALK ? 1.1 : 1);
     for (let d = 0.25; d <= free; d += 0.2) { p.copy(pivot).addScaledVector(dir, d); if (world.solid(p.x, p.y, p.z)) { free = Math.max(0, d - 0.45); break; } }

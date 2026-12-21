@@ -92,7 +92,7 @@ export function createVending({ group, floorY, frontZ, origin, player, audio, to
     player.state.sip = 0; player.limbs.hand.remove(mesh); geo.dispose(); mesh.material.dispose();
     have.shift(); sipping = false; show();
     toast(SAY[it.fx](it.name));
-    if (it.fx === 'energy') { player.state.boost = 1.35; player.state.jumpV = 6.6; boostEnd = performance.now() + 45000; }
+    if (it.fx === 'energy') { player.state.boost = 1.35; player.state.jumpV = 4.0; boostEnd = performance.now() + 45000; }
     else if (it.fx === 'soda' && player.state.boost < 1.3) { player.state.boost = 1.14; boostEnd = performance.now() + 20000; }
   }
   chip.addEventListener('click', consume);
@@ -105,6 +105,6 @@ export function createVending({ group, floorY, frontZ, origin, player, audio, to
       const v = await ask(dlg);
       if (v !== null) dispense(m, +v);
     },
-    update() { if (boostEnd && performance.now() > boostEnd) { boostEnd = 0; player.state.boost = 1; player.state.jumpV = 5.2; toast('The buzz wears off.'); } },
+    update() { if (boostEnd && performance.now() > boostEnd) { boostEnd = 0; player.state.boost = 1; player.state.jumpV = 3.3; toast('The buzz wears off.'); } },
   };
 }

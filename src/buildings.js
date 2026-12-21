@@ -188,7 +188,7 @@ function buildingMaterial() {
         gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0);
       }`,
     fragmentShader: /* glsl */`${LIGHT}${FOG}
-      uniform vec3 uTrim, uBase, uGlass, uSkyMid; uniform float uNight; uniform vec4 uCut;
+      uniform vec3 uTrim, uBase, uGlass, uSkyMid, uSkyTop; uniform float uNight; uniform vec4 uCut;
       varying vec3 vWorld, vN, vCol; varying vec4 vFac, vStyle;
       void main() {
         if (vWorld.y < 3.02 && vWorld.x > uCut.x && vWorld.x < uCut.z && vWorld.z > uCut.y && vWorld.z < uCut.w) discard; // a shop you can walk into
@@ -201,21 +201,29 @@ function buildingMaterial() {
           if (kind < 1.5) {
             col = mix(col, uTrim, smoothstep(top - 0.5 - fw, top - 0.5 + fw, v)); // cornice band
             float fh = vStyle.x, ww = vStyle.y, bay = vStyle.z, span = vStyle.w;
-            float fl = floor(v / fh), fy = v - fl * fh;
+            float fl = floor(v / fh), fy = v - fl * fh, g0 = 1.0 - step(0.5, fl);                     // g0: the street floor
+            float bid = floor(u / bay), hb = fract(sin(vCol.r * 91.7 + vCol.g * 37.1) * 4375.5);
             col *= 1.0 - 0.08 * detail * step(0.5, fl) * (1.0 - smoothstep(0.05, 0.05 + fw, abs(fy - 0.06))); // floor lines
-            float wh = fh * 0.52, cx = (fract(u / bay) - 0.5) * bay;
-            vec2 q = abs(vec2(cx, fy - fh * 0.3 - wh * 0.5)) - vec2(ww, wh) * 0.5;
-            float d = max(q.x, q.y), on = step(0.0, u) * step(u, span) * step(0.6, v) * step(v, top - 0.9);
-            float glass = (1.0 - smoothstep(-fw, fw, d)) * on, frame = (1.0 - smoothstep(-fw, fw, d - 0.1)) * on - glass;
-            vec3 g = mix(uGlass, uSkyMid, 0.3 * pow(1.0 - abs(dot(n, normalize(cameraPosition - vWorld))), 2.0));
-            vec3 near = mix(mix(col, uTrim, frame), g, glass);
-            vec3 far = mix(col, uGlass, on * ww * wh / (bay * fh) * 0.8);  // the average a distant facade reads as
+            col *= 0.975 + 0.05 * fract(sin(bid * 12.99 + fl * 7.1 + hb * 40.0) * 43758.5) * detail;         // panels weather differently
+            float wh = fh * mix(0.52, 0.64, g0), wwd = ww * mix(1.0, 1.3, g0), cx = (fract(u / bay) - 0.5) * bay, cy = fy - fh * mix(0.3, 0.13, g0) - wh * 0.5;
+            vec2 q = abs(vec2(cx, cy)) - vec2(wwd, wh) * 0.5;
+            float d = max(q.x, q.y), on = step(0.0, u) * step(u, span) * step(0.25, v) * step(v, top - 0.9);
+            float glass = (1.0 - smoothstep(-fw, fw, d)) * on, frame = (1.0 - smoothstep(-fw, fw, d - 0.09)) * on - glass;
+            float sill = (1.0 - smoothstep(-fw, fw, max(abs(cx) - wwd * 0.5 - 0.12, abs(cy + wh * 0.5 + 0.1) - 0.05))) * on * (1.0 - g0);
+            float bars = max(1.0 - smoothstep(0.0, 0.022 + fw, abs(cx)), (1.0 - smoothstep(0.0, 0.022 + fw, abs(cy - wh * 0.12))) * (1.0 - g0)) * glass; // glazing bars
+            vec3 vdir = normalize(cameraPosition - vWorld), rdir = reflect(-vdir, n);
+            float fres = 0.22 + 0.6 * pow(1.0 - abs(dot(n, vdir)), 3.0);
+            vec3 skyc = mix(uSkyMid, uSkyTop, clamp(rdir.y * 1.4 + 0.2, 0.0, 1.0));
+            float h = fract(dot(vec2(bid, fl), vec2(0.3183, 0.7071)) * 43.37 + vCol.r * 91.7); h = fract(h * h * 57.3 + h);
+            vec3 gcol = mix(uGlass * (0.72 + 0.34 * (cy / wh + 0.5)), skyc, fres);
+            gcol = mix(gcol, vec3(0.78, 0.76, 0.70), step(0.78, h) * (1.0 - g0) * 0.55 * step(wh * (0.9 - h), cy));   // a blind pulled part way down
+            vec3 near = mix(mix(mix(col, uTrim * 0.95, sill), uTrim, frame), gcol, glass); near = mix(near, uTrim * 0.8, bars * 0.8);
+            vec3 accent = mix(vec3(0.10, 0.11, 0.13), mix(vec3(0.45, 0.12, 0.12), vec3(0.10, 0.22, 0.34), step(0.5, fract(hb * 7.0))), step(0.45, hb));
+            near = mix(near, accent, g0 * step(0.0, u) * step(u, span) * step(fh - 0.62, fy) * step(fy, fh - 0.14));          // a shop fascia over the street floor
+            vec3 far = mix(col, mix(uGlass, skyc, 0.35), on * wwd * wh / (bay * fh) * 0.8);
             col = mix(far, near, detail);
-            // lit windows at night: each window cell decides for itself, most stay dark
-            vec2 cell = vec2(floor(u / bay), fl);
-            float h = fract(dot(cell, vec2(0.3183, 0.7071)) * 43.37 + vCol.r * 91.7); h = fract(h * h * 57.3 + h);
-            vec3 warm = mix(vec3(1.0, 0.80, 0.50), vec3(0.80, 0.90, 1.0), step(0.86, h));
-            emis = uNight * warm * mix(0.34 * on * ww * wh / (bay * fh), step(0.6, h) * glass * (0.55 + 0.45 * h), detail);
+            col *= mix(0.8, 1.0, smoothstep(0.0, 2.4, v));                                                    // walls darken toward the pavement
+            emis = uNight * mix(vec3(1.0, 0.80, 0.50), vec3(0.80, 0.90, 1.0), step(0.86, h)) * mix(0.34 * on * wwd * wh / (bay * fh), max(step(0.6, h), g0 * 0.8) * glass * (0.55 + 0.45 * h), detail);
           }
         }
         gl_FragColor = vec4(fog(twoTone(col, n, sunShadow(vWorld, n)) + emis, vWorld), 1.0);

@@ -152,6 +152,14 @@ export function createAudio() {
           g.gain.setValueAtTime(0.0001, at); g.gain.linearRampToValueAtTime(0.022, at + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, at + 0.11); o.connect(lp).connect(g).connect(p); o.start(at); o.stop(at + 0.13); }
       }
     },
+    clatter() { // a bike going over: metal on pavement, a rattle after
+      const c = ready(); if (!c) return;
+      const t = c.currentTime;
+      for (const [d, f, g0] of [[0, 620, 0.16], [0.07, 1480, 0.1], [0.16, 910, 0.07], [0.27, 1900, 0.04]]) {
+        const buf = c.createBuffer(1, c.sampleRate * 0.12, c.sampleRate), ch = buf.getChannelData(0); for (let i = 0; i < ch.length; i++) ch[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / ch.length, 2);
+        const s = c.createBufferSource(), bp = c.createBiquadFilter(), g = c.createGain(); s.buffer = buf; bp.type = 'bandpass'; bp.frequency.value = f; bp.Q.value = 6; g.gain.value = g0; s.connect(bp).connect(g).connect(c.destination); s.start(t + d);
+      }
+    },
     bell() { const c = ready(); if (!c) return; const t = c.currentTime; for (const [f, d] of [[2090, 0], [2640, 0.004], [2090, 0.17], [2640, 0.174]]) { const o = c.createOscillator(), g = c.createGain(); o.type = 'sine'; o.frequency.value = f; g.gain.setValueAtTime(0.0001, t + d); g.gain.exponentialRampToValueAtTime(0.09, t + d + 0.004); g.gain.exponentialRampToValueAtTime(0.0001, t + d + 0.5); o.connect(g).connect(c.destination); o.start(t + d); o.stop(t + d + 0.55); } },
     blip(f = 220) { // a syllable of someone talking: no words, just the rhythm of a voice
       const c = ready(); if (!c) return;
@@ -215,7 +223,7 @@ export function createGlass({ scene, panes, player, audio, world, interior, onBr
     let moving = false;
     L.shards.forEach((s, i) => {
       if (!s.rest && L.t >= s.delay) {
-        s.v.y -= 11 * dt; s.c.addScaledVector(s.v, dt);
+        s.v.y -= 9.81 * dt; s.c.addScaledVector(s.v, dt);
         q.setFromAxisAngle(s.axis, s.spin * dt); for (const o of s.o) o.applyQuaternion(q);
         const floor = s.v.y < 0 ? world.groundAt(s.c.x, s.c.z, s.c.y + 0.4) + 0.02 : -1e3;
         if (s.c.y <= floor) { // lie flat where it lands

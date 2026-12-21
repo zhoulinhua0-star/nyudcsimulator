@@ -33,7 +33,7 @@ const KEYS = [
 ];
 
 const v3 = a => new THREE.Vector3(...a);
-export const SHADOW_SIZE = 2048;
+export const SHADOW_SIZE = 4096;
 
 // Shared uniforms: every material spreads these in, so one value here changes the whole world.
 export const U = {
@@ -41,7 +41,7 @@ export const U = {
   uBounce: { value: v3(palette.bounce) }, uHorizon: { value: new THREE.Color() }, uHorizonSun: { value: new THREE.Color() },
   uFog: { value: new THREE.Vector4(...palette.fog) }, uFogDesat: { value: palette.fogDesat },
   uSkyTop: { value: new THREE.Color() }, uSkyMid: { value: new THREE.Color() }, uSunColor: { value: new THREE.Color('#fff6de') },
-  uNight: { value: 0 }, uShadowMap: { value: null }, uShadowMat: { value: new THREE.Matrix4() }, uShadowK: { value: 0 },
+  uNight: { value: 0 }, uTime: { value: 0 }, uShadowMap: { value: null }, uShadowMat: { value: new THREE.Matrix4() }, uShadowK: { value: 0 },
 };
 
 const ca = new THREE.Color(), cb = new THREE.Color();
@@ -79,7 +79,7 @@ float sunShadow(vec3 wp, vec3 n) {
   if (c.x < 0.0 || c.x > 1.0 || c.y < 0.0 || c.y > 1.0 || c.z > 1.0) return 1.0;
   float s = 0.0;
   for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++)
-    s += step(c.z - 0.0005, texture2D(uShadowMap, c.xy + vec2(float(i), float(j)) * ${(1.25 / SHADOW_SIZE).toFixed(7)}).r);
+    s += step(c.z - 0.00035, texture2D(uShadowMap, c.xy + vec2(float(i), float(j)) * ${(1.25 / SHADOW_SIZE).toFixed(7)}).r);
   vec2 e = abs(c.xy - 0.5) * 2.0;
   return mix(1.0, mix(s / 9.0, 1.0, smoothstep(0.8, 1.0, max(e.x, e.y))), uShadowK);
 }
@@ -156,6 +156,7 @@ export function glowMaterial(day, night, opts = {}) {
   return m;
 }
 export function tickLook() {
+  U.uTime.value = performance.now() / 1000;
   for (const g of glows) { g.m.color.copy(g.day).lerp(g.night, clock.night); if (g.o) g.m.opacity = g.o[0] + (g.o[1] - g.o[0]) * clock.night; }
 }
 

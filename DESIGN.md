@@ -114,6 +114,18 @@ Domino's: the east bay is an open doorway into a real room (counter, ovens, menu
 counter orders through the same staged conversation; the food goes in hand and Q eats it.
 Ms. Drame, the academic advisor, is on the 2nd floor by the counter: warm, and on the student's side.
 
+Polish pass: 4096 shadow map over a tighter area, drifting clouds, facades with reflective glass, glazing bars,
+sills, blinds and a shop fascia at street level, walls darkening toward the pavement, paving joints and asphalt
+grain drawn in the ground shader, broken centre lines on the wider streets, about 400 parked cars (solid), a light
+film grade and vignette, and desktops rendering at 1.5x or more.
+Physics, to real numbers: gravity 9.81 m/s2, a jump of about half a metre, momentum kept in the air, landings that
+buckle the knees and slow you (a fall of several storeys knocks you out and you come round on L Street). The bike
+accelerates at about 2 m/s2, brakes at about 6, coasts down slowly, turns only as fast as grip allows and leans
+by the angle that turn needs; hit something fast and you come off. Left alone while moving it rolls on, steers into
+its lean, and falls over.
+Mr. Charles Anderson, head of staff, walks the 2nd floor: student activities and their money go through him, and
+his answers about funding and events come back at random as approved, conditional or denied.
+
 Mechanics built: breakable glass on every street-front pane (break out of a dorm room and you fall to L Street),
 mattresses you can carry anywhere, the punching bag, elevators to every floor.
 Left out on purpose: instructors' names on whiteboards (real people, public site). Course names only.

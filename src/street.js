@@ -35,7 +35,7 @@ export function createStreet({ scene, nyu, shopFront }) {
   // a rack of bikes on the pavement just east of the door
   const rack = new THREE.Mesh(mergeGeometries([0, 1, 2, 3].flatMap(k => [tube([cx + 5.2 + k * 0.85, 0, fz + 2.2], [cx + 5.2 + k * 0.85, 0.8, fz + 2.2], 0.03, '#8b9198'), tube([cx + 5.2 + k * 0.85, 0.8, fz + 2.2], [cx + 5.2 + k * 0.85, 0.8, fz + 2.7], 0.03, '#8b9198'), tube([cx + 5.2 + k * 0.85, 0.8, fz + 2.7], [cx + 5.2 + k * 0.85, 0, fz + 2.7], 0.03, '#8b9198')])), solidMaterial());
   group.add(rack);
-  const bikes = ['#b3261e', '#b3261e', '#1f6b4a', '#2c5aa8'].map((col, k) => { const b = makeBike(col); b.g.position.set(cx + 5.55 + k * 0.85, 0, fz + 2.45); b.g.rotation.y = Math.PI / 2 + 0.06 * (k % 2 ? 1 : -1); b.g.rotation.z = 0.1; group.add(b.g); return b; });
+  const bikes = ['#b3261e', '#b3261e', '#1f6b4a', '#2c5aa8'].map((col, k) => { const b = makeBike(col); b.g.position.set(cx + 5.55 + k * 0.85, 0, fz + 2.45); b.g.rotation.y = Math.PI / 2 + 0.06 * (k % 2 ? 1 : -1); b.g.rotation.z = 0.1; group.add(b.g); Object.assign(b, { v: 0, yaw: 0, roll: 0, rollV: 0, free: false, down: false }); return b; });
   // people walking the two pavements of L Street, each on a there-and-back beat
   const tones = ['#e3b58f', '#c98f66', '#a5704a', '#7a4f33', '#f0c9a8', '#5c3b28'], hairs = ['#1c1917', '#3b2a1e', '#6b4a2b', '#8a8a8a', '#b08a55'], tops = ['#3f5d7a', '#7a4a52', '#c9b79c', '#44506b', '#2b2d33', '#6d7f5a', '#b5536b', '#d9d4c8'], styles = ['short', 'long', 'bun', 'afro', 'short', 'bald'];
   const rnd = a => a[Math.floor(Math.random() * a.length)];
@@ -53,19 +53,38 @@ export function createStreet({ scene, nyu, shopFront }) {
   camp.add(tent);
   const sitter = makePerson({ skin: '#a5704a', hair: '#8a8a8a', top: '#5d6f5a', legs: '#3a3d44', style: 'short', hood: true }); sitter.pack.visible = false; sitter.group.position.set(-1.9, 0, -0.15); sitter.group.rotation.y = 0.3; camp.add(sitter.group);
   const blanket = new THREE.Mesh(P(new THREE.SphereGeometry(0.5, 10, 6).scale(0.9, 0.35, 1.3).translate(-1.9, 0.5, -0.75), '#8f5d3d'), solidMaterial()); camp.add(blanket);
+  const probe = new THREE.Vector3();
   const blockers = [[tx - 1.5, tz - 0.9, tx + 2.1, tz + 0.9], [cx + 4.9, fz + 2.1, cx + 8.1, fz + 2.8]];
 
   return {
     bikes, blockers,
     nearBike(pos) { if (pos.y > 0.6) return null; let best = null, bd = 1.7; for (const b of bikes) { if (b.ridden) continue; const d = Math.hypot(b.g.position.x - pos.x, b.g.position.z - pos.z); if (d < bd) { bd = d; best = b; } } return best; },
-    mount(b, player) { b.ridden = true; player.rig.add(b.g); b.g.position.set(0, 0, 0); b.g.rotation.set(0, 0, 0); player.state.ride = b; player.state.speed = 0; player.state.yaw = player.state.camYaw; player.state.carry = false; },
+    mount(b, player) { b.ridden = true; b.free = b.down = false; player.rig.add(b.g); b.g.position.set(0, 0, 0); b.g.rotation.set(0, 0, 0); player.state.ride = b; player.state.speed = 0; player.state.yaw = player.state.camYaw; player.state.carry = false; },
     dismount(player) {
       const b = player.state.ride; if (!b) return; const yaw = player.state.yaw;
-      group.add(b.g); b.g.position.set(player.pos.x, 0, player.pos.z); b.g.rotation.set(0, yaw, 0.1, 'YXZ'); b.ridden = false; player.state.ride = null; player.state.lean = 0; player.state.speed = 0;
-      player.pos.x += Math.cos(yaw) * -0.75; player.pos.z += Math.sin(yaw) * 0.75; player.vel.set(0, 0, 0); // step off to the left
+      const v = player.state.speed;
+      group.add(b.g); b.g.position.set(player.pos.x, 0, player.pos.z); b.ridden = false; player.state.ride = null; player.state.speed = 0;
+      // the bike keeps the speed it had. Slow enough and it stands on its kickstand; otherwise it rolls on without you and goes over.
+      Object.assign(b, { v, yaw, roll: v > 0.7 ? player.state.lean + (Math.random() < 0.5 ? -0.07 : 0.07) : 0.1, rollV: 0, free: v > 0.7, down: false });
+      b.g.rotation.set(0, yaw, b.roll, 'YXZ'); player.state.lean = 0;
+      player.pos.x += Math.cos(yaw) * -0.75; player.pos.z += Math.sin(yaw) * 0.75; player.vel.set(-Math.sin(yaw) * v * 0.8, 0, -Math.cos(yaw) * v * 0.8); // and so do you: you step off still moving
     },
-    update(dt, playerPos, visible) {
-      group.visible = visible; if (!visible) return;
+    update(dt, playerPos, visible, world, onFall) {
+      group.visible = visible;
+      for (const b of bikes) { // a riderless bike: momentum, rolling drag, and an inverted pendulum that speed keeps upright for a while
+        if (b.ridden || !b.free) continue;
+        if (b.v > 0.02) {
+          const nx = b.g.position.x - Math.sin(b.yaw) * b.v * dt, nz = b.g.position.z - Math.cos(b.yaw) * b.v * dt; probe.set(nx, 0, nz); world.collide(probe, 0.4);
+          if (Math.hypot(probe.x - nx, probe.z - nz) > 0.01 || world.noRide(probe)) { b.v = 0; b.rollV += b.roll >= 0 ? 1.2 : -1.2; } // it hits something and stops dead
+          else { b.g.position.x = nx; b.g.position.z = nz; for (const w of b.wheels) w.rotation.x -= b.v * dt / 0.34; }
+          b.v = Math.max(0, b.v - (0.45 + 0.012 * b.v * b.v) * dt); b.yaw -= Math.tan(b.roll) * 9.81 / Math.max(b.v, 1.5) * dt * 0.5; // a leaning bike steers into its lean
+        }
+        const steady = Math.min(1, b.v / 4.5);
+        b.rollV += (9.81 / 0.95 * Math.sin(b.roll) * (1 - steady * 0.9) - b.rollV * 1.2 * steady) * dt; b.roll += b.rollV * dt;
+        if (Math.abs(b.roll) >= 1.36) { b.roll = Math.sign(b.roll) * 1.36; b.rollV = 0; b.v *= 0.4; if (!b.down) { b.down = true; onFall?.(); } if (b.v < 0.05) b.free = false; }
+        b.g.rotation.set(0, b.yaw, b.roll, 'YXZ');
+      }
+      if (!visible) return;
       const t = performance.now() / 1000;
       pose(sitter, { phase: 0, amp: 0, sit: true, t });
       for (const w of walkers) {

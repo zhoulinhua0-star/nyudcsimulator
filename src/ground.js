@@ -39,10 +39,15 @@ function paint(ctx, data, field, s, mask) {
       ctx.stroke();
     }
   }
+  if (!mask) { // a broken yellow line down the middle of the wider streets, white stop bars where they end
+    ctx.save(); ctx.lineCap = 'butt'; ctx.strokeStyle = '#cdb95a'; ctx.setLineDash([3 * s, 4.5 * s]); ctx.lineWidth = Math.max(1, 0.22 * s);
+    for (const p of data.paths) if (p.k === 'road' && p.w >= 9) { const pts = toPts(p.p); ctx.beginPath(); ctx.moveTo(X(pts[0][0]), Z(pts[0][1])); for (const q of pts) ctx.lineTo(X(q[0]), Z(q[1])); ctx.stroke(); }
+    ctx.restore(); ctx.lineCap = ctx.lineJoin = 'round';
+  }
 }
 
 export function paintGround(data, field, renderer, isBuilding = () => false) {
-  const s = Math.min(2, 4096 / Math.max(field.W, field.D)); // pixels per metre
+  const s = Math.min(3.4, 4096 / Math.max(field.W, field.D)); // pixels per metre
   const canvas = document.createElement('canvas');
   canvas.width = Math.ceil(field.W * s); canvas.height = Math.ceil(field.D * s);
   const ctx = canvas.getContext('2d');

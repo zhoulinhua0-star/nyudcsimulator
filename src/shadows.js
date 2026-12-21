@@ -6,7 +6,7 @@ import { U, SHADOW_SIZE } from './look.js';
 export const NO_CAST = 1; // layer for things that must not cast
 
 export function createShadows(renderer, scene) {
-  const HALF = 130, DIST = 400;
+  const HALF = 105, DIST = 400;
   const target = new THREE.WebGLRenderTarget(SHADOW_SIZE, SHADOW_SIZE, { depthBuffer: true, depthTexture: new THREE.DepthTexture(SHADOW_SIZE, SHADOW_SIZE) });
   target.texture.minFilter = target.texture.magFilter = THREE.NearestFilter;
   target.depthTexture.minFilter = target.depthTexture.magFilter = THREE.NearestFilter;

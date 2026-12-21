@@ -33,6 +33,7 @@ export function cast() {
     { id: 'sam', name: 'Professor Sam', role: 'prof', subject: 'Writing as Exploration', level: -2, x: -7.4, z: 0.4, yaw: -Math.PI / 2, look: look({ top: '#6d7f5a' }) },
     { id: 'rubin', name: 'Dr. Rubin', role: 'prof', subject: 'the seminar', level: 2, x: -5.6, z: 11.4, yaw: -Math.PI / 2, wheelchair: true, look: look({ top: '#44506b' }) },
     { id: 'drame', name: 'Ms. Drame', role: 'advisor', level: 1, x: -2.1, z: 8.7, yaw: Math.PI, mood: 'bright', look: look({ skin: '#6b4630', hair: '#1c1917', style: 'bun', top: '#b5536b', legs: '#2f3440', build: 0.96 }) },
+    { id: 'anderson', name: 'Mr. Charles Anderson', role: 'director', level: 1, x: 4.1, z: -7.2, yaw: Math.PI, beat: [4.6, 4.6], look: look({ top: '#2c3340', legs: '#23252c', style: 'short', hair: '#3b3b3b', build: 1.04, shoes: '#2b2d33' }) },
     ...staff, ...rlas,
   ];
 }
@@ -67,11 +68,13 @@ const ASK = {
   carrying: ['Please ignore the mattress.', 'This is not what it looks like. It is a mattress, but still.'],
   glass: ['Did you hear glass breaking earlier?', 'So, about the windows...'],
   late: ['Why are you still here this late?', 'Do you ever go home?'],
+  budget: ['Could student activities pay for a pizza night?', 'Is there any money left in the activities budget?', 'How much would it cost to get a ping-pong tournament approved?'],
+  event: ['I want to start a club. Who approves that?', 'Can we hold an event on the 3rd floor this weekend?', 'What does it take to get an event approved around here?'],
   bye: ['Have a good one!', 'I should get going. Thank you!', 'Okay. I will stop bothering you now.'],
 };
 // the short prompt shown for each topic: one or two words standing in for the whole line
-export const LABEL = { how: 'Small talk', class: 'Ask about class', where: 'Ask the way', ninth: 'The 9th floor', mattress: 'Mattresses', food: 'Food', advice: 'Ask advice', secret: 'Secrets', carrying: 'Explain yourself', glass: 'The windows', late: 'So late?', bye: 'Leave' };
-const TITLE = { guard: 'officer', staff: 'there', rla: 'there', prof: 'Professor', advisor: 'Ms. Drame' };
+export const LABEL = { how: 'Small talk', class: 'Ask about class', where: 'Ask the way', ninth: 'The 9th floor', mattress: 'Mattresses', food: 'Food', advice: 'Ask advice', secret: 'Secrets', carrying: 'Explain yourself', glass: 'The windows', late: 'So late?', budget: 'Funding', event: 'Events', bye: 'Leave' };
+const TITLE = { guard: 'officer', staff: 'there', rla: 'there', prof: 'Professor', advisor: 'Ms. Drame', director: 'Mr. Anderson' };
 
 // ---- what they say back: R[role][topic], with 'any' as the fallback role
 const R = {
@@ -129,6 +132,20 @@ const R = {
     bye: ['Take care of yourself, okay?', 'Come back anytime. I mean it.', 'Be good! Or at least be careful.'],
     late: ['I\'m finishing up. You should be resting, you have class tomorrow.'],
   },
+  director: { // head of staff: every student activity, and every dollar for one, crosses his desk
+    how: ['Busy. There are eleven forms on my desk and nine of them are yours.', 'I\'m well, thank you. Did you submit the request, or are you about to ask me in the hallway?', 'Good. It\'s a good day. Nothing is over budget yet.'],
+    budget: ['Approved. Keep the receipts. All of them. I mean it.', 'Put it in writing, tell me how many people are coming, and I\'ll sign it.', 'How much? ...No. Ask me again with a smaller number.', 'There is money. There is always a little money. There is never as much as you think.', 'Pizza I can approve. I approved pizza last week, and the week before. I see a pattern.', 'Denied. Kindly. Come back with a plan and I\'ll look at it properly.'],
+    event: ['Everything goes through me. Fill in the form, give me a week, and don\'t put up posters before I say yes.', 'The 3rd floor is free on Saturday. If you clean up after, it\'s yours.', 'A club needs five members, a purpose, and a budget I can read. Bring me all three.', 'I like the idea. I\'ll like it more on paper.', 'Yes, with conditions. There are always conditions.'],
+    ninth: ['No event has ever been approved for the 9th floor, and none will be.', 'The 9th floor is not a venue. Next question.'],
+    mattress: ['A mattress costs more than your whole event budget. Leave them where they are.', 'If one goes missing it comes out of somebody\'s budget, and it won\'t be mine.'],
+    carrying: ['Is that... No. I am not approving whatever this is.', 'I hope there\'s a form for that. There isn\'t. Put it back.'],
+    glass: ['Do you know what a pane of glass costs? I do. I approve the invoices.', '{n} windows. I\'m going to need a much bigger line in the budget.'],
+    advice: ['Plan your event two weeks out, not two days.', 'Keep your receipts. I will ask for them.', 'Ask. The worst I can say is no, and I say yes more often than people think.', 'Get involved in something. That\'s what the budget is for.'],
+    secret: ['There\'s more money for student activities than students ever ask for. Don\'t tell everyone.', 'I have never once said no to a request that came with a clear plan.'],
+    hi: ['Hello. Is this about an event, or about money? It\'s usually one of the two.', 'Good {day}. What can I approve for you?', 'Ah. I was hoping to run into a student who has a plan.'],
+    bye: ['Good. Send me the form.', 'Take care. And keep the receipts.', 'My door is open. So is my inbox.'],
+    late: ['Budgets don\'t balance themselves.', 'Signing things. I\'ll go home when the pile does.'],
+  },
   prof: {
     how: ['Very well, thank you. Have you done the reading?', 'I\'m well. It\'s kind of you to ask.', 'Good, thank you. I hope the semester is treating you fairly.'],
     class: ['This week in {subject}: the reading, a discussion, and then more reading.', 'Come prepared to talk. That\'s most of it.', 'It\'s on the syllabus. It has always been on the syllabus.', 'The reading is required. It was required last week as well.', 'Ask me about an extension before the deadline, not after.'],
@@ -161,7 +178,7 @@ export function createPeople({ interior, origin }) {
   }
   const bag = (p, key, lines) => { let b = p.bags[key]; if (!b || !b.length) b = p.bags[key] = shuffle(lines); return b.pop(); };
   const fill = (s, p, ctx) => s.replaceAll('{t}', TITLE[p.role]).replaceAll('{day}', ctx.day).replaceAll('{time}', ctx.time).replaceAll('{n}', ctx.windows).replaceAll('{subject}', p.subject || 'class').replaceAll('{next}', ctx.day === 'morning' ? 'lunch' : ctx.day === 'afternoon' ? 'five' : 'bedtime');
-  const lines = (p, topic) => R[p.role][topic] || (p.role === 'advisor' && R.staff[topic]) || R.any[topic];
+  const lines = (p, topic) => R[p.role][topic] || ((p.role === 'advisor' || p.role === 'director') && R.staff[topic]) || R.any[topic];
 
   return {
     people,
@@ -175,16 +192,18 @@ export function createPeople({ interior, origin }) {
     reply(p, topic, ctx) {
       const m = MOOD[p.mood], plain = topic === 'bye' || topic === 'hi' || topic === 'done';
       const core = bag(p, topic, lines(p, topic));
+      if (p.role === 'director' || p.role === 'advisor') return fill(core + (!plain && Math.random() < 0.2 ? pick(m.tag) : ''), p, ctx); // they speak for themselves
       return fill(plain ? core : pick(m.open) + core + (Math.random() < 0.35 ? pick(m.tag) : ''), p, ctx);
     },
     greeting(p, ctx) { return this.reply(p, ctx.carrying && p.role !== 'staff' ? 'carrying' : 'hi', ctx); },
     // what the player may say next: topics that fit this person and this moment, minus the ones already used
     options(p, ctx, used) {
       const topics = ['how', p.role === 'prof' ? 'class' : 'where', 'ninth', 'mattress', 'food', 'advice', 'secret'];
+      if (p.role === 'director') topics.unshift('budget', 'event');
       if (ctx.carrying) topics.unshift('carrying');
       if (ctx.windows > 0 && p.role !== 'prof') topics.unshift('glass');
       if (ctx.night) topics.push('late');
-      const fresh = topics.filter(t => !used.has(t)), first = fresh.filter(t => ['carrying', 'glass', 'how'].includes(t)), rest = shuffle(fresh.filter(t => !first.includes(t)));
+      const fresh = topics.filter(t => !used.has(t)), first = fresh.filter(t => ['carrying', 'glass', 'budget', 'event'].includes(t)).slice(0, 3), rest = shuffle(fresh.filter(t => !first.includes(t)));
       return [...first, ...rest].slice(0, 3).concat('bye').map(topic => ({ topic, text: fill(pick(ASK[topic]), p, ctx) }));
     },
     face(p, pos) { p.faceYaw = Math.atan2(-(pos.x - ox - p.g.position.x), -(pos.z - oz - p.g.position.z)); },

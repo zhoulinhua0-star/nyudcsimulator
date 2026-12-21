@@ -13,6 +13,7 @@ import { createPeople, LABEL } from './people.js';
 import { buildInterior, FLOOR_LIST, label } from './interior.js';
 import { createVending } from './vending.js';
 import { createStreet } from './street.js';
+import { buildCars } from './cars.js';
 import { makePerson, pose } from './figure.js';
 import { createWorld, createAudio, createGlass } from './game.js';
 import { buildNYU, buildDominos, NYU_ID, DOMINOS_ID } from './nyu.js';
@@ -53,7 +54,7 @@ async function main() {
   const slow = setTimeout(() => bar(0.6, 'Still building the city'), 12000);
 
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-  renderer.setPixelRatio(Math.min(devicePixelRatio, coarse ? 1.5 : 2));
+  renderer.setPixelRatio(coarse ? Math.min(devicePixelRatio, 1.5) : Math.min(Math.max(devicePixelRatio, 1.5), 2)); // desktops render at 1.5x or more, so edges stay clean
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(56, 1, 0.12, 9000);
   camera.layers.enable(1);
 
@@ -84,7 +85,9 @@ async function main() {
     const clerk = makePerson({ top: '#0b5fa5', legs: '#23252c', skin: '#c98f66', hair: '#3b2a1e', style: 'short', hood: false }); clerk.pack.visible = false;
     clerk.group.position.set(shop.staff[0], 0, shop.staff[1]); pose(clerk, { phase: 0, amp: 0, t: 0 }); dominos.group.add(clerk.group);
   }
-  const world = createWorld({ heightAt, buildings, blockers: [...(dominos ? [dominos.blocker] : []), ...street.blockers], interior, skipId: NYU_ID, shop });
+  const cars = buildCars(data, (x, z) => rings.some(b => inside(b.rings, x, z)), [[nyu.front[0] - 3, nyu.front[1], nyu.front[0] + 3, nyu.front[1] + 12]]);
+  scene.add(cars.mesh);
+  const world = createWorld({ heightAt, buildings, blockers: [...(dominos ? [dominos.blocker] : []), ...street.blockers, ...cars.blockers], interior, skipId: NYU_ID, shop });
   const player = createPlayer({ camera, dom: canvas, world });
   scene.add(player.rig);
   world.focus = player.pos;
@@ -183,6 +186,14 @@ async function main() {
     if (to !== where.level || v !== null) toast(to === 8 ? 'Floor 9. You are not supposed to be here.' : `Floor ${label(to)} · ${FLOOR_LIST.find(f => f.i === to).about}`);
   }
   const openLift = () => useLift();
+  async function knockOut() { // a fall nobody walks away from: everything goes dark, and you come round on the pavement
+    hold(); body.classList.add('ko');
+    if (held) { loose.add(held.mesh); held.mesh.position.set(player.pos.x, player.pos.y + 0.11, player.pos.z); held.mesh.rotation.set(0, 0, 0); held.held = false; held = null; player.state.carry = false; player.state.slow = 1; }
+    await tween(1.6, () => {});
+    spawn(); player.state.dip = 1;
+    await tween(0.5, () => {}); body.classList.remove('ko'); release();
+    toast('You come round on L Street. Nothing broken, somehow. Maybe take the elevator next time.');
+  }
   const vend = createVending({ group: interior.levels[0].group, floorY: interior.Y(0), frontZ: interior.vendZ, origin: nyu.centre, player, audio, toast, tween, ask });
   const useVend = async m => { hold(); await vend.open(m); release(); };
   // ---- talking. The player picks their own line; people.js decides what comes back.
@@ -331,7 +342,12 @@ async function main() {
     if (fc) { camera.position.set(...fc.pos); camera.lookAt(...fc.at); }
     where = interior.update(player.pos, Math.min(dt, 0.05));
     runTweens(Math.min(dt, 0.05)); vend.update(); people.update(Math.min(dt, 0.05), player.pos, where.level);
-    street.update(Math.min(dt, 0.05), player.pos, !where.inside || where.level === 0 || where.level === 2);
+    street.update(Math.min(dt, 0.05), player.pos, !where.inside || where.level === 0 || where.level === 2, world, () => audio.clatter());
+    if (player.state.impact) { // a landing. A hop is nothing; a storey hurts; several storeys and you wake up outside.
+      const v = player.state.impact; player.state.impact = 0; audio.thud();
+      if (v > 13.5 && !busy) knockOut(); else if (v > 7.5) toast('That one went through your knees.');
+    }
+    if (player.state.crash) { const v = player.state.crash; player.state.crash = 0; street.dismount(player); player.state.dip = 1; player.vel.multiplyScalar(0.3); audio.thud(); audio.clatter(); toast(`You hit that at ${Math.round(v * 3.6)} km/h. The bike is fine. You are mostly fine.`); }
     audio.city(dt, mode === 'title' ? 0.45 : where.inside ? 0 : world.inShop(player.pos) ? 0.08 : 1); // the city is loud; indoors it is silent
     glass.update(Math.min(dt, 0.05));
     sky.update(camera.position); trees.update(camera.position);
@@ -387,7 +403,7 @@ async function main() {
   const toggle = (id, key, apply) => { const el = $(id); el.checked = opts[key]; el.addEventListener('change', () => { opts[key] = el.checked; apply?.(el.checked); save(); audio.tick(); }); };
   toggle('m-flow', 'flow'); toggle('m-shadows', 'shadows', v => { shadows.on = v; }); toggle('m-sound', 'sound', v => { audio.on = v; });
 
-  const info = { buildings: buildings.stats, trees: trees.stats, lamps: ground.lamps.length, panes: panes.length };
+  const info = { cars: cars.count, buildings: buildings.stats, trees: trees.stats, lamps: ground.lamps.length, panes: panes.length };
   installDebug({ renderer, frame, player, heightAt, info });
   Object.assign(window.toolkit, { glass, setTime, play, panes, interior, world, action, useLift, vend, people, talk, order, street, shop, state: () => mode });
 
