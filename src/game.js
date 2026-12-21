@@ -1,0 +1,142 @@
+// game.js: the things you can do. Collision against the city, breaking street-level glass, and the sounds.
+import * as THREE from 'three';
+import { inside, closest, rng } from './geom.js';
+import { NO_CAST } from './shadows.js';
+
+// What the player and the camera can and cannot pass through: building footprints, plus a few extra boxes
+// (storefronts that stand proud of their wall).
+export function createWorld({ heightAt, buildings, blockers = [] }) {
+  const near = (x, z, R) => { const s = new Set(); for (const [a, b] of [[R, R], [-R, R], [R, -R], [-R, -R]]) for (const r of buildings.grid.at(x + a, z + b)) s.add(r); return s; };
+  return {
+    groundAt: (x, z) => heightAt(x, z),
+    collide(pos, R) {
+      for (let pass = 0; pass < 2; pass++) { // twice, so a corner between two buildings settles
+        for (const b of near(pos.x, pos.z, R)) {
+          if (pos.y > b.top - 0.2 || pos.y + 1.8 < b.base - 2) continue;
+          let best = null;
+          for (const r of b.rings) for (let i = 0; i < r.length; i++) {
+            const c = closest(pos.x, pos.z, ...r[i], ...r[(i + 1) % r.length]);
+            if (!best || c[2] < best[2]) best = c;
+          }
+          if (!best) continue;
+          const d = Math.sqrt(best[2]), into = inside(b.rings, pos.x, pos.z);
+          if (!into && d >= R) continue;
+          const nx = (pos.x - best[0]) / (d || 1), nz = (pos.z - best[1]) / (d || 1), s = into ? -1 : 1;
+          pos.x = best[0] + nx * s * R; pos.z = best[1] + nz * s * R;
+        }
+        for (const [x0, z0, x1, z1] of blockers) {
+          const cx = Math.min(Math.max(pos.x, x0), x1), cz = Math.min(Math.max(pos.z, z0), z1), dx = pos.x - cx, dz = pos.z - cz, d = Math.hypot(dx, dz);
+          if (d >= R) continue;
+          if (d > 1e-4) { pos.x = cx + dx / d * R; pos.z = cz + dz / d * R; }
+          else if (Math.min(pos.x - x0, x1 - pos.x) < Math.min(pos.z - z0, z1 - pos.z)) pos.x = pos.x - x0 < x1 - pos.x ? x0 - R : x1 + R;
+          else pos.z = pos.z - z0 < z1 - pos.z ? z0 - R : z1 + R;
+        }
+      }
+    },
+    solid: (x, y, z) => y < heightAt(x, z) + 0.25
+      || buildings.grid.at(x, z).some(b => y < b.top + 0.7 && y > b.base - 3 && inside(b.rings, x, z))
+      || blockers.some(b => y < 4.2 && x > b[0] - 0.2 && x < b[2] + 0.2 && z > b[1] - 0.2 && z < b[3] + 0.2),
+  };
+}
+
+// ---- sound: all synthesised, nothing to download
+export function createAudio() {
+  let ctx = null, on = true;
+  const ready = () => { if (!ctx) { try { ctx = new (window.AudioContext || window.webkitAudioContext)(); } catch { return null; } } if (ctx.state === 'suspended') ctx.resume(); return on ? ctx : null; };
+  return {
+    set on(v) { on = v; }, get on() { return on; },
+    unlock: () => { ready(); },
+    glass() {
+      const c = ready(); if (!c) return;
+      const t = c.currentTime, len = 0.7, buf = c.createBuffer(1, c.sampleRate * len, c.sampleRate), d = buf.getChannelData(0);
+      for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / d.length, 2.4);
+      const src = c.createBufferSource(), hp = c.createBiquadFilter(), g = c.createGain();
+      src.buffer = buf; hp.type = 'highpass'; hp.frequency.value = 2200; g.gain.setValueAtTime(0.5, t); g.gain.exponentialRampToValueAtTime(0.001, t + len);
+      src.connect(hp).connect(g).connect(c.destination); src.start(t);
+      const thud = c.createOscillator(), tg = c.createGain(); // the hit itself
+      thud.frequency.setValueAtTime(140, t); thud.frequency.exponentialRampToValueAtTime(50, t + 0.12);
+      tg.gain.setValueAtTime(0.5, t); tg.gain.exponentialRampToValueAtTime(0.001, t + 0.16);
+      thud.connect(tg).connect(c.destination); thud.start(t); thud.stop(t + 0.2);
+      for (let i = 0; i < 7; i++) { // falling pieces
+        const o = c.createOscillator(), og = c.createGain(), at = t + 0.08 + Math.random() * 0.55;
+        o.type = 'triangle'; o.frequency.value = 2400 + Math.random() * 4200;
+        og.gain.setValueAtTime(0.0001, at); og.gain.exponentialRampToValueAtTime(0.07, at + 0.005); og.gain.exponentialRampToValueAtTime(0.0001, at + 0.09);
+        o.connect(og).connect(c.destination); o.start(at); o.stop(at + 0.12);
+      }
+    },
+    tick(f = 520) { // a soft blip for menus
+      const c = ready(); if (!c) return;
+      const t = c.currentTime, o = c.createOscillator(), g = c.createGain();
+      o.type = 'sine'; o.frequency.value = f; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.05, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.12);
+      o.connect(g).connect(c.destination); o.start(t); o.stop(t + 0.14);
+    },
+  };
+}
+
+// ---- breaking glass
+export function createGlass({ scene, panes, player, audio, onBreak }) {
+  const mat = new THREE.MeshBasicMaterial({ color: '#cfe6f2', transparent: true, opacity: 0.6, side: THREE.DoubleSide, depthWrite: false });
+  const live = [], rand = rng(7), q = new THREE.Quaternion(), v = new THREE.Vector3();
+  let count = 0;
+
+  // The pane the player could hit right now: close, at body height, and roughly ahead.
+  function target() {
+    const p = player.pos, f = player.fwd; let best = null, bd = 1.7;
+    for (const g of panes) {
+      if (g.broken || p.y + 1.9 < g.y0 || p.y + 0.3 > g.y1) continue;
+      const cx = Math.min(Math.max(p.x, g.x0), g.x1), dx = cx - p.x, dz = g.z - p.z, d = Math.hypot(dx, dz);
+      if (d < bd && (d < 0.7 || (dx * f.x + dz * f.z) / d > 0.25)) { bd = d; best = g; }
+    }
+    return best;
+  }
+
+  function shatter(g) {
+    g.broken = true; g.mesh.visible = false; count++;
+    const w = g.x1 - g.x0, h = g.y1 - g.y0, n = Math.round(Math.min(140, Math.max(36, w * h * 22)));
+    const away = Math.sign(g.z - player.pos.z) || g.n * -1; // glass flies away from the fist
+    const pos = new Float32Array(n * 9), geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    const shards = [];
+    for (let i = 0; i < n; i++) {
+      const c = new THREE.Vector3(g.x0 + rand() * w, g.y0 + rand() * h, g.z), s = 0.07 + rand() * 0.2;
+      const hitY = Math.min(g.y1, player.pos.y + 1.3), fromHit = Math.hypot(c.x - player.pos.x, c.y - hitY);
+      shards.push({
+        c, o: [0, 1, 2].map(k => new THREE.Vector3(Math.cos(k * 2.1 + rand() * 0.9) * s, Math.sin(k * 2.1 + rand() * 0.9) * s, 0)),
+        v: new THREE.Vector3((rand() - 0.5) * 1.8, rand() * 1.2, away * (0.4 + rand() * 3.2) / (1 + fromHit * 0.5)),
+        axis: new THREE.Vector3(rand() - 0.5, rand() - 0.5, rand() - 0.5).normalize(), spin: (rand() - 0.5) * 14, delay: fromHit * 0.035, rest: false,
+      });
+    }
+    const mesh = new THREE.Mesh(geo, mat); mesh.frustumCulled = false; mesh.layers.set(NO_CAST); mesh.renderOrder = 3;
+    scene.add(mesh);
+    live.push({ mesh, shards, pos, t: 0, floor: 0.02 });
+    write(live[live.length - 1], 0);
+    audio.glass(); player.state.punch = 1;
+    player.state.yaw = Math.atan2(-((g.x0 + g.x1) / 2 - player.pos.x) * 0.3, -(g.z - player.pos.z)); // face the glass
+    onBreak?.(g, count);
+  }
+
+  function write(L, dt) {
+    let moving = false;
+    L.shards.forEach((s, i) => {
+      if (!s.rest && L.t >= s.delay) {
+        s.v.y -= 11 * dt; s.c.addScaledVector(s.v, dt);
+        q.setFromAxisAngle(s.axis, s.spin * dt); for (const o of s.o) o.applyQuaternion(q);
+        if (s.c.y <= L.floor) { // lie flat where it lands
+          s.c.y = L.floor + i * 0.00002; s.rest = true;
+          for (const o of s.o) { const r = Math.hypot(o.x, o.y, o.z), a = Math.atan2(o.z, o.x); o.set(Math.cos(a) * r, 0, Math.sin(a) * r); }
+        }
+      }
+      if (!s.rest) moving = true;
+      s.o.forEach((o, k) => { v.copy(s.c).add(o); L.pos[i * 9 + k * 3] = v.x; L.pos[i * 9 + k * 3 + 1] = v.y; L.pos[i * 9 + k * 3 + 2] = v.z; });
+    });
+    L.mesh.geometry.attributes.position.needsUpdate = true;
+    return moving;
+  }
+
+  return {
+    target, get count() { return count; },
+    hit() { const g = target(); if (g) shatter(g); else player.state.punch = 1; return !!g; },
+    update(dt) { for (let i = live.length - 1; i >= 0; i--) { const L = live[i]; L.t += dt; if (!write(L, dt) && L.t > 0.5) live.splice(i, 1); } },
+    reset() { for (const g of panes) { g.broken = false; g.mesh.visible = true; } },
+  };
+}
