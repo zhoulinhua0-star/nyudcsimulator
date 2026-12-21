@@ -21,6 +21,10 @@ function nameTag(text) {
   return s;
 }
 
+// what someone just said, floating over their head; and how to take a tag away again without leaking its picture
+export function speechTag(text) { const s = nameTag(text.length > 34 ? text.slice(0, 33) + '…' : text); s.position.y = 2.34; s.scale.set(2.3, 0.43, 1); return s; }
+export function dropTag(parent, s) { parent.remove(s); s.material.map?.dispose(); s.material.dispose(); }
+
 export async function createOnline({ scene, interior, me, onCount, onChat, toast }) {
   let lib;
   try { lib = await import('https://esm.sh/trystero@0.21.6'); } catch (e) { console.warn('online: could not load', e); toast('Online play is unavailable right now. You are playing solo.'); return null; }
@@ -31,7 +35,7 @@ export async function createOnline({ scene, interior, me, onCount, onChat, toast
   // or a bubble's picture. (Figures share one material, so that stays.) Without this every message and every change
   // of clothes would stay in memory for good.
   const drop = (parent, o) => { parent.remove(o); o.traverse(n => { if (n.isMesh) n.geometry.dispose(); else if (n.isSprite) { n.material.map?.dispose(); n.material.dispose(); } }); };
-  const bubble = (p, text) => { if (p.bubble) drop(p.g, p.bubble); p.bubble = nameTag(text.length > 34 ? text.slice(0, 33) + '…' : text); p.bubble.position.y = 2.34; p.bubble.scale.set(2.3, 0.43, 1); p.g.add(p.bubble); p.bubbleUntil = performance.now() + 6000; };
+  const bubble = (p, text) => { if (p.bubble) drop(p.g, p.bubble); p.bubble = speechTag(text); p.g.add(p.bubble); p.bubbleUntil = performance.now() + 5000; };
   getChat((t, id) => { // at most two lines a second from anyone: a peer is a stranger's browser, and can send as fast as it likes
     const p = peers.get(id), text = tidy(t), now = performance.now(); if (!p || !text || now - p.heard < 500) return;
     p.heard = now; bubble(p, text); onChat(p.name, text);

@@ -16,7 +16,7 @@ import { createStreet } from './street.js';
 import { buildCars } from './cars.js';
 import { buildTraffic } from './traffic.js';
 import { createMinimap } from './minimap.js';
-import { createOnline, cleanLook } from './online.js';
+import { createOnline, cleanLook, speechTag, dropTag } from './online.js';
 import { makePerson, pose } from './figure.js';
 import { createWorld, createAudio, createGlass } from './game.js';
 import { buildNYU, buildDominos, NYU_ID, DOMINOS_ID } from './nyu.js';
@@ -273,7 +273,7 @@ async function main() {
   const choose = opts => new Promise(res => {
     let hi = -1;
     optsEl.innerHTML = opts.map((o, k) => `<button data-k="${k}"${o.topic === 'bye' ? ' class="leave"' : ''}><i>${k + 1}</i><span>${esc(o.label || LABEL[o.topic])}</span></button>`).join('');
-    optsEl.classList.add('on');
+    optsEl.classList.add('on'); document.body.style.setProperty('--rows', matchMedia('(orientation: landscape)').matches ? Math.ceil(opts.length / 2) : opts.length); // the subtitle sits just above however many rows there are
     const mark = k => { hi = k; [...optsEl.children].forEach((b, j) => b.classList.toggle('hi', j === k)); sayEl.textContent = k < 0 ? '' : `“${opts[k].text}”`; sayEl.classList.toggle('on', k >= 0); };
     moveLine = d => { mark(hi < 0 ? (d > 0 ? 0 : opts.length - 1) : (hi + d + opts.length) % opts.length); audio.tick(480); };
     pickLine = k => { if (k === 'hi') k = hi; if (!opts[k]) return; pickLine = moveLine = null; optsEl.classList.remove('on'); sayEl.classList.remove('on'); audio.tick(660); res(opts[k]); };
@@ -489,11 +489,11 @@ async function main() {
   $('b-custom').addEventListener('click', () => { audio.unlock(); audio.tick(); spawn(); player.state.yaw = Math.PI; customizing = true; showLook(); custom.show(); });
   applyLook();
   let joining = null; // the connection being made, so a second press joins that one and not the room twice
-  const goOnline = () => (online ? Promise.resolve() : joining ||= createOnline({ scene, interior, toast, onChat: chatLine, onCount: n => { $('online').textContent = `${n} on campus`; $('online').classList.add('on'); },
+  const goOnline = () => (online ? Promise.resolve() : joining ||= createOnline({ scene, interior, toast, onChat: chatLine, onCount: n => { $('online').textContent = `${n} on campus`; $('online').classList.add('on'); $('chat-n').textContent = n; },
     me: { look: () => cleanLook(opts.look), at: () => [+player.pos.x.toFixed(2), +player.pos.y.toFixed(2), +player.pos.z.toFixed(2), +player.state.yaw.toFixed(2), +Math.hypot(player.vel.x, player.vel.z).toFixed(1), where.inside ? where.level : -9, held ? 1 : 0] } })
     .then(o => { online = o; }).finally(() => { joining = null; }));
   const onlineUi = () => { $('m-online-status').textContent = online ? `Online · ${online.count} on campus` : 'Offline'; $('m-online').textContent = online ? 'Leave' : 'Go online'; };
-  $('m-online').addEventListener('click', async () => { audio.tick(); if (online) { online.leave(); online = null; $('online').classList.remove('on'); } else { $('m-online').textContent = 'Connecting...'; await goOnline(); } onlineUi(); });
+  $('m-online').addEventListener('click', async () => { audio.tick(); if (online) { online.leave(); online = null; $('online').classList.remove('on'); $('chat-n').textContent = ''; } else { $('m-online').textContent = 'Connecting...'; await goOnline(); } onlineUi(); });
   menu.addEventListener('toggle', onlineUi);
   $('b-online').addEventListener('click', () => { play(); toast('Going online. Anyone else playing right now will appear as they connect.'); goOnline(); });
 
@@ -535,26 +535,35 @@ async function main() {
   mapDlg.addEventListener('click', e => { if (e.target === mapDlg) mapDlg.close(); });
   $('minimap').addEventListener('click', toggleMap);
   // chat: everyone online sees it. Offline, the box offers to connect instead.
-  const chatIn = $('chat-in'), chatLog = $('chat-log');
+  const chatIn = $('chat-in'), chatLog = $('chat-log'), chatForm = $('chat-form'), tChat = $('t-chat'), touchUi = () => body.classList.contains('touch');
+  let myBubble = null, bubbleNo = 0;
   const chatLine = (name, text, mine) => {
     const p = document.createElement('p'), b = document.createElement('b'); if (mine) p.className = 'me'; b.textContent = name; p.append(b, document.createTextNode(text)); // text only: nothing typed is ever treated as markup
-    chatLog.append(p); while (chatLog.children.length > 6) chatLog.firstChild.remove(); setTimeout(() => p.remove(), 16000); if (!mine) audio.tick(760);
+    chatLog.append(p); while (chatLog.children.length > (touchUi() ? 3 : 6)) chatLog.firstChild.remove(); setTimeout(() => p.remove(), touchUi() ? 8000 : 16000);
+    if (!mine) { audio.tick(760); if (chatForm.hidden) tChat.classList.add('unread'); return; }
+    if (myBubble) dropTag(player.rig, myBubble); // what you say floats over your own head too, the way it does over everyone else's
+    myBubble = speechTag(text); player.rig.add(myBubble); const no = ++bubbleNo;
+    tween(5, () => {}).then(() => { if (no === bubbleNo && myBubble) { dropTag(player.rig, myBubble); myBubble = null; } });
   };
-  const closeChat = () => { if (chatIn.hidden) return; chatIn.hidden = true; chatIn.value = ''; chatIn.blur(); $('chat-open').hidden = false; release(); };
+  const closeChat = () => { if (chatForm.hidden) return; chatForm.hidden = true; body.classList.remove('chatting'); chatIn.value = ''; chatIn.blur(); $('chat-open').hidden = false; release(); };
+  const sendChat = text => { if (text.trim()) online?.say(text); closeChat(); };
   let offer = 0; // the timer that takes the offer to go online away again
-  const connectChat = async () => { clearTimeout(offer); $('chat-go').hidden = true; $('chat-open').hidden = !chatIn.hidden; toast('Going online...'); await goOnline(); if (online) openChat(); };
+  const connectChat = async () => { clearTimeout(offer); $('chat-go').hidden = true; $('chat-open').hidden = !chatForm.hidden; toast('Going online...'); await goOnline(); if (online) openChat(); };
   const openChat = () => {
     if (busy || mode !== 'play') return;
     if (!online) { // offline: the first press offers to connect, the second accepts (the mouse is busy steering, so it has to work from the keyboard)
       if (!$('chat-go').hidden) return connectChat();
-      $('chat-go').hidden = false; $('chat-open').hidden = true; clearTimeout(offer); offer = setTimeout(() => { $('chat-go').hidden = true; $('chat-open').hidden = !chatIn.hidden; }, 6000); return;
+      $('chat-go').hidden = false; $('chat-open').hidden = true; clearTimeout(offer); offer = setTimeout(() => { $('chat-go').hidden = true; $('chat-open').hidden = !chatForm.hidden; }, 6000); return;
     }
     clearTimeout(offer); $('chat-go').hidden = true;
-    hold(); document.exitPointerLock?.(); $('chat-open').hidden = true; chatIn.hidden = false; chatIn.focus();
+    hold(); document.exitPointerLock?.(); $('chat-open').hidden = true; chatForm.hidden = false; body.classList.add('chatting'); tChat.classList.remove('unread'); chatIn.focus();
   };
-  chatIn.addEventListener('keydown', e => { e.stopPropagation(); if (e.code === 'Enter') { if (chatIn.value.trim()) online?.say(chatIn.value); closeChat(); } else if (e.code === 'Escape') { e.preventDefault(); closeChat(); } });
-  chatIn.addEventListener('blur', () => setTimeout(closeChat, 0));
-  $('chat-open').addEventListener('click', openChat);
+  chatIn.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Escape') { e.preventDefault(); closeChat(); } });
+  chatForm.addEventListener('submit', e => { e.preventDefault(); sendChat(chatIn.value); }); // Enter, the send arrow, and the phone keyboard's Send all arrive here
+  chatIn.addEventListener('blur', () => setTimeout(closeChat, 0)); // tap the world and it closes
+  for (const id of ['chat-send', 'chat-quick']) $(id).addEventListener('pointerdown', e => e.preventDefault()); // these must not take the focus, or the field would close before the tap landed
+  $('chat-quick').addEventListener('click', e => { const b = e.target.closest('button'); if (b) sendChat(b.textContent); });
+  $('chat-open').addEventListener('click', openChat); tChat.addEventListener('click', openChat);
   $('chat-go').addEventListener('click', connectChat);
   $('gear').addEventListener('click', () => openMenu());
 
@@ -572,7 +581,7 @@ async function main() {
 
   const info = { traffic: traffic.count, cars: cars.count, buildings: buildings.stats, trees: trees.stats, lamps: ground.lamps.length, panes: panes.length };
   installDebug({ renderer, frame, player, heightAt, info });
-  Object.assign(window.toolkit, { nyu, press: id => ({ 't-use': doUse, 't-hit': doHit, 't-drop': doDrop, 't-jump': () => player.jump() })[id]?.(), glass, setTime, play, panes, interior, world, action, useLift, vend, people, talk, order, street, shop, drop: () => drop, state: () => mode });
+  Object.assign(window.toolkit, { nyu, toast, chatLine, fakeOnline: () => { online ||= { count: 1, say: t => chatLine(cleanLook(opts.look).name, t, true), update() {}, relook() {}, leave() {} }; $('chat-n').textContent = 1; }, press: id => ({ 't-use': doUse, 't-hit': doHit, 't-drop': doDrop, 't-jump': () => player.jump() })[id]?.(), glass, setTime, play, panes, interior, world, action, useLift, vend, people, talk, order, street, shop, drop: () => drop, state: () => mode });
 
   let last = performance.now();
   renderer.setAnimationLoop(t => { frame(Math.min(0.1, (t - last) / 1000)); last = t; });
