@@ -1,0 +1,8 @@
+.DS_Store
+.snaps/
+.claude/
+dist/
+node_modules/
+__pycache__/
+.env
+.env.*
