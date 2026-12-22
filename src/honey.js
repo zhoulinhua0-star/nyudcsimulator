@@ -22,25 +22,32 @@ function makeDog() {
   const head = new THREE.Group(); head.position.set(0, 0.17, -0.5); body.add(head);
   mesh([ball(1, 0.082, 0.08, 0.092, 0, 0, 0, TAN, 12), prep(new THREE.CylinderGeometry(0.032, 0.05, 0.13, 10).rotateX(Math.PI / 2).translate(0, -0.022, -0.125), WHITE), ball(0.019, 1, 0.85, 1, 0, -0.012, -0.192, DARK, 8), // skull, the long white muzzle, the nose
     prep(new THREE.BoxGeometry(0.03, 0.014, 0.15).rotateX(0.62).translate(0, 0.05, -0.058), WHITE), ball(0.05, 1, 0.7, 1, 0, -0.05, -0.04, WHITE), // the stripe between the eyes; white under the jaw
-    ball(0.013, 1, 1, 0.7, -0.047, 0.022, -0.07, DARK, 6), ball(0.013, 1, 1, 0.7, 0.047, 0.022, -0.07, DARK, 6)], head);
+    ], head);
+  // eyes that blink, each with a point of light in it; a lower jaw that drops when she pants, and the tongue that comes out with it
+  const eyes = new THREE.Group(); head.add(eyes); mesh([ball(0.0155, 1, 1, 0.7, -0.047, 0.022, -0.07, DARK, 8), ball(0.0155, 1, 1, 0.7, 0.047, 0.022, -0.07, DARK, 8), ball(0.0045, 1, 1, 1, -0.043, 0.028, -0.081, '#ffffff', 5), ball(0.0045, 1, 1, 1, 0.051, 0.028, -0.081, '#ffffff', 5)], eyes);
+  const jaw = new THREE.Group(); jaw.position.set(0, -0.04, -0.07); head.add(jaw); mesh([prep(new THREE.BoxGeometry(0.052, 0.016, 0.1).translate(0, -0.006, -0.05), WHITE)], jaw);
+  const tongue = mesh([prep(new THREE.BoxGeometry(0.03, 0.008, 0.075).translate(0, 0.004, -0.06), '#e8788a'), ball(0.016, 1, 0.45, 1, 0, 0.0, -0.1, '#e8788a', 6)], jaw); tongue.visible = false;
   const ears = [-1, 1].map(s => { const e = new THREE.Group(); e.position.set(s * 0.055, 0.06, 0.012); e.rotation.z = -s * 0.28; head.add(e); // big, upright, a little apart
     mesh([prep(new THREE.ConeGeometry(0.05, 0.15, 4).scale(1, 1, 0.45).translate(0, 0.075, 0), TAN), prep(new THREE.ConeGeometry(0.03, 0.1, 4).scale(1, 1, 0.3).translate(0, 0.062, -0.014), PINK)], e); return e; });
   const tail = new THREE.Group(); tail.position.set(0, 0.07, 0.07); body.add(tail); // curls up and over
   mesh([prep(new THREE.TorusGeometry(0.068, 0.022, 6, 12, Math.PI * 1.35).rotateY(Math.PI / 2).rotateX(-0.5).translate(0, 0.07, 0.0), TAN_D), ball(0.026, 1, 1, 1, 0, 0.1, -0.085, WHITE, 8)], tail);
   const leg = (x, z) => { const g = new THREE.Group(); g.position.set(x, 0.3, z); root.add(g); mesh([tube(0.036, 0.027, 0.2, TAN), prep(new THREE.CylinderGeometry(0.027, 0.026, 0.085, 8).translate(0, -0.24, 0), WHITE), ball(0.034, 1, 0.6, 1.25, 0, -0.285, -0.012, WHITE, 8)], g); return g; }; // tan leg, white sock, white paw
   const legs = { fl: leg(-0.07, -0.19), fr: leg(0.07, -0.19), hl: leg(-0.075, 0.2), hr: leg(0.075, 0.2) };
-  return { root, body, head, ears, tail, legs };
+  return { root, body, head, ears, tail, legs, eyes, jaw, tongue };
 }
 // how she holds herself: sit 0..1, lie 0..1, run phase and how hard, wag speed, head tilt
 function poseDog(d, s, t) {
   const sit = s.sit || 0, lie = s.lie || 0, run = s.run || 0, sw = Math.sin((s.phase || 0) * Math.PI * 2) * run;
   d.body.position.set(0, 0.33 - 0.1 * sit - 0.2 * lie + Math.abs(sw) * 0.02, 0.2 - 0.02 * sit); d.body.rotation.set(0.62 * sit + (s.rear || 0), 0, s.roll || 0);
   d.head.rotation.set(-0.5 * sit - 0.12 + 0.2 * lie + Math.sin(t * 1.3) * 0.03, s.look || 0, (s.tilt || 0) + Math.sin(t * 0.7) * 0.02);
-  d.tail.rotation.set(-0.25 * sit, 0, Math.sin(t * (s.wag || 4)) * (0.25 + 0.3 * Math.min(1, (s.wag || 4) / 14)));
+  const wag = s.wag || 4, hard = Math.min(1, wag / 12), pant = s.pant || 0, hop = s.hop || 0, crouch = s.crouch || 0; // hop: 0..1, how far into the air part of a jump the legs are tucked; crouch: gathering before it, and taking the landing
+  d.tail.rotation.set(-0.25 * sit, 0, Math.sin(t * wag) * (0.3 + 0.45 * hard)); d.body.rotation.y = Math.sin(t * wag) * 0.07 * hard; // when she really means it the whole back half goes
+  d.jaw.rotation.x = -pant * (0.4 + 0.08 * Math.sin(t * 21)); d.tongue.visible = pant > 0.25; d.tongue.rotation.x = -0.3 * pant - 0.06 * Math.sin(t * 21); /* (the jaw drops: it opens downward) */ d.body.position.y += Math.sin(t * 21) * 0.004 * pant - 0.04 * crouch; d.head.rotation.x += Math.sin(t * 21) * 0.02 * pant; // panting: mouth open, tongue out, the quick little breaths
+  d.eyes.scale.y = Math.sin(t * 0.83 + 1.3) > 0.988 || Math.sin(t * 2.9) > 0.997 ? 0.12 : 1; // a blink
   d.ears.forEach((e, i) => { e.rotation.x = Math.sin(t * 2.1 + i * 2) > 0.96 ? -0.25 : (s.earsBack || 0) * 0.5; });
   const fy = 0.3 + 0.07 * sit - 0.2 * lie, f = -0.19 + 0.13 * sit;
-  d.legs.fl.position.set(-0.07, fy, f); d.legs.fr.position.set(0.07, fy, f); d.legs.fl.rotation.x = sw * 0.9 - 1.3 * lie + (s.paw || 0) * -1.3; d.legs.fr.rotation.x = -sw * 0.9 - 1.3 * lie;
-  for (const [k, sg] of [['hl', -1], ['hr', 1]]) { const g = d.legs[k]; g.position.set(sg * 0.075, 0.3 - 0.17 * sit - 0.2 * lie, 0.2 - 0.05 * sit); g.rotation.x = sg * sw * -0.9 * (1 - sit) - 1.35 * sit + 1.3 * lie; g.scale.y = 1 - 0.25 * sit; }
+  d.legs.fl.position.set(-0.07, fy, f); d.legs.fr.position.set(0.07, fy, f); d.legs.fl.rotation.x = sw * 0.9 - 1.3 * lie + (s.paw || 0) * -1.3 - 0.7 * hop + 0.25 * crouch; d.legs.fr.rotation.x = -sw * 0.9 - 1.3 * lie - 0.7 * hop + 0.25 * crouch; d.body.rotation.x -= 0.16 * hop; // (in the air the front paws tuck and the nose comes up a little)
+  for (const [k, sg] of [['hl', -1], ['hr', 1]]) { const g = d.legs[k]; g.position.set(sg * 0.075, 0.3 - 0.17 * sit - 0.2 * lie, 0.2 - 0.05 * sit); g.rotation.x = sg * sw * 0.9 * (1 - sit) - 1.35 * sit + 1.3 * lie + 0.5 * hop - 0.3 * crouch; g.scale.y = 1 - 0.25 * sit; } // a trot: each front leg moves with the hind leg on the other side
 }
 
 export function createHoney({ interior, rooms, player, people, vend, audio, toast, bark, tween, hold, release, choose, staged, where, opts, save, emit, origin }) {
@@ -53,7 +60,7 @@ export function createHoney({ interior, rooms, player, people, vend, audio, toas
     { x: XI - 1.2, z: ZN - 1.2, yaw: -Math.PI / 2, lie: 1, at: [XI - 2.05, ZN - 1.2], out: [XI - 2.4, ZN - 2.15], what: 'under the other bed' },
     { x: 2.55, z: ZN - 0.5, yaw: 0, lie: 0.55, at: [2.55, ZN - 1.35], out: [1.9, ZN - 2.2], what: 'behind the nightstands' },
   ];
-  const st = { mode: 'hide', k: 0, x: 0, z: 0, yaw: 0, sit: 0, lie: 1, run: 0, phase: 0, wag: 3, tilt: 0, look: 0, rear: 0, roll: 0, paw: 0, follow: false, lost: 0, whine: 4, told: false, rla: false, fetches: 0, busy: false, misses: 0, earsBack: 0 };
+  const st = { mode: 'hide', k: 0, x: 0, z: 0, yaw: 0, sit: 0, lie: 1, run: 0, phase: 0, wag: 3, tilt: 0, look: 0, rear: 0, roll: 0, paw: 0, follow: false, lost: 0, whine: 4, told: false, rla: false, fetches: 0, busy: false, misses: 0, earsBack: 0, pant: 0, pantT: 0, hop: 0, crouch: 0, hopT: -1, hops: 0, air: false, v: 0 };
   const hideAt = k => { const h = HIDES[k]; Object.assign(st, { mode: 'hide', k, x: h.x, z: h.z, yaw: h.yaw, sit: 0, lie: h.lie, run: 0, follow: false, wag: 2.5, tilt: 0, rear: 0, roll: 0, paw: 0 }); st.misses = 0; const j = rooms.spots.indexOf(spot); if (j >= 0) rooms.spots.splice(j, 1); }; // (while she hides there is nothing of hers in the table: only the four places to look)
   const solid = (x, z) => interior.solid(x + ox, Y + 0.3, z + oz, Y);
   const feet = () => ({ x: player.pos.x - ox, z: player.pos.z - oz }), here = () => where.inside && where.level === FLOOR;
@@ -62,17 +69,18 @@ export function createHoney({ interior, rooms, player, people, vend, audio, toas
   // ---- what you can do with her
   async function found() {
     const h = HIDES[st.k]; hold(); st.busy = true;
-    try { woof(2); await tween(0.5, t => { st.lie = h.lie * (1 - t); st.x = h.x + (h.out[0] - h.x) * t; st.z = h.z + (h.out[1] - h.z) * t; st.yaw = Math.atan2(-(h.out[0] - h.x), -(h.out[1] - h.z)); st.run = 1; st.phase = t * 3; }); st.mode = 'out'; if (!rooms.spots.includes(spot)) rooms.spots.push(spot); st.run = 0; st.wag = 16; await tween(0.4, t => { st.sit = t; }); }
+    try { woof(2); await tween(0.5, t => { st.lie = h.lie * (1 - t); st.x = h.x + (h.out[0] - h.x) * t; st.z = h.z + (h.out[1] - h.z) * t; st.yaw = Math.atan2(-(h.out[0] - h.x), -(h.out[1] - h.z)); st.run = 1; st.phase = t * 3; }); st.mode = 'out'; if (!rooms.spots.includes(spot)) rooms.spots.push(spot); st.run = 0; st.wag = 18; st.hops = 1; await tween(0.8, () => {}); await tween(0.45, t => { st.sit = t; }); st.pantT = 6; }
     finally { st.busy = false; release(); }
     opts.honey = (opts.honey || 0) + 1; save();
     if (opts.honey === 1) { toast(`You look ${h.what}, and something looks back. Her name is Honey. Officially, 702 does not have a dog.`); setTimeout(() => emit('missed', { from: 'Room 702', text: 'you did not see a dog. there is no dog. (she likes cheese and being told she is a good girl)' }), 6000); }
     else say([`${h.what[0].toUpperCase() + h.what.slice(1)}. Of course. Honey is delighted you found her. Again.`, 'There she is. The tail gave it away.', `Found her, ${h.what}. She thinks she won.`]);
   }
   async function trick() {
-    const k = pick(['spin', 'dead', 'paw', 'beg']); hold(); st.busy = true;
+    const k = pick(['spin', 'dead', 'paw', 'beg', 'jump', 'jump']); hold(); st.busy = true;
     try {
-      if (k === 'spin') { const y0 = st.yaw; await tween(0.25, t => { st.sit = 1 - t; }); await tween(0.9, t => { st.yaw = y0 + t * Math.PI * 4; st.run = 1; st.phase = t * 6; }); st.yaw = y0; st.run = 0; await tween(0.25, t => { st.sit = t; }); toast('Two full spins and a sit. She did not need to be asked twice.'); }
+      if (k === 'spin') { const y0 = st.yaw; await tween(0.4, t => { st.sit = 1 - t; }); await tween(1.5, t => { st.yaw = y0 + t * Math.PI * 4; st.run = 0.8; st.phase = t * 5; }); st.yaw = y0; st.run = 0; await tween(0.45, t => { st.sit = t; }); toast('Two full spins and a sit. She did not need to be asked twice.'); }
       else if (k === 'dead') { await tween(0.3, t => { st.sit = 1 - t; st.lie = t; }); await tween(0.35, t => { st.roll = t * 1.5; }); st.wag = 0.01; await tween(1.2, () => {}); st.wag = 15; await tween(0.3, t => { st.roll = 1.5 * (1 - t); }); await tween(0.3, t => { st.lie = 1 - t; st.sit = t; }); toast('Bang. She drops, one eye open, tail going the whole time. Nobody is fooled.'); }
+      else if (k === 'jump') { await tween(0.2, t => { st.sit = 1 - t; }); st.wag = 18; st.hops = 2; woof(); await tween(1.7, () => {}); await tween(0.45, t => { st.sit = t; }); st.pantT = 5; toast('She gathers herself, and jumps: twice, clean off the floor, ears flying. She lands, sits, and looks very pleased with herself.'); }
       else if (k === 'paw') { await tween(0.3, t => { st.paw = t; }); player.state.greet = 1; player.state.wave = false; await tween(0.7, () => {}); await tween(0.25, t => { st.paw = 1 - t; }); toast('A paw, placed in your hand with great seriousness. You have been approved.'); }
       else { await tween(0.35, t => { st.rear = -0.45 * t; }); await tween(0.9, t => { st.tilt = Math.sin(t * Math.PI * 4) * 0.25; }); await tween(0.3, t => { st.rear = -0.45 * (1 - t); }); st.tilt = 0; toast('She sits up tall, paws together, and looks at you like a small polite person.'); }
       const food = ['food', 'pizza'].map(f => vend.has(f) && vend.take(f)).find(Boolean); // a trick is paid for, if you are carrying anything worth being paid in
@@ -90,7 +98,7 @@ export function createHoney({ interior, rooms, player, people, vend, audio, toas
       await tween(0.4, t => { st.x = sx + (tx - sx) * (0.5 + 0.5 * t); st.z = sz + (tz - sz) * (0.5 + 0.5 * t); st.phase = 3 + t * 2; }); L.group.remove(ball); ball.geometry.dispose(); ball.material.dispose(); woof();
       const bx = f.x + d0.x * 0.9, bz = f.z + d0.z * 0.9, how = ++st.fetches % 4 === 0 ? 'keeps' : pick(['back', 'back', 'sock']);
       if (how !== 'keeps') await tween(0.7, t => { st.x = tx + (bx - tx) * t; st.z = tz + (bz - tz) * t; st.yaw = Math.atan2(-(bx - tx), -(bz - tz)); st.phase = t * 4; });
-      st.run = 0; st.yaw = Math.atan2(-(f.x - st.x), -(f.z - st.z)); await tween(0.3, t => { if (how === 'keeps') st.lie = t; else st.sit = t; });
+      st.run = 0; st.pantT = 7; st.yaw = Math.atan2(-(f.x - st.x), -(f.z - st.z)); await tween(0.3, t => { if (how === 'keeps') st.lie = t; else st.sit = t; });
       toast(how === 'back' ? pick(['She brings it straight back and drops it on your foot. Again. Again. Again.', 'Back in three seconds, tail going like a metronome.']) : how === 'sock' ? 'She comes back with a sock instead. It is not your sock. It is nobody\'s sock now.' : 'She lies down on the ball and looks at you. The game is over. She won.');
       if (how === 'keeps') { await tween(1.0, () => {}); await tween(0.3, t => { st.lie = 1 - t; st.sit = t; }); }
     } finally { st.busy = false; release(); }
@@ -101,12 +109,12 @@ export function createHoney({ interior, rooms, player, people, vend, audio, toas
       toast('She listens to all of it: head one way, then the other. At the bad part she lies down and puts her chin on your shoe. It helps more than it should.'); } },
     { label: 'Tell her you have an exam', text: 'I have an exam tomorrow and I have not started.', act: async () => { st.earsBack = 1; await tween(0.6, t => { st.rear = -0.2 * Math.sin(t * Math.PI); }); audio.tick(380); await tween(0.4, t => { st.sit = 1 - t; st.lie = t; }); st.wag = 1.5; await tween(1.2, () => {}); st.earsBack = 0; await tween(0.3, t => { st.lie = 1 - t; st.sit = t; });
       toast('An enormous yawn, a long sigh through the nose, and she lies down facing the door. Her advice is clear: nap first.'); } },
-    { label: 'Ask who is a good girl', text: 'Who is a good girl? Who is it? Is it Honey?', act: async () => { st.wag = 24; const y0 = st.yaw; await tween(0.2, t => { st.sit = 1 - t; }); await tween(0.8, t => { st.yaw = y0 + t * Math.PI * 4; st.run = 1; st.phase = t * 6; }); st.yaw = y0; st.run = 0; woof(2); await tween(0.3, t => { st.rear = 0.35 * Math.sin(t * Math.PI); }); await tween(0.25, t => { st.sit = t; }); st.wag = 12;
+    { label: 'Ask who is a good girl', text: 'Who is a good girl? Who is it? Is it Honey?', act: async () => { st.wag = 22; const y0 = st.yaw; await tween(0.35, t => { st.sit = 1 - t; }); await tween(1.4, t => { st.yaw = y0 + t * Math.PI * 4; st.run = 0.8; st.phase = t * 5; }); st.yaw = y0; st.run = 0; woof(2); await tween(0.3, t => { st.rear = 0.35 * Math.sin(t * Math.PI); }); await tween(0.25, t => { st.sit = t; }); st.wag = 12;
       toast('She knows this one. Two spins, a bow with her elbows on the floor, and the whole back half of her wagging. It is her. It was always her.'); } },
     { label: 'Tell her a secret', text: 'Come here. Closer. You cannot tell anyone this.', act: async () => { await tween(0.5, t => { st.tilt = 0.3 * t; st.rear = -0.15 * t; }); await tween(0.9, () => {}); audio.tick(1500); await tween(0.2, t => { st.rear = -0.15 + 0.4 * Math.sin(t * Math.PI); }); await tween(0.3, t => { st.tilt = 0.3 * (1 - t); st.rear = -0.15 * (1 - t); });
       toast('She leans in until her nose is on your ear, holds very still, and then sneezes. Your secret is safe. She has already forgotten it.'); } },
-    { label: 'Say the word "walk"', text: 'Do you want to go for a... walk?', act: async () => { st.wag = 26; woof(3); await tween(0.15, t => { st.sit = 1 - t; }); const cx = st.x, cz = st.z, a0 = Math.random() * 6.28; await tween(1.6, t => { const a = a0 + t * Math.PI * 6, x = cx + Math.cos(a) * 0.7 * Math.sin(t * Math.PI), z = cz + Math.sin(a) * 0.7 * Math.sin(t * Math.PI); if (!solid(x, z)) { st.yaw = Math.atan2(-(x - st.x), -(z - st.z)) || st.yaw; st.x = x; st.z = z; } st.run = 1; st.phase = t * 12; }); st.x = cx; st.z = cz; st.run = 0; await tween(0.25, t => { st.sit = t; }); st.wag = 14;
-      toast('You should not have said it. Three laps of the room at full speed, claws going like rain, and then she sits at the door and stares at the handle.'); } },
+    { label: 'Say the word "walk"', text: 'Do you want to go for a... walk?', act: async () => { st.wag = 26; woof(3); await tween(0.15, t => { st.sit = 1 - t; }); const cx = st.x, cz = st.z, a0 = Math.random() * 6.28; await tween(2.8, t => { const a = a0 + t * Math.PI * 4, x = cx + Math.cos(a) * 1.05 * Math.sin(t * Math.PI), z = cz + Math.sin(a) * 1.05 * Math.sin(t * Math.PI); if (!solid(x, z)) { st.yaw = Math.atan2(-(x - st.x), -(z - st.z)) || st.yaw; st.x = x; st.z = z; } st.run = 1; st.phase = t * 14; }); st.x = cx; st.z = cz; st.run = 0; st.hops = 1; st.pantT = 9; await tween(0.9, () => {}); await tween(0.25, t => { st.sit = t; }); st.wag = 14;
+      toast('You should not have said it. Two laps of the room at full speed, claws going like rain, and then she sits at the door and stares at the handle.'); } },
     { label: 'Tell her you have to go', text: 'I have to go soon. I am sorry. I will come back.', act: async () => { st.earsBack = 1; st.wag = 1; audio.tick(1250); await tween(0.4, t => { st.paw = t; }); await tween(1.2, t => { st.tilt = -0.2 * Math.sin(t * Math.PI); }); await tween(0.3, t => { st.paw = 1 - t; }); st.earsBack = 0; st.wag = 6;
       toast('Ears flat. One very small sound. She puts a paw on your shoe and leaves it there, in case that settles the matter.'); } },
   ];
@@ -118,7 +126,7 @@ export function createHoney({ interior, rooms, player, people, vend, audio, toas
     const list = [{ v: 'pet', label: 'Pet her', text: 'Who is a good girl? It is you. It was always you.' }, { v: 'fetch', label: 'Throw the ball', text: 'Ready? Ready? Go get it!' }, { v: 'trick', label: 'Ask for a trick', text: 'Honey. Show me what you can do.' },
       { v: 'talk', label: 'Talk to her', text: 'Honey. Can I tell you something?' }, st.follow ? { v: 'stay', label: 'Tell her to stay', text: 'Stay. Staaay. Good.' } : { v: 'come', label: 'Come on, Honey', text: 'Come on. Quietly. We were never here.' }, { v: 'bye', label: 'Say goodbye', text: 'Go on. Go and hide. I never saw you.', topic: 'bye' }];
     const o = script ? list[Math.min(script[0] || 0, list.length - 1)] : await staged(null, () => choose(list), list.length); if (!o) return;
-    if (o.v === 'pet') { st.wag = 20; st.tilt = 0.3; audio.tick(520); setTimeout(() => { st.tilt = 0; st.wag = 9; }, 1600); say(['She leans her whole weight into your hand. You are not going anywhere for a while.', 'Ears back, eyes shut, tail a blur. Best part of your day, and hers.', 'She rolls over. This was the plan all along.', 'You scratch behind the big ears. A back leg starts going by itself.']); }
+    if (o.v === 'pet') { st.wag = 22; st.tilt = 0.3; st.pantT = 5; if (Math.random() < 0.5) st.hops = 1; audio.tick(520); setTimeout(() => { st.tilt = 0; st.wag = 9; }, 1600); say(['She leans her whole weight into your hand. You are not going anywhere for a while.', 'Ears back, eyes shut, tail a blur. Best part of your day, and hers.', 'She rolls over. This was the plan all along.', 'You scratch behind the big ears. A back leg starts going by itself.']); }
     else if (o.v === 'talk') await talkTo(script && script.slice(1));
     else if (o.v === 'fetch') await fetchIt();
     else if (o.v === 'trick') await trick();
@@ -147,17 +155,27 @@ export function createHoney({ interior, rooms, player, people, vend, audio, toas
         st.wag = d < 2.2 ? 7 : 2; if (here() && d < 5 && (st.whine -= dt) <= 0) { st.whine = 9 + Math.random() * 12; audio.tick(1250); } // (a very small noise, not often: the only clue she gives for nothing)
       } else if (!st.busy) {
         if (st.follow && here()) { // behind you, at whatever pace you set
-          const want = d > 1.5 ? Math.min(7.5, (d - 1.2) * 4) : 0, step = want * dt, ux = dx / (d || 1), uz = dz / (d || 1);
+          const aim = d > 1.5 ? Math.min(7, (d - 1.2) * 3.5) : 0; st.v += Math.max(-14 * dt, Math.min(aim - st.v, 9 * dt)); const want = st.v, step = want * dt, ux = dx / (d || 1), uz = dz / (d || 1); // she gets up to speed and slows down like anything with weight does
           if (want > 0.05) { const nx = st.x + ux * step, nz = st.z + uz * step; if (!solid(nx, st.z)) st.x = nx; if (!solid(st.x, nz)) st.z = nz; let a = Math.atan2(-ux, -uz) - st.yaw; a = Math.atan2(Math.sin(a), Math.cos(a)); st.yaw += a * Math.min(1, dt * 10); st.phase = (st.phase + step * 1.6) % 1; }
           st.run += ((want > 0.05 ? 1 : 0) - st.run) * Math.min(1, dt * 10); st.sit += ((want > 0.05 ? 0 : 1) - st.sit) * Math.min(1, dt * 6); st.wag = 9;
           st.lost = d > 5.5 ? st.lost + dt : 0; if (st.lost > 2.2) { for (const [bx, bz] of [[-1, 0], [1, 0], [0, 1], [0, -1]]) { const x = f.x + bx * 1.1, z = f.z + bz * 1.1; if (!solid(x, z)) { st.x = x; st.z = z; break; } } st.lost = 0; } // a wall got between you: she finds her own way round
           if (!st.rla) { const r = people.people.find(p => p.role === 'rla' && p.level === FLOOR && !p.asleep && Math.hypot(p.g.position.x - st.x, p.g.position.z - st.z) < 4.5); if (r) { st.rla = true; bark(r.name, pick(['Is that a dog? That is a dog. I did not see a dog.', 'No pets on the floor. ...Can I pet her? Just once.', 'I am going to walk away, and when I come back there will be no dog. Hi, Honey.']), r.voice); } }
         } else { // waiting where she is, watching you
-          st.run += (0 - st.run) * Math.min(1, dt * 10); st.sit += (1 - st.sit) * Math.min(1, dt * 6); if (d > 0.4) { let a = Math.atan2(-dx, -dz) - st.yaw; a = Math.atan2(Math.sin(a), Math.cos(a)); st.yaw += a * Math.min(1, dt * 5); }
+          st.v = 0; st.run += (0 - st.run) * Math.min(1, dt * 10); st.sit += (1 - st.sit) * Math.min(1, dt * 6); if (d > 0.4) { let a = Math.atan2(-dx, -dz) - st.yaw; a = Math.atan2(Math.sin(a), Math.cos(a)); st.yaw += a * Math.min(1, dt * 5); }
         }
         spot.x = st.x; spot.z = st.z; spot.r = 1.35;
       }
-      dog.root.position.set(st.x, Y, st.z); dog.root.rotation.y = st.yaw; poseDog(dog, st, t);
+      // she pants when she has been running and when she is simply pleased to see you, which is most of the time; she jumps
+      // when she is excited, and when you jump beside her she jumps too
+      if (st.mode !== 'hide') { if (st.run > 0.5) st.pantT = Math.max(st.pantT, 4.5); if (st.pantT <= -3) st.pantT = 4 + Math.random() * 3; st.pantT -= dt; const up = !player.state.ground; if (up && !st.air && d < 4 && !st.busy && st.hopT < 0 && Math.random() < 0.6) st.hops = Math.max(st.hops, 1); st.air = up; } else st.pantT = 0;
+      st.pant += ((st.pantT > 0 && st.lie < 0.5 ? 1 : 0) - st.pant) * Math.min(1, dt * 5);
+      // a jump is a real one: she gathers (0.14 s), leaves the floor and comes down again on the arc gravity gives her
+      // (0.22 m up, so 0.42 s in the air), and takes the landing in her legs (0.16 s)
+      const UP = 0.22, AIR = 2 * Math.sqrt(2 * UP / 9.81), PRE = 0.14, POST = 0.16; let jy = 0;
+      if (st.hopT < 0 && st.hops > 0 && st.mode !== 'hide' && st.lie < 0.3) { st.hops--; st.hopT = 0; }
+      if (st.hopT >= 0) { st.hopT += dt; const a = st.hopT - PRE;
+        if (a < 0) { st.crouch = st.hopT / PRE; st.hop = 0; } else if (a < AIR) { const u = a / AIR; jy = 4 * UP * u * (1 - u); st.crouch = 0; st.hop = Math.sin(u * Math.PI); } else if (a < AIR + POST) { const u = (a - AIR) / POST; st.crouch = Math.sin(u * Math.PI) * 0.8; st.hop = 0; } else { st.hopT = -1; st.crouch = 0; st.hop = 0; } }
+      dog.root.position.set(st.x, Y + jy, st.z); dog.root.rotation.y = st.yaw; poseDog(dog, st, t);
     },
   };
 }
