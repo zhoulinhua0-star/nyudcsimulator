@@ -1068,7 +1068,7 @@ check('clock', 'the lobby wall has a clock for each of the 16 global sites, on t
   return (m.SITES.length === 16 && zones && sh.h === 1 && sh.day === 'Fri' && dc.h === 13 && ticked && p.x + 2.3 < 0.6 - 0.5) || `sites ${m.SITES.length}, zones ${zones}, Shanghai ${sh.h} ${sh.day}, DC ${dc.h}, ticked ${ticked}, x ${p.x}`;
 });
 export async function run(group) {
-  const out = [], renderer = T().renderer, draw = renderer.render; const wasReal = T().isReal();
+  const out = [], renderer = T().renderer, draw = renderer.render; const wasReal = T().isReal(); if (wasReal) { T().real(false); T().setTime(17.6); T().life?.sync(); } /* the checks start from the same afternoon every time, whatever the real hour in Washington is */
   renderer.render = () => {}; // nothing here looks at pixels, and thousands of frames are stepped: skip the drawing
   try {
   for (const [g, list] of Object.entries(groups)) {

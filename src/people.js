@@ -413,6 +413,12 @@ export function createPeople({ interior, origin }) {
     // Run after the player for 8 s. Resolves 'caught' within arm's reach, 'lost' on time or when the player leaves the floor.
     chase(p, pos) { return new Promise(res => { called(p); p.busy = { kind: p.seated || p.wheelchair ? 'shout' : 'chase', pos, t: 0, res }; }); },
     // the person a swing would land on: close, on this floor, and roughly ahead
+    // the person you have walked straight up to: the nearest one within reach who is in front of you (someone nearer but behind you, or asleep through a wall, does not count)
+    ahead(pos, fwd, level) {
+      let best = null, bd = 1.3;
+      for (const p of people) { if (p.level !== level || !p.g.parent.visible) continue; const dx = p.g.position.x - (pos.x - ox), dz = p.g.position.z - (pos.z - oz), d = Math.hypot(dx, dz); if (d < bd && (d < 0.5 || (dx * fwd.x + dz * fwd.z) / d > 0.3)) { bd = d; best = p; } }
+      return best;
+    },
     target(pos, fwd, level) {
       let best = null, bd = 1.5;
       for (const p of people) { if (p.level !== level || p.wheelchair || p.asleep || !p.g.parent.visible) continue; const dx = p.g.position.x - (pos.x - ox), dz = p.g.position.z - (pos.z - oz), d = Math.hypot(dx, dz); if (d < bd && (d < 0.7 || (dx * fwd.x + dz * fwd.z) / d > 0.25)) { bd = d; best = p; } }

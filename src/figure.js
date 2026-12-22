@@ -56,6 +56,23 @@ export function makePerson({ top = palette.nyu, legs = '#23252c', skin = '#d9a78
   return { group, body, head, pack: packMesh, handR, limbs: { armL, armR, legL, legR, foreL, foreR, shinL, shinR } };
 }
 
+// A looping curve through [time 0..1, value] keys (Catmull-Rom, so it passes through every key without stopping at it).
+const loop = keys => { const n = keys.length; return u => {
+  let i = n - 1; for (let j = 0; j < n; j++) if (keys[j][0] > u) { i = j - 1; break; }
+  const at = j => keys[(j % n + n) % n][0] + Math.floor(j / n), val = j => keys[(j % n + n) % n][1]; if (i < 0) { i = n - 1; u += 1; }
+  const t0 = at(i), t1 = at(i + 1), d = t1 - t0, x = (u - t0) / d, m0 = (val(i + 1) - val(i - 1)) / (t1 - at(i - 1)) * d, m1 = (val(i + 2) - val(i)) / (at(i + 2) - t0) * d;
+  return (2 * x * x * x - 3 * x * x + 1) * val(i) + (x * x * x - 2 * x * x + x) * m0 + (-2 * x * x * x + 3 * x * x) * val(i + 1) + (x * x * x - x * x) * m1;
+}; };
+const OFF = 0.38; // where in its cycle a running foot leaves the ground
+const HIP_W = loop([[0, 0.5], [0.6, -0.36], [0.88, 0.56]]), KNEE_W = loop([[0, 0.06], [0.13, 0.28], [0.38, 0.08], [0.6, 0.6], [0.74, 1.05], [0.93, 0.12]]);
+const HIP_R = loop([[0, 0.66], [OFF, -0.36], [0.62, 0.6], [0.82, 1.3]]), KNEE_R = loop([[0, 0.3], [0.16, 0.7], [OFF, 0.3], [0.62, 1.95], [0.85, 1.0]]);
+let _h = 0, _k = 0;
+// one leg at u in its cycle: _h the hip swing (forward positive), _k how far the knee is folded
+const stride = (u, r, amp) => { const hw = HIP_W(u), kw = KNEE_W(u); _h = (r ? hw + (HIP_R(u) - hw) * r : hw) * amp; _k = Math.max(0, r ? kw + (KNEE_R(u) - kw) * r : kw) * Math.min(1, amp * 1.4); };
+// how high the lowest point of a shoe is (toe or heel) when the body has not moved up or down, for a leg at these angles
+const sole = (h, k, lean) => { const at = h + lean, as = at - k, c = Math.cos(as), sn = Math.sin(as); return 0.9 * Math.cos(lean) - 0.43 * Math.cos(at) - 0.4675 * c + Math.min(0.17 * sn, -0.08 * sn); };
+const lowAt = (u, r, amp, lean) => { stride(u, r, amp); const a = sole(_h, _k, lean); stride((u + 0.5) % 1, r, amp); return Math.min(a, sole(_h, _k, lean)); };
+
 // Put a figure in a pose. s: { phase 0..1 of the stride, amp 0..1 how much it is moving, run, air, sit, ride (crank
 // angle or null), carry, punch 0..1, sip 0..1, talk, t seconds }
 export function pose(fig, s) {
@@ -73,11 +90,23 @@ export function pose(fig, s) {
     L.armL.rotation.set(0.5, 0, 0); L.armR.rotation.set(0.5 + (s.talk ? Math.sin(t * 3) * 0.12 : 0), 0, 0); L.foreL.rotation.x = L.foreR.rotation.x = 0.8;
     return;
   }
-  B.position.y = Math.abs(cw) * 0.035 * k + Math.sin(t * 1.6) * 0.004 * (1 - s.amp); B.rotation.x = -0.07 * s.amp * k; B.rotation.y = sw * 0.07; fig.head.rotation.y = -sw * 0.05;
-  L.legL.rotation.set(sw * 0.62 * k, 0, 0); L.legR.rotation.set(-sw * 0.62 * k, 0, 0);
-  L.shinL.rotation.x = -(0.12 + Math.max(0, -cw) * 0.95 * k) * Math.max(s.amp, 0.25) * (s.amp ? 1 : 0.2); L.shinR.rotation.x = -(0.12 + Math.max(0, cw) * 0.95 * k) * Math.max(s.amp, 0.25) * (s.amp ? 1 : 0.2);
-  L.armL.rotation.set(-sw * 0.5 * k, 0, -0.07); L.armR.rotation.set(sw * 0.5 * k, 0, 0.07);
-  L.foreL.rotation.x = 0.18 + s.amp * (s.run ? 1.1 : 0.3) + Math.max(0, sw) * 0.25; L.foreR.rotation.x = 0.18 + s.amp * (s.run ? 1.1 : 0.3) + Math.max(0, -sw) * 0.25;
+  // Walking and running, from the numbers of real gait (hip about 50 degrees forward at foot strike and 15 behind at
+  // toe-off, the knee folding past 110 degrees as the leg recovers, under half the stride on the ground when running).
+  // u is each leg's place in its own cycle, 0 at foot strike; r is how much of a run it is, 0 to 1.
+  const r = Math.min(1, +s.run || 0), a = s.amp, uL = s.phase % 1, uR = (s.phase + 0.5) % 1;
+  const lean = -(0.05 + 0.22 * r) * a; // the trunk tips into the run
+  stride(uL, r, a); const hL = _h, kL = _k; stride(uR, r, a); const hR = _h, kR = _k;
+  L.legL.rotation.set(hL, 0, 0); L.shinL.rotation.x = -kL; L.legR.rotation.set(hR, 0, 0); L.shinR.rotation.x = -kR;
+  // the lower foot is what stands on the floor, so the body rides up and down on the legs with no sliding through it;
+  // in a run, between one foot leaving and the other landing, nothing is on the floor and the body floats
+  let y = -Math.min(sole(hL, kL, lean), sole(hR, kR, lean));
+  const w = uL % 0.5; if (r > 0 && w > OFF) { const x = (w - OFF) / (0.5 - OFF), y0 = -lowAt(OFF, r, a, lean), y1 = -lowAt(0, r, a, lean); y += (y0 + (y1 - y0) * x + 0.075 * a * Math.sin(Math.PI * x) - y) * r; }
+  const side = Math.cos((uL - 0.2) * Math.PI * 2) * a; // +1 with the weight on the left foot
+  B.position.set(-side * 0.018, y + Math.sin(t * 1.6) * 0.004 * (1 - a), 0); B.rotation.set(lean, -sw * (0.06 + 0.05 * r), -side * 0.025); fig.head.rotation.set(-lean * 0.75, sw * (0.05 + 0.04 * r), side * 0.02); // the hips turn with the leading leg; the head stays level and looks where it is going
+  // arms opposite the legs: loose and long in a walk; in a run, elbows near a right angle, driving back harder than forward, hands coming a little across the chest
+  const aL = Math.sin((uR - (0.63 - 0.05 * r)) * Math.PI * 2) * a, aR = Math.sin((uL - (0.63 - 0.05 * r)) * Math.PI * 2) * a, swingF = 0.42 + 0.4 * r, swingB = 0.42 + 0.55 * r, bend = 0.18 + a * (0.22 + 1.2 * r);
+  L.armL.rotation.set(aL * (aL > 0 ? swingF : swingB) - 0.1 * r * a, -0.32 * r * a, -0.07 - 0.05 * r * a); L.armR.rotation.set(aR * (aR > 0 ? swingF : swingB) - 0.1 * r * a, 0.32 * r * a, 0.07 + 0.05 * r * a);
+  L.foreL.rotation.x = bend + aL * (0.22 + 0.2 * r); L.foreR.rotation.x = bend + aR * (0.22 + 0.2 * r);
   if (s.talk) { L.armR.rotation.x = 0.35 + Math.sin(t * 3.1) * 0.14; L.foreR.rotation.x = 1.25 + Math.sin(t * 4.3) * 0.2; } // talking with one hand
   if (s.flinch) { const k = Math.min(1, s.flinch); B.rotation.x += 0.16 * k; L.armL.rotation.set(1.25 * k, 0, -0.28 * k); L.armR.rotation.set(1.25 * k, 0, 0.28 * k); L.foreL.rotation.x = L.foreR.rotation.x = 0.18 + 1.6 * k; fig.head.rotation.x = 0.12 * k; } // hands up, weight back
   if (s.greet) { const k = Math.sin(Math.min(1, s.greet) * Math.PI); if (s.wave) { L.armR.rotation.set(2.75 * k, 0, 0.35 * k); L.foreR.rotation.x = 0.35 + Math.sin(t * 13) * 0.3 * k; } else { L.armR.rotation.set(1.5 * k, 0, 0.08 * k); L.foreR.rotation.x = 0.12; B.rotation.y -= 0.18 * k; } } // a wave is a raised hand; a fist bump is a short straight arm
