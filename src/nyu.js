@@ -12,6 +12,7 @@ import { NO_CAST } from './shadows.js';
 
 export const NYU_ID = 'w1316393025', DOMINOS_ID = 'w48056833';
 export const FLOOR_H = 3.8, FLOORS = 9;
+export const VEST = { depth: 3.0, half: 2.7, door: 0.98 }; // the glass box inside the front door: how deep, half its width, half its doorway
 
 export class Parts {
   constructor() { this.list = []; }
@@ -111,7 +112,13 @@ export function buildNYU(rec, panes) {
       pane(world, panes, glass, x0, x1, 2.62, top(0), z, 1, '1307 L Street', { level: 0, high: true });
     } else pane(world, panes, glass, x0, x1, Y(i) + 0.03, top(i), z, 1, i === 2 ? 'the reading room' : '1307 L Street', level);
   }
-  return { group, panes: world, centre: [cx, cz], front: [cx, cz + D], height: H, W, D, IN, bays, bw, backdrops };
+  // the vestibule: a second wall of glass three metres in, with its own pair of doors. These open by themselves.
+  const zi = cz + D - 0.33 - VEST.depth;
+  pane(world, panes, glass, cx - VEST.half + 0.06, cx - VEST.door - 0.03, 0.08, 2.5, zi, 1, 'the vestibule of 1307 L Street', { level: 0 });
+  pane(world, panes, glass, cx - VEST.door, cx - 0.02, 0.08, 2.5, zi, 1, 'the inner door of 1307 L Street', { level: 0, door: true, inner: true });
+  pane(world, panes, glass, cx + 0.02, cx + VEST.door, 0.08, 2.5, zi, 1, 'the inner door of 1307 L Street', { level: 0, door: true, inner: true });
+  pane(world, panes, glass, cx + VEST.door + 0.03, cx + VEST.half - 0.06, 0.08, 2.5, zi, 1, 'the vestibule of 1307 L Street', { level: 0 });
+  return { group, panes: world, centre: [cx, cz], front: [cx, cz + D], inner: [cx, zi], height: H, W, D, IN, bays, bw, backdrops };
 }
 
 // The Domino's across L Street: a storefront on the north face of the building opposite the entrance, and a real

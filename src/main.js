@@ -23,6 +23,8 @@ import { buildNYU, buildDominos, NYU_ID, DOMINOS_ID } from './nyu.js';
 import { installDebug } from './debug.js';
 import { createHeat } from './heat.js';
 import { tap } from './tap.js';
+import { createDelivery } from './delivery.js';
+import { createCarjack } from './carjack.js';
 import { createRooms } from './rooms.js';
 import { createLife } from './life.js';
 import { clock, setTime, tickLook, interiorMaterial } from './look.js';
@@ -131,7 +133,7 @@ async function main() {
 
   world.crash = (pos, z0) => glass.crash(pos, z0); world.slot = (pos, want) => glass.slot(pos, want);
   // ---- things to do with E: the front door, the elevators, mattresses
-  const doors = panes.filter(g => g.door), loose = new THREE.Group(), tmp = new THREE.Vector3();
+  const doors = panes.filter(g => g.door && !g.inner), inner = panes.filter(g => g.inner), loose = new THREE.Group(), tmp = new THREE.Vector3();
   scene.add(loose);
   let dropFn = null, stashTold = false, held = null, stolen = 0, where = { inside: false, level: 0 }, busy = false;
   const atDoor = () => { const p = player.pos; return doors.some(g => !g.broken) && Math.abs(p.x - nyu.front[0]) < 1.6 && Math.abs(p.z - nyu.front[1]) < 2.0 && p.y < 1; };
@@ -164,7 +166,7 @@ async function main() {
       let [x, z] = at(1.25);
       for (const d of [1.25, 0.95, 0.65, 0.35]) { [x, z] = at(d); if (!where.inside || !interior.solid(x, player.pos.y + 0.4, z, player.pos.y)) break; } // never into a wall or a wardrobe
       if (where.inside && !interior.isInside({ x, z })) { // putting it down would put it through the outside wall
-        const open = panes.some(g => g.level === where.level && g.broken && x > g.x0 && x < g.x1);
+        const open = panes.some(g => g.level === where.level && g.broken && x > g.x0 && x < g.x1 && Math.abs(g.z - z) < 1.5);
         [x, z] = at(open ? 2.9 : 0.45); // through a broken window it is a throw, and clears the balcony; against glass it stays in the room
       }
       const y = world.groundAt(x, z, player.pos.y + 0.3) + 0.11;
@@ -189,6 +191,7 @@ async function main() {
     }
     const m = nearMattress();
     if (m) return ['Take the mattress', () => takeMattress(m), false, 'Take'];
+    { const cj = !held && !where.inside && player.state.ground && !drop && !world.inShop(player.pos) && carjack ? carjack.near(player.pos) : -1; if (cj >= 0) return ['Steal the car', () => carjack.enter(cj), false, 'Steal']; } // any car at the kerb, when you are standing by it and there is nothing else to do there: it only does one thing
     const asleep = who && who.asleep ? who : null; if (asleep) return [`Wake ${asleep.name}`, () => talk(asleep), false, 'Wake']; // nothing else to do here but wake them
     return null;
   };
@@ -211,15 +214,26 @@ async function main() {
   light.position.set(reader[0], 1.19, reader[1]); light.visible = false; scene.add(light);
   const idCard = new THREE.Mesh(new THREE.BoxGeometry(0.056, 0.004, 0.086), new THREE.MeshBasicMaterial({ color: '#f4f3ef' })); idCard.position.set(0, -0.06, -0.05);
   let doorK = 0, doorGo = 0, doorAway = 0; // how far open (0 to 1), which way they are moving (+1, −1, 0), how long you have been clear of them
-  const doorMid = nyu.front[0], smashed = () => doors.some(g => g.broken && !g.slid && doorK === 0);
+  const doorMid = nyu.front[0], smashed = () => doors.some(g => g.broken && doorK <= 0.62); // (broken while shut, or broken part-way through sliding: either way there is nothing left to slide)
   const setDoors = k => { doorK = k; const e = ease(k); for (const g of doors) { const w = g.x1 - g.x0; g.mesh.position.x = (g.x0 + g.x1) / 2 + (g.x1 <= doorMid + 0.01 ? -1 : 1) * e * w * 0.97; g.slid = k > 0; g.broken = k > 0.62; g.mesh.visible = true; } }; // you can walk through once they are most of the way
   const doorsTick = dt => {
     if (smashed()) return; const p = player.pos, dz = p.z - nyu.front[1], dx = Math.abs(p.x - doorMid), close = dx < 1.5 && Math.abs(dz) < 1.4 && p.y < 1.2;
     if (doorGo === 0 && doorK === 0 && where.inside && p.y < 1.2 && dx < 1.7 && dz < 0 && dz > -2.6 && !busy) { doorGo = 1; audio.tick(980); } // coming to them from inside: the sensor sees you
-    if (doorK === 1 && doorGo === 0) { doorAway = close || dx < 2.2 && Math.abs(dz) < 3.2 ? 0 : doorAway + dt; if (doorAway > 2.2) { doorGo = -1; audio.door(); } }
-    if (doorGo < 0 && close) doorGo = 1; // never shut on anyone
+    if (doorK === 1 && doorGo === 0) { doorAway = close || (dx < 2.2 && Math.abs(dz) < 3.2) || delivery?.atDoor() ? 0 : doorAway + dt; if (doorAway > 2.2) { doorGo = -1; audio.door(); } }
+    if (doorGo < 0 && (close || delivery?.atDoor())) doorGo = 1; // never shut on anyone
     if (doorGo) { setDoors(Math.min(1, Math.max(0, doorK + doorGo * dt / 1.5))); if (doorK === 0 || doorK === 1) { doorGo = 0; doorAway = 0; } }
   };
+  // the inner pair, three metres on: no card, they see you coming from either side and slide by themselves
+  let inK = 0, inAway = 0;
+  const setInner = k => { inK = k; const e = ease(k); for (const g of inner) { const w = g.x1 - g.x0; g.mesh.position.x = (g.x0 + g.x1) / 2 + (g.x1 <= doorMid + 0.03 ? -1 : 1) * e * w * 0.97; g.slid = k > 0; g.broken = k > 0.62; g.mesh.visible = true; } };
+  const innerTick = dt => {
+    if (inner.some(g => g.broken && inK <= 0.62)) return; const p = player.pos, by = where.inside && where.level === 0 && p.y < 1.4 && Math.abs(p.x - doorMid) < 2.3 && Math.abs(p.z - nyu.inner[1]) < 4.4 && !carjack?.mode; // (smashed, even part-way open, stays smashed; and they see you from far enough off to be open when you arrive at a run)
+    if (by) { if (inK === 0) audio.tick(980); inAway = 0; } else inAway += dt;
+    const to = by || (inK > 0 && inAway < 1.1) ? 1 : 0; if (inK !== to) setInner(Math.min(1, Math.max(0, inK + (to ? 1 : -1) * dt / 0.85)));
+  };
+  // for whoever else needs the outer pair (the courier): ask for them, and hear whether they are open yet
+  const openDoor = () => { if (smashed()) return true; if (doorK === 0 && doorGo === 0) { doorGo = 1; audio.door(); } return doorK > 0.62; };
+  const repair = () => { glass.reset(); doorGo = 0; doorAway = 0; setDoors(0); setInner(0); }; // every pane back, both pairs of doors shut
   async function swipe() {
     if (busy || doorGo || doorK > 0) return; hold();
     try {
@@ -458,7 +472,7 @@ async function main() {
     hold(); endBark(); body.classList.add('ko'); player.state.auto = null; player.state.noclip = false;
     if (held) { loose.add(held.mesh); held.mesh.position.set(player.pos.x, player.pos.y + 0.11, player.pos.z); held.mesh.rotation.set(0, 0, 0); held.held = false; held = null; player.state.carry = false; player.state.slow = 1; } // what you were carrying stays where you stood
     await tween(1.4, () => {});
-    endDrop(); spawn(); doorGo = 0; setDoors(0); for (const g of doors) { g.broken = false; g.slid = false; g.mesh.visible = true; }
+    endDrop(); spawn(); doorGo = 0; setDoors(0); for (const g of doors) { g.broken = false; g.slid = false; g.mesh.visible = true; } setInner(0);
     heat.reset(); opts.escorts = (opts.escorts || 0) + 1; save(); emit('escorted');
     await tween(0.5, () => {}); body.classList.remove('ko'); release(); escorting = false;
     toast(`Escorted out. That makes ${opts.escorts}.`);
@@ -588,7 +602,7 @@ async function main() {
   const frame = dt => {
     if (drop && !drop.done) dt *= 0.42; // the fall, in slow motion
     if (banLeft > 0) banLeft = Math.max(0, banLeft - dt);
-    if (mode === 'play') doorsTick(Math.min(dt, 0.05));
+    if (mode === 'play') { doorsTick(Math.min(dt, 0.05)); innerTick(Math.min(dt, 0.05)); }
     dropTick(dt); player.state.noAir = !!drop; // a scored fall is judged as it is: no second jump to soften it
     if (opts.real) { const h = dcHour(), gap = Math.abs(h - clock.hour); if (gap > 1 / 7200) { setTime(h); if (gap > 0.05 && gap < 23.95) life?.sync(); } } /* real Washington time, moved on twice a second; a jump (the tab was asleep, the switch was just turned on) is not hours you lived through */
     else if (opts.flow) setTime(clock.hour + dt * 24 / 1200); // a full day in 20 minutes
@@ -614,6 +628,9 @@ async function main() {
     if (player.state.crash) { const v = player.state.crash; player.state.crash = 0; street.dismount(player); player.state.dip = 1; player.vel.multiplyScalar(0.3); audio.thud(); audio.clatter(); toast(`You hit that at ${Math.round(v * 3.6)} km/h. The bike is fine. You are mostly fine.`); }
     audio.city(dt, mode === 'title' ? 0.45 : where.inside ? 0 : world.inShop(player.pos) ? 0.08 : 1, clock.hour); // the city is loud; indoors it is silent
     const policeAt = traffic.update(Math.min(dt, 0.05), player.pos, !where.inside || where.level === 0 || where.level === 2); world.dynamic = traffic.dynamic; traffic.call = !!audio.patrol(policeAt);
+    if (traffic.struck) { const h = traffic.struck; traffic.struck = null; if (!busy && mode === 'play' && !carjack.mode && !talking) knocked(h); }
+    if (mode === 'play') { delivery.update(Math.min(dt, 0.05), performance.now() / 1000); carjack.update(Math.min(dt, 0.05)); }
+    if (hurtWas && !(player.state.hurt > 0)) toast('The leg is fine again. You can run.'); hurtWas = player.state.hurt > 0;
     online?.update(Math.min(dt, 0.05));
     glass.update(Math.min(dt, 0.05));
     sky.update(camera.position); trees.update(camera.position);
@@ -784,6 +801,22 @@ async function main() {
   life = createLife({ scene, data, people, player, interior, origin: nyu.centre, front: nyu.front, audio, toast, bark, tween, hold, release, heat, vend, opts, save, where: () => where, rooms, confront, ask, staged, choose,
     isBusy: () => busy || talking || mode !== 'play' || menu.open, isBuilding: (x, z) => rings.some(b => inside(b.rings, x, z)) || interior.isInside({ x, z }), skip, openMap: () => toggleMap(), addGrade: g => rooms.addGrade(g),
     snap: () => { renderer.render(scene, camera); return canvas.toDataURL('image/jpeg', 0.72); } });
+  // ---- the delivery table in the vestibule, and the cars at the kerb
+  const delivery = createDelivery({ scene, interior, nyu, rooms, people, player, vend, audio, toast, bark, tween, hold, release, choose, staged, heat, emit, where: { get inside() { return where.inside; }, get level() { return where.level; } }, groundAt: (x, z) => world.groundAt(x, z, 1.2), openDoor });
+  delivery.reset();
+  const driveUi = which => { body.classList.toggle('driving', which === 'sit'); $('drive').hidden = which !== 'sit'; }; // the two buttons, only while you sit in it
+  const wreckCard = (on, n) => { const el = $('wreck'); if (on) $('wreck-n').textContent = n > 1 ? `Car number ${n}. The lobby remembers all of them.` : 'You drove a stolen car through the front of 1307 L Street.'; el.classList.toggle('on', on); };
+  const carjack = createCarjack({ cars, traffic, data, nyu, player, world, glass, panes, people, audio, toast, tween, hold, release, heat, ui: driveUi, card: wreckCard, repair, save, opts });
+  tap($('drive-go'), () => carjack.crash()); tap($('drive-out'), () => carjack.leave());
+  // hit by a car: thrown a little way, flat on the road, up again, and limping for half a minute. Nobody dies of it here.
+  let hurtWas = false;
+  async function knocked(h) {
+    hold(); if (player.state.ride) street.dismount(player); audio.thud(); audio.tick(392); setTimeout(() => audio.tick(392), 170); body.classList.add('woozy');
+    const st = player.state, far = Math.min(3.4, 0.9 + h.v * 0.24); let moved = 0;
+    try { await tween(0.34, t => { st.lying = t; const d = far * (1 - (1 - t) ** 2) - moved; moved += d; player.pos.x += h.ux * d; player.pos.z += h.uz * d; world.collide(player.pos, 0.35); });
+      st.hurt = 28; toast(any(['A car hits you. Nothing is broken except your dignity. You will limp for a bit.', 'Hit by a car on L Street. The driver looks more upset than you are. Walk it off. Slowly.', 'That was a car. You are fine. Mostly. No running for a while.']));
+      await tween(1.5, () => {}); await tween(0.8, t => { st.lying = 1 - t; }); } finally { st.lying = 0; release(); setTimeout(() => body.classList.remove('woozy'), 3500); }
+  }
   // settings controls
   const seg = [...document.querySelectorAll('#m-cam button')];
   function setCam(v) { opts.camera = player.state.mode = v; seg.forEach(b => b.setAttribute('aria-pressed', b.dataset.v === v)); save(); }
@@ -800,7 +833,7 @@ async function main() {
 
   const info = { traffic: traffic.count, cars: cars.count, buildings: buildings.stats, trees: trees.stats, lamps: ground.lamps.length, panes: panes.length };
   installDebug({ renderer, frame, player, heightAt, info });
-  Object.assign(window.toolkit, { openMap: () => toggleMap(), real: v => { opts.real = v; }, isReal: () => opts.real, skip, dcHour, nyu, swipe, doorK: () => doorK, dpr: () => dpr, pace, life, audio, THREE, takeMattress, dropHeld: () => doDrop(), rooms, clock, gpa: () => rooms.gpa(), altAction, heat, confront, confronts: () => confronts, escorts: () => opts.escorts || 0, hitAnything, ban: () => banLeft, bark, nyuId: NYU_ID, camera, buildings, endDrop, toast, chatLine, fakeOnline: () => { online ||= { count: 1, say: t => chatLine(cleanLook(opts.look).name, t, true), update() {}, relook() {}, leave() {} }; $('chat-n').textContent = 1; }, press: id => ({ 't-use': doUse, 't-hit': doHit, 't-drop': doDrop, 't-jump': () => player.jump() })[id]?.(), glass, setTime, play, panes, interior, world, action, useLift, vend, people, talk, order, street, shop, drop: () => drop, state: () => mode });
+  Object.assign(window.toolkit, { delivery, carjack, traffic, cars, knocked, repair, innerK: () => inK, openMap: () => toggleMap(), real: v => { opts.real = v; }, isReal: () => opts.real, skip, dcHour, nyu, swipe, doorK: () => doorK, dpr: () => dpr, pace, life, audio, THREE, takeMattress, dropHeld: () => doDrop(), rooms, clock, gpa: () => rooms.gpa(), altAction, heat, confront, confronts: () => confronts, escorts: () => opts.escorts || 0, hitAnything, ban: () => banLeft, bark, nyuId: NYU_ID, camera, buildings, endDrop, toast, chatLine, fakeOnline: () => { online ||= { count: 1, say: t => chatLine(cleanLook(opts.look).name, t, true), update() {}, relook() {}, leave() {} }; $('chat-n').textContent = 1; }, press: id => ({ 't-use': doUse, 't-hit': doHit, 't-drop': doDrop, 't-jump': () => player.jump() })[id]?.(), glass, setTime, play, panes, interior, world, action, useLift, vend, people, talk, order, street, shop, drop: () => drop, state: () => mode });
 
   let last = performance.now();
   renderer.setAnimationLoop(t => { const ms = t - last; frame(Math.min(0.1, ms / 1000)); last = t; if (mode === 'play' && ms < 250 && !document.hidden) pace(ms); }); // (a long gap is a tab coming back, not a slow frame)

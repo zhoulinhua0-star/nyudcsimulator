@@ -71,7 +71,7 @@ export function createPlayer({ camera, dom, world, look, keymap = () => ({ fwd: 
       want.addScaledVector(fwd, mz).addScaledVector(right, mx);
       const len = want.length();
       run = k(km.run) || k('ShiftRight') || Math.hypot(touch.x, touch.y) > 0.92;
-      if (len > 0.05) want.multiplyScalar(Math.min(1, len) / len * (run ? RUN : WALK) * st.slow * st.boost * (1 - 0.75 * st.dip)); else want.set(0, 0, 0);
+      if (len > 0.05) want.multiplyScalar(Math.min(1, len) / len * (run && !(st.hurt > 0) ? RUN : WALK) * st.slow * st.boost * (st.hurt > 0 ? 0.62 : 1) * (1 - 0.75 * st.dip)); /* hurt: a limp, and no running, until it wears off */ else want.set(0, 0, 0);
     }
     const x0 = pos.x, z0 = pos.z;
     if (st.dive) { // head first through an opening too low to walk through: up to it, flat, through, and out the other side
@@ -136,6 +136,7 @@ export function createPlayer({ camera, dom, world, look, keymap = () => ({ fwd: 
     st.runK = (st.runK || 0) + ((speed > WALK * 1.2 && !st.ride ? 1 : 0) - (st.runK || 0)) * Math.min(1, dt * 7); /* a walk becomes a run over a few steps */
     st.phase = (st.phase + moved / (STRIDE * (1 + 0.7 * st.runK) * 2)) % 1;
     st.amp += (Math.min(1, speed / WALK) - st.amp) * Math.min(1, dt * 10);
+    if (st.hurt > 0) st.hurt = Math.max(0, st.hurt - dt);
     st.punch = Math.max(0, st.punch - dt * 3.2); st.tuck = Math.max(0, st.tuck - dt * 2.4); st.greet = Math.max(0, st.greet - dt * 1.3); st.dip = Math.max(0, st.dip - dt * 1.5);
     const t = performance.now() / 1000;
     rig.position.copy(pos); rig.rotation.set(0, st.yaw, st.ride ? st.lean : 0, 'YXZ');
@@ -151,7 +152,7 @@ export function createPlayer({ camera, dom, world, look, keymap = () => ({ fwd: 
     // jumping under a ceiling: the camera stays below it and lets the figure rise in the frame, instead of following it up into the plaster
     const cap = world.ceilingAt(pos.x, pos.z, pos.y) - 0.34 - Math.max(0, dir.y) * st.boom, over = !st.ground && Number.isFinite(cap) ? Math.max(0, pivot.y - cap) : 0;
     st.camDrop = over > st.camDrop ? over : st.camDrop + (over - st.camDrop) * Math.min(1, dt * 9); pivot.y -= st.camDrop;
-    let free = first ? 0 : (world.boom?.() ?? (st.ride ? BOOM * 1.25 : BOOM)) * (run && speed > WALK ? 1.1 : 1);
+    let free = first && !world.carBoom ? 0 : world.carBoom || (world.boom?.() ?? (st.ride ? BOOM * 1.25 : BOOM)) * (run && speed > WALK ? 1.1 : 1);
     for (let d = 0.15, reach = free; ; d += 0.1) { const at = Math.min(d, reach); p.copy(pivot).addScaledVector(dir, at); if (world.solid(p.x, p.y, p.z)) { free = Math.max(0, at - 0.45); break; } if (at === reach) break; } // every 10 cm, and the far end itself: a table edge is thinner than a stride
     if (st.boom > free + 0.2) st.boom = free + 0.2; // never a frame with the lens in the wall: easing is for looks, this is for the plaster
     if (st.mode === 'auto' && free < 1.0) free = 0; // auto: no room for a body in front of the lens, so go to the eyes
@@ -160,7 +161,7 @@ export function createPlayer({ camera, dom, world, look, keymap = () => ({ fwd: 
     while (st.boom > 0 && world.solid(camera.position.x, camera.position.y, camera.position.z)) { st.boom = Math.max(0, st.boom - 0.15); camera.position.copy(pivot).addScaledVector(dir, st.boom); } // the last word: wherever the easing left it, the lens does not end a frame inside something (the corner of a wardrobe can sit between two samples)
     if (st.boom < 0.3) { camera.position.addScaledVector(fwd, 0.12); if (world.solid(camera.position.x, camera.position.y, camera.position.z)) camera.position.addScaledVector(fwd, -0.12); }
     camera.rotation.set(st.camPitch, st.camYaw, 0, 'YXZ');
-    rig.visible = st.boom > 0.75;
+    rig.visible = st.boom > 0.75 && !st.hidden; // (hidden: sitting in a car)
     const fov = (camera.aspect < 1 ? 74 : 56) + (run && speed > WALK ? 4 : 0) + (st.ride ? st.speed * 0.7 : 0);
     if (Math.abs(camera.fov - fov) > 0.05) { camera.fov += (fov - camera.fov) * Math.min(1, dt * 5); camera.updateProjectionMatrix(); }
   }

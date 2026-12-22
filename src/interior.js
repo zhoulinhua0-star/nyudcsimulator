@@ -8,7 +8,7 @@
 import * as THREE from 'three';
 import { interiorMaterial, paint } from './look.js';
 import { NO_CAST } from './shadows.js';
-import { Parts, textSign, FLOOR_H } from './nyu.js';
+import { Parts, textSign, FLOOR_H, VEST } from './nyu.js';
 import { worldClocks } from './clocks.js';
 import { MACHINES } from './vending.js';
 
@@ -287,6 +287,14 @@ export function buildInterior({ nyu, panes }) {
     sign([{ text: 'NYU', font: '700 260px "Avenir Next", "Helvetica Neue", Arial, sans-serif' }, { text: 'WASHINGTON, DC', font: '500 84px "Avenir Next", "Helvetica Neue", Arial, sans-serif', spacing: '14px', dy: -40 }], 4.2, 1.85, 4.6, 2.05, -9.5 + T / 2 + 0.012, 0);
     L.clocks = worldClocks(4.6, 1.85); L.clocks.mesh.position.set(-4.6, L.y + 2.05, -9.5 + T / 2 + 0.012); L.group.add(L.clocks.mesh); // the global network's clocks, over the mail desk: real time in every city
     for (const m of MACHINES) furn(m.x, 0, -ZN + 0.04, m.x + m.w, 1.98, -ZN + 0.85, m.body, true, 0.55); // faces and stock: vending.js
+    { // the vestibule: side walls, a head over the inner glass, and in the corner the table where deliveries are left
+      const zi = ZN - VEST.depth, V = VEST.half; wz(-V, zi, ZN); wz(V, zi, ZN); room('Vestibule', -V, zi, V, ZN);
+      b(-V, 2.5, zi - 0.07, V, CH, zi + 0.07, C.wall); for (const x of [-V + 0.03, -VEST.door - 0.015, VEST.door + 0.015, V - 0.03]) b(x - 0.03, 0, zi - 0.05, x + 0.03, 2.5, zi + 0.05, C.dark);
+      b(-V, 2.44, zi - 0.09, V, 2.52, zi + 0.09, C.dark);
+      const t0 = ZN - 2.2, t1 = ZN - 1.1; // (along the side wall, a clear metre back from the front glass: a window broken beside the door is still a way in)
+      furn(-V + 0.1, 0, t0, -V + 0.95, 0.06, t1, C.dark, false); furn(-V + 0.1, 0.72, t0, -V + 0.95, 0.78, t1, C.wood); for (const [x, z] of [[-V + 0.16, t0 + 0.06], [-V + 0.89, t0 + 0.06], [-V + 0.16, t1 - 0.06], [-V + 0.89, t1 - 0.06]]) b(x - 0.03, 0.06, z - 0.03, x + 0.03, 0.72, z + 0.03, C.dark);
+      sign([{ text: 'FOOD' }, { text: 'DELIVERIES' }], 0.84, 0.36, -V + T / 2 + 0.012, 1.55, ZN - 1.65, Math.PI / 2, { bg: '#23252c', font: '700 150px "Avenir Next", "Helvetica Neue", Arial, sans-serif' });
+      L.table = { x: -V + 0.52, z: ZN - 1.65, y: 0.78 }; }
     b(1.0, 0.95, D, 1.14, 1.3, D + 0.07, C.dark); b(1.04, 1.16, D + 0.07, 1.1, 1.22, D + 0.08, '#7dff9a', 1.7); // card reader by the door
     levels[0] = L;
   }

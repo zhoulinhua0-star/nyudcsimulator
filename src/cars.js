@@ -44,5 +44,5 @@ export function buildCars(data, isBuilding, keepClear = [], centre = [0, 0]) {
     const hx = Math.abs(Math.sin(a)) * 2.2 + Math.abs(Math.cos(a)) * 0.9, hz = Math.abs(Math.cos(a)) * 2.2 + Math.abs(Math.sin(a)) * 0.9; blockers.push([x - hx, z - hz, x + hx, z + hz]);
   });
   mesh.frustumCulled = false;
-  return { mesh, blockers, count: list.length };
+  return { mesh, blockers, count: list.length, list };
 }

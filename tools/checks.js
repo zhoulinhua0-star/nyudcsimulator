@@ -20,7 +20,7 @@ export const settle = async (frames = 2) => { await sleep(270); T().step(frames)
 export const shown = id => { const s = getComputedStyle($(id)); return s.display !== 'none' && s.visibility !== 'hidden' && +s.opacity > 0.05; };
 export const street = () => { const [x, z] = T().nyu.front; T().go(x + 9, z + 7, 0.6); T().look(0, -0.1); };
 export const fresh = async () => {
-  document.body.classList.add('touch'); if (T().rooms) T().rooms.happenings = false; T().real(false); T().setTime(17.6); /* nothing turns up by chance in the middle of a check; the checks move the clock themselves, and each starts after the last class of the day, so no school bell or missed-class message lands in the middle of one */
+  document.body.classList.add('touch'); if (T().rooms) T().rooms.happenings = false; if (T().traffic) T().traffic.hits = false; if (T().delivery) T().delivery.auto = false; if (T().carjack) { T().carjack.reset(); T().carjack.off = true; } T().player.state.hurt = 0; T().real(false); T().setTime(17.6); /* nothing turns up by chance in the middle of a check; the checks move the clock themselves, and each starts after the last class of the day, so no school bell or missed-class message lands in the middle of one */
   if (T().state() !== 'play') { T().play(); T().step(70); } // and let the camera finish coming down from the title flyover
   if (T().heat) { T().heat.muted = true; T().heat.reset(); }
   if (T().life) { T().life.reset(); T().life.auto = false; if (T().player.state.ride) T().street.dismount(T().player); } // nobody's opinion of you, no jobs, and no being hunted, left over from another check
@@ -902,7 +902,7 @@ check('life', 'swap the room signs on a dorm floor and the next student you talk
 
 // ---- the front doors and the card; glass that breaks like glass
 check('glass', 'tap your card: you walk to the reader and hold it up, the doors slide open, and they shut again behind you', async () => {
-  await fresh(); mend(); const P = T().player, [fx, fz] = T().nyu.front, doors = T().panes.filter(g => g.door); P.go(fx + 0.3, fz + 1.2, 0.1); T().look(NORTH, -0.1); await settle(3);
+  await fresh(); mend(); const P = T().player, [fx, fz] = T().nyu.front, doors = T().panes.filter(g => g.door && !g.inner); P.go(fx + 0.3, fz + 1.2, 0.1); T().look(NORTH, -0.1); await settle(3);
   const label = $('t-use').textContent.trim(), t = T().action()[1](); let reached = 0, blocked = false; for (let f = 0; f < 60; f++) { T().step(1); reached = Math.max(reached, P.state.reach); if (f === 10) blocked = !doors[0].broken; if (f % 10 === 0) await sleep(0); }
   await drain(t); await settleDown(80); const open = T().doorK() === 1 && doors.every(g => g.broken && g.mesh.visible), apart = Math.abs(doors[0].mesh.position.x - doors[1].mesh.position.x) > 2.2;
   P.go(fx, fz + 0.9, 0.1); walk(NORTH, 50); const inside = T().interior.isInside(P.pos) && P.pos.z < fz - 0.5; /* (a step to the left first: the reader is on the wall beside the doors, as they are) */ P.go(fx, fz - 9, 0.1); await settleDown(260); const shut = T().doorK() === 0 && doors.every(g => !g.broken);
@@ -1114,8 +1114,52 @@ check('gait', 'walking and running: no joint snaps, the hips move smoothly, and 
   f.group.traverse(n => { if (n.geometry && !n.geometry.userData.shared) n.geometry.dispose(); });
   return !bad.length || bad.slice(0, 4).join('; ');
 });
+check('vest', 'the vestibule: inner doors slide open by themselves from either side, shut when you have gone, and are glass until then', async () => {
+  await quiet(); const [ox, oz] = T().nyu.centre, zi = T().nyu.inner[1], P = T().player; T().repair(); T().step(3);
+  P.go(ox, oz + 4, 0.1); T().step(40); const far = T().innerK(); P.go(ox, zi - 3.2, 0.1); T().step(3); walk(Math.PI, 50); const blockedAt = P.pos.z < zi + 0.2 ? 'passed' : 'through'; // (walking south at them from the lobby: they open as you come)
+  P.go(ox, zi - 1.6, 0.1); T().step(70); const fromLobby = T().innerK(); P.go(ox, zi + 1.5, 0.1); T().step(70); const fromStreetSide = T().innerK(); P.go(ox, oz + 2, 0.1); T().step(160); const shut = T().innerK();
+  const room = (P.go(ox + 1, zi + 1.4, 0.1), T().step(3), T().interior.roomAt(P.pos)); street();
+  return (far === 0 && fromLobby === 1 && fromStreetSide === 1 && shut === 0 && room === 'Vestibule') || `far ${far}, from the lobby ${fromLobby}, from the street side ${fromStreetSide}, after leaving ${shut}, room "${room}", ${blockedAt}`;
+});
+check('vest', 'the delivery table: a courier brings a bag and goes; you can take one (it is in your hands, the owner texts) or leave them', async () => {
+  await quiet(); const [ox, oz] = T().nyu.centre, D = T().delivery, s = spot('delivery'), bad = []; D.reset(); T().repair(); const n0 = D.bags.length;
+  T().player.go(ox + 3, oz + 6, 0.1); T().step(3); if (!D.send()) bad.push('no courier came'); for (let i = 0; i < 700 && D.courier.on; i++) { T().step(5); if (i % 20 === 0) await sleep(0); }
+  if (D.courier.on) bad.push('the courier never left'); if (D.bags.length !== n0 + 1) bad.push(`bags ${n0} -> ${D.bags.length}`); T().step(200); if (T().doorK() !== 0) bad.push(`front doors left at ${T().doorK()}`);
+  standAt(s, 0); T().step(3); const a = T().action(); if (!a || !/delivery table/.test(a[0]) || a[3] !== 'Steal') bad.push(`Use says "${a && a[0]}" / "${a && a[3]}"`);
+  const left = D.bags.length; await drain(R_().run(s, [9]), 1500); await settleDown(40); if (D.bags.length !== left || D.taken) bad.push('walking away took a bag');
+  const unread = () => $('t-phone').classList.contains('unread'); await drain(R_().run(s, [0]), 2500); await settleDown(60); if (D.bags.length !== left - 1 || D.taken !== 1) bad.push(`after stealing: ${D.bags.length} bags, taken ${D.taken}`);
+  if (!T().vend.has('food')) bad.push('nothing stolen in your hands'); if (document.body.classList.contains('busy')) bad.push('left you held');
+  while (D.bags.length) { await drain(R_().run(s, [0]), 2500); await settleDown(40); } const b = T().action(); if (!b || !/empty/.test(b[0])) bad.push(`with nothing left, Use says "${b && b[0]}"`);
+  D.reset(); street(); return !bad.length || bad.slice(0, 4).join('; ');
+});
+check('cars', 'a car that cannot stop in time hits you: thrown down, up again, and limping, but alive; one with room to stop, stops', async () => {
+  await fresh(); const Tr = T().traffic, P = T().player, bad = []; street(); T().step(5); Tr.hits = true;
+  // a moving car with the player stood d metres up the road from it, on the road (a lane that ends at a building within d metres is no use: try the next)
+  const ahead = d => { for (const c of [...Tr.cars].filter(c => c.v > 5).sort((a, b) => Math.hypot(a.x - P.pos.x, a.z - P.pos.z) - Math.hypot(b.x - P.pos.x, b.z - P.pos.z)).slice(0, 12)) { const x = c.x + c.ux * d, z = c.z + c.uz * d; P.go(x, z, 0.6); if (P.pos.y < 1 && c.lane.len - c.s > d + 25 && !T().interior.isInside(P.pos)) return c; } return null; };
+  let c = ahead(12); if (!c) return 'no car moving'; for (let i = 0; i < 400 && c.v > 0.05; i++) T().step(1); if (P.state.hurt > 0 || c.v > 0.05) bad.push(`with 12 m to stop: hurt ${P.state.hurt}, still doing ${c.v.toFixed(1)}`);
+  P.go(P.pos.x + 300, P.pos.z, 0.6); T().step(200); c = ahead(3.4); if (!c) return 'no second car moving'; const v0 = c.v; let down = 0; for (let i = 0; i < 90; i++) { T().step(1); down = Math.max(down, P.state.lying); if (i % 15 === 0) await sleep(0); }
+  if (!(P.state.hurt > 20)) bad.push(`stepping out 3.4 m in front of one doing ${v0.toFixed(1)}: hurt ${P.state.hurt}`); if (down < 0.9) bad.push(`never went down (${down.toFixed(2)})`);
+  await settleDown(400); if (P.state.lying || document.body.classList.contains('busy')) bad.push(`still down: lying ${P.state.lying}, busy ${document.body.classList.contains('busy')}`);
+  const st = P.state; key('keydown', 'KeyW'); key('keydown', 'ShiftLeft'); T().step(60); const limp = Math.hypot(P.vel.x, P.vel.z); key('keyup', 'KeyW'); key('keyup', 'ShiftLeft'); if (limp > 3.2) bad.push(`limping at ${limp.toFixed(1)} m/s`);
+  st.hurt = 0; Tr.hits = false; document.body.classList.remove('woozy'); street(); return !bad.length || bad.join('; ');
+});
+check('cars', 'steal a parked car: get out where you stood, or crash the building: both sets of glass, the card, then reborn with car and glass back', async () => {
+  await fresh(); const C = T().carjack, f = T().nyu.front, P = T().player, bad = []; C.off = false; street(); T().repair(); T().heat.muted = false; T().heat.reset(); let best = -1, bd = 1e9; T().cars.list.forEach((c, i) => { const d = Math.hypot(c[0] - f[0], c[1] - f[1]); if (d < bd) { bd = d; best = i; } });
+  const c = T().cars.list[best]; P.go(c[0] + 1.9 * Math.cos(c[2]), c[1] - 1.9 * Math.sin(c[2]), 0.6); T().step(5); const from = [P.pos.x, P.pos.z], a = T().action(); if (!a || a[0] !== 'Steal the car') bad.push(`Use says "${a && a[0]}"`);
+  C.enter(C.near(P.pos)); T().step(20); if (C.mode !== 'sit' || $('drive').hidden || !P.state.hidden) bad.push(`in the car: mode ${C.mode}, buttons hidden ${$('drive').hidden}`);
+  const r = $('drive-go').getBoundingClientRect(), o = $('drive-out').getBoundingClientRect(); if (r.height < 48 || o.height < 44 || r.left < 0 || r.right > innerWidth || o.bottom > innerHeight || r.bottom > o.top + 1 && r.right > o.left + 1 && r.left < o.right - 1 && r.top < o.bottom - 1) bad.push(`buttons: ${r.width}x${r.height} and ${o.width}x${o.height}`);
+  C.leave(); T().step(5); if (Math.hypot(P.pos.x - from[0], P.pos.z - from[1]) > 0.6 || C.mode || document.body.classList.contains('busy') || P.state.hidden) bad.push('getting out did not put you back');
+  C.enter(C.near(P.pos)); T().step(10); C.crash(); for (let i = 0; i < 80 && C.mode !== 'run'; i++) { T().step(3); await sleep(0); } let smashed = 0, deep = 1e9, f2 = 0; while (C.mode === 'run' && f2++ < 900) { T().step(1); smashed = Math.max(smashed, T().panes.filter(g => g.broken && g.level === 0).length); deep = Math.min(deep, P.pos.z - f[1]); }
+  if (smashed < 4) bad.push(`only ${smashed} panes went`); if (deep > -2.5) bad.push(`the car got ${(-deep).toFixed(1)} m inside`); if (!T().panes.some(g => g.inner && g.broken)) bad.push('the inner doors survived');
+  let carded = false; for (let i = 0; i < 600 && C.mode !== null; i++) { T().step(3); carded ||= $('wreck').classList.contains('on'); if (i % 5 === 0) await sleep(0); } await settleDown(500);
+  const m = new (T().THREE.Matrix4)(); T().cars.mesh.getMatrixAt(best, m); if (!carded) bad.push('no card'); if (C.mode || document.body.classList.contains('busy') || document.body.classList.contains('ko') || P.state.hidden || P.state.lying) bad.push(`after: mode ${C.mode}, busy ${document.body.classList.contains('busy')}, lying ${P.state.lying}`);
+  if (Math.hypot(m.elements[12] - c[0], m.elements[14] - c[1]) > 0.01) bad.push('the car is not back in its space'); if (T().panes.some(g => g.broken)) bad.push('glass still broken'); if (T().heat.n !== 2) bad.push(`stars ${T().heat.n}`); if (T().interior.isInside(P.pos)) bad.push('reborn indoors');
+  // and called off half-way (a reset while the screen is dark): nothing carries on by itself afterwards
+  P.go(c[0] + 1.9 * Math.cos(c[2]), c[1] - 1.9 * Math.sin(c[2]), 0.6); T().step(5); C.enter(C.near(P.pos)); T().step(30); C.crash(); T().step(6); C.reset(); const at = [P.pos.x, P.pos.z]; await settleDown(400); if (C.mode || document.body.classList.contains('busy') || document.body.classList.contains('ko') || Math.hypot(P.pos.x - at[0], P.pos.z - at[1]) > 0.5) bad.push('a cancelled crash carried on');
+  C.off = true; T().heat.reset(); T().heat.muted = true; return !bad.length || bad.slice(0, 4).join('; ');
+});
 export async function run(group) {
-  const out = [], renderer = T().renderer, draw = renderer.render; const wasReal = T().isReal(); if (wasReal) { T().real(false); T().setTime(17.6); T().life?.sync(); } /* the checks start from the same afternoon every time, whatever the real hour in Washington is */
+  const out = [], renderer = T().renderer, draw = renderer.render; const wasReal = T().isReal(); if (T().traffic) T().traffic.hits = false; if (T().delivery) T().delivery.auto = false; if (T().rooms) T().rooms.happenings = false; /* (some checks carry on from the one before without starting afresh) */ if (wasReal) { T().real(false); T().setTime(17.6); T().life?.sync(); } /* the checks start from the same afternoon every time, whatever the real hour in Washington is */
   renderer.render = () => {}; // nothing here looks at pixels, and thousands of frames are stepped: skip the drawing
   try {
   for (const [g, list] of Object.entries(groups)) {
@@ -1126,7 +1170,7 @@ export async function run(group) {
       out.push({ group: g, name: c.name, ok: got === true, got: got === true ? '' : String(got) });
     }
   }
-  } finally { renderer.render = draw; T().real(wasReal); if (T().rooms) T().rooms.happenings = true; if (T().heat) { T().heat.reset(); T().heat.muted = false; } // write-ups back on for whoever plays in this tab next
+  } finally { renderer.render = draw; T().real(wasReal); if (T().rooms) T().rooms.happenings = true; if (T().traffic) T().traffic.hits = true; if (T().delivery) T().delivery.auto = true; if (T().carjack) T().carjack.off = false; if (T().heat) { T().heat.reset(); T().heat.muted = false; } // write-ups back on for whoever plays in this tab next
     document.body.classList.toggle('touch', matchMedia('(pointer: coarse)').matches); }
   return out;
 }

@@ -167,6 +167,8 @@ export function createLife({ scene, data, people, player, interior, origin, fron
     sync() { lastHour = day.now = clock.hour; },
     emit(e, a, b) {
       if (e === 'hit') rep.add(group(a), -1);
+      else if (e === 'stole') rep.add('peer', -0.5); // somebody's dinner, off the table in the vestibule
+      else if (e === 'missed') msg(a.from, a.text); // and they have noticed
       else if (e === 'find') rep.add(a.g, a.n); // a good turn done on the way past: a lost card handed in, a spill mopped
       else if (e === 'greet') { if (b !== 'left' && (bumped.get(a.id) ?? -1e9) < performance.now() - 60000) { bumped.set(a.id, performance.now()); rep.add(group(a), 0.25); } }
       else if (e === 'class') { day.attend(a.id); rep.add('prof', a.grade === 4 ? 0.5 : a.grade === 1 ? -0.25 : 0); const g = opts.grades || [], v = g.reduce((x, y) => x + y, 0) / (g.length || 1); if (g.length >= 3 && v >= 3.5) msg('Mom', 'Your advisor emailed us your grades. So proud. Call me.', 'proud'); else if (g.length >= 3 && v < 2.2) msg('Ms. Drame', 'Come and see me this week. My door is open. Bring nothing but yourself.', 'drame'); }
