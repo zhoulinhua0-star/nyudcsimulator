@@ -762,7 +762,8 @@ check('rooms', 'ping-pong: ask someone in the room for a game and you get one; e
 // ---- who is home: students in the dorm rooms, asleep at night, with something to say about you being in there
 const residents = lvl => T().people.people.filter(p => p.resident && p.floor === lvl);
 const night = () => withRandom(0.3, async () => { T().people.roll(2); T().step(3); }), daytime = () => withRandom(0.2, async () => { T().people.roll(14); T().step(3); });
-const dormIn = p => { const I = T().interior, [ox, oz] = T().nyu.centre, y = I.Y(p.floor); for (const [a, b] of [[1.0, 0.9], [-1.0, 0.9], [1.0, -0.9], [-1.0, -0.9], [1.1, 0], [-1.1, 0]]) { const x = p.bed.x + a, z = p.bed.z + b; if (I.solid(ox + x, y + 1, oz + z, y)) continue; T().player.go(ox + x, oz + z, y + 0.1); T().look(Math.atan2(a, b), -0.2); T().step(4); if (Math.hypot(T().player.pos.x - ox - x, T().player.pos.z - oz - z) < 0.4) return true; } return false; };
+const dormIn = p => { const I = T().interior, [ox, oz] = T().nyu.centre, y = I.Y(p.floor), far = ([a, b]) => Math.hypot(p.bed.x + a - p.g.position.x, p.bed.z + b - p.g.position.z); // the places to stand, nearest the sleeper's head first: by the pillow Use is Wake, at the foot of the bed it is Take, and which of the two was free used to depend on whose bed the shuffle picked
+  for (const [a, b] of [[1.0, 0.9], [-1.0, 0.9], [1.0, -0.9], [-1.0, -0.9], [1.1, 0], [-1.1, 0]].sort((u, v) => far(u) - far(v))) { const x = p.bed.x + a, z = p.bed.z + b; if (I.solid(ox + x, y + 1, oz + z, y)) continue; T().player.go(ox + x, oz + z, y + 0.1); T().look(Math.atan2(a, b), -0.2); T().step(4); if (Math.hypot(T().player.pos.x - ox - x, T().player.pos.z - oz - z) < 0.4) return true; } return false; };
 check('dorm', 'every dorm floor has students living on it, each with a bed in a dorm room', async () => {
   await quiet(); const I = T().interior, bad = [];
   for (let i = 3; i <= 7; i++) { const r = residents(i); if (r.length < 3) bad.push(`floor ${i + 1}: ${r.length}`); for (const p of r) { const room = I.roomAt({ x: p.bed.x + T().nyu.centre[0], y: I.Y(i), z: p.bed.z + T().nyu.centre[1] }); if (!/^Dorm room/.test(room) || !p.name || p.role !== 'peer') bad.push(`${p.name}: bed in "${room}"`); } }
@@ -819,6 +820,7 @@ check('dorm', 'a mattress dropped by a bed lands square on it, the way the bed l
 });
 check('dorm', 'away from any bed a dropped mattress still lands where you stand, facing the way you face', async () => {
   await quiet(); everyoneOut(); const I = T().interior, [ox, oz] = T().nyu.centre, P = T().player; P.go(ox + 0, oz + 9.6, I.Y(8) + 0.1); T().step(3); const m = carryOne(); if (!m) return 'nothing to carry';
+  for (const q of T().people.people) if (q.level === 5 && Math.hypot(q.g.position.x - 4.6, q.g.position.z + 5.0) < 3) q.g.position.z += 7; // your roommate's walk ends on this very spot: beside them Use is Talk, and this check is about the floor, not about them
   P.go(ox + 4.6, oz - 5.0, I.Y(5) + 0.1); T().look(0.7, -0.1); T().step(4); P.state.yaw = 0.7; await settle(3); const label = $('t-use').textContent.trim(); T().dropHeld(); T().step(10); const pos = new (T().THREE.Vector3)(); m.mesh.getWorldPosition(pos);
   return (label === 'Drop' && !m.held && !m.on && Math.hypot(pos.x - P.pos.x, pos.z - P.pos.z) < 1.6 && Math.abs(m.mesh.rotation.y - 0.7) < 0.05) || `button "${label}", held ${m.held}, on a bed ${!!m.on}, turned ${m.mesh.rotation.y.toFixed(2)}`;
 });
@@ -860,7 +862,7 @@ check('life', 'two stars: an RLA who sees you comes for you unasked; out of sigh
   return (came === 1 && chip === '★★☆' && cooled) || `came for you ${came}, chip "${chip}", cooled off ${cooled}`;
 });
 check('life', 'a scooter on L Street: you stand on it, it is quicker than a bike, and you can step off', async () => {
-  await life0(); const P = T().player, sc = T().street.bikes.find(b => b.kind === 'scooter'); if (!sc) return 'no scooter'; P.go(sc.g.position.x + 0.9, sc.g.position.z, 0.1); T().step(3); const a = T().action(); if (!a) return 'nothing on Use'; a[1](); T().step(3);
+  await life0(); const P = T().player, sc = T().street.bikes.find(b => b.kind === 'scooter'); if (!sc) return 'no scooter'; { const [fx, fz] = T().nyu.front; sc.g.position.set(fx - 5.2, 0, fz + 1.7); sc.v = 0; sc.free = false; } /* back where it is parked, wherever an earlier run left it */ P.go(sc.g.position.x + 0.9, sc.g.position.z, 0.1); T().step(3); const a = T().action(); if (!a) return 'nothing on Use'; a[1](); T().step(3);
   const riding = P.state.ride === sc; T().look(Math.PI / 2, -0.1); /* west along the pavement: east is the bike rack */ key('keydown', 'KeyW'); key('keydown', 'ShiftLeft'); let top = 0; for (let f = 0; f < 240; f++) { T().step(1); top = Math.max(top, P.state.speed); } key('keyup', 'KeyW'); key('keyup', 'ShiftLeft');
   if (P.state.ride) T().action()[1](); T().step(5); return (a[3] === 'Ride' && /scooter/i.test(a[0]) && riding && top > 10.6 && !P.state.ride) // (at that speed it may already have thrown you off into something)
     || `Use "${a[0]}", riding ${riding}, top speed ${top.toFixed(1)}, off ${!P.state.ride}`;

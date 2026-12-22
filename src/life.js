@@ -50,7 +50,7 @@ export function createLife({ scene, data, people, player, interior, origin, fron
     print: () => ({ from: 'Professor Sam', text: 'Print my handout on B3 and bring it to B205? The printer jams. Hit it.', steps: [{ say: 'Print the handout on B3', ev: e => e === 'printed', at: () => ({ level: -3, x: -7.8, z: -1.7 }) }, { say: 'Bring it to Professor Sam in B205', ev: (e, a) => e === 'talk' && a.id === 'sam', at: () => spotOf(sam()) }], pay: () => rep.add('prof', 1), done: 'Handout delivered. Professors think better of you.' }),
     ninth: () => ({ from: 'Your roommate', text: 'bring a mattress up to 9. do NOT let an RLA see you with it', steps: [{ say: 'Carry a mattress to the 9th floor, unseen', tick: () => player.state.carry && here().inside && here().level === 8, at: () => ({ level: 8, x: 0, z: 9.5 }) }], fail: () => (player.state.carry && near(['rla'], 7) ? 'An RLA saw the mattress. The job is off.' : null), pay: () => rep.add('peer', 1), done: 'One more for the pile. Students think better of you.' }),
     pizza: () => { const who = pick(people.people.filter(p => p.resident)); if (!who) return null; people.bringHome(who); return { who, from: who.name, text: `Bring me a pizza? ${who.room.replace('Dorm room', 'Room')}, floor ${label(who.floor)}. I will owe you.`, steps: [{ say: "Get a pizza (Domino's, or order on your phone)", tick: () => vend.has('pizza'), at: () => null }, { say: `Bring it to ${who.name} while it is hot`, limit: 150, tick: () => vend.has('pizza') && here().inside && here().level === who.floor && Math.hypot(who.g.position.x - here().x, who.g.position.z - here().z) < 2.3, at: () => spotOf(who) }], pay: () => { vend.take('pizza'); rep.add('peer', 1); bark(who.name, pick(['You are a hero. An actual hero.', 'Still hot! I owe you one.', 'Best person on this floor. Do not tell the others.']), who.voice); }, over: () => { who.pinned = false; }, done: 'Pizza delivered. Students think better of you.' }; },
-    late: c => ({ from: people.people.find(p => p.id === c[0]).name, text: `${c[2]} in an hour, in ${c[3]}. Be there.`, steps: [{ say: `Sit in on ${c[2]} · ${c[3]}`, ev: (e, a) => e === 'class' && a.id === c[0], at: () => spotOf(people.people.find(p => p.id === c[0])) }], until: (c[1] + 1) % 24, pay: () => {}, done: `On time for ${c[2]}.` }),
+    late: c => ({ from: people.people.find(p => p.id === c[0]).name, text: `${c[2]} in an hour, in ${c[3]}. Be there.`, cls: c[0], steps: [{ say: `Sit in on ${c[2]} · ${c[3]}`, ev: (e, a) => e === 'class' && a.id === c[0], at: () => spotOf(people.people.find(p => p.id === c[0])) }], until: (c[1] + 1) % 24, pay: () => {}, done: `On time for ${c[2]}.` }),
   };
   const jobs = {
     pending: [], active: null, done: new Set(), offerIn: 70,
@@ -64,8 +64,9 @@ export function createLife({ scene, data, people, player, interior, origin, fron
       const j = this.active; if (!j) return; const s = j.steps[j.step]; j.t += dt;
       const why = j.fail && j.fail(); if (why) return this.drop(why);
       if (s.limit && j.t > s.limit) return this.drop(j.id === 'pizza' ? 'The pizza went cold. The job is off.' : 'Too slow. The job is off.');
-      if (s.tick && s.tick()) this.next(); else if (s.limit) goal();
+      if (s.tick && s.tick()) this.next(); else goal(); // every frame: the floor arrow and the dot on the map follow you up and down the building, and the person you are looking for
     },
+    late(cls) { if (this.active && this.active.id === 'late' && (!cls || this.active.cls === cls)) this.drop(); this.pending = this.pending.filter(j => !(j.id === 'late' && (!cls || j.cls === cls))); }, // the errand of getting to a class (this one, or whichever it is) is over
   };
   let mark = null;
   function goal() { // the one line on screen that says what you are doing, and the dot on the minimap that says where
@@ -73,7 +74,7 @@ export function createLife({ scene, data, people, player, interior, origin, fron
     const s = j.steps[j.step], at = s.at && s.at(), h = here(); let hint = '';
     if (at) { if (!h.inside || h.level !== at.level) hint = ` · ${label(at.level)} ${!h.inside || at.level > h.level ? '▲' : '▼'}`; else mark = { x: at.x + ox, z: at.z + oz }; }
     const left = s.limit ? ` · ${Math.max(0, Math.ceil(s.limit - j.t))} s` : '';
-    el.textContent = `${s.say}${hint}${left}`; el.classList.add('on');
+    const text = `${s.say}${hint}${left}`; if (el.textContent !== text) el.textContent = text; el.classList.add('on');
   }
 
   // ---- the school day
@@ -83,8 +84,8 @@ export function createLife({ scene, data, people, player, interior, origin, fron
     advance(h0, h1) { // the clock has gone from h0 to h1 (a frame's worth, or a nap's)
       const passed = t => (h0 <= h1 ? t > h0 && t <= h1 : t > h0 || t <= h1); this.now = h1;
       for (const c of CLASSES) {
-        if (passed((c[1] + 23) % 24) && !this.today[c[0]]) { audio.ding(); toast(`${c[2]} in an hour, in ${c[3]}.`); jobs.offer('late', c); jobs.accept('late'); }
-        if (passed((c[1] + 1) % 24) && !this.today[c[0]]) { this.today[c[0]] = 'missed'; addGrade(1); if (jobs.active && jobs.active.id === 'late') jobs.drop(); jobs.pending = jobs.pending.filter(j => j.id !== 'late'); msg(people.people.find(p => p.id === c[0]).name, pick(['You missed class today. It was a good one.', 'Your seat was empty. I noticed.', `We covered a lot in ${c[2]}. Without you.`])); }
+        if (passed((c[1] + 23) % 24) && !this.today[c[0]]) { audio.ding(); toast(`${c[2]} in an hour, in ${c[3]}.`); jobs.late(); jobs.offer('late', c); jobs.accept('late'); } // the next class's bell takes over from the last one's, if that is still open
+        if (passed((c[1] + 1) % 24) && !this.today[c[0]]) { this.today[c[0]] = 'missed'; addGrade(1); jobs.late(c[0]); msg(people.people.find(p => p.id === c[0]).name, pick(['You missed class today. It was a good one.', 'Your seat was empty. I noticed.', `We covered a lot in ${c[2]}. Without you.`])); }
       }
       if (passed(22)) report();
       if (h1 < h0) { this.today = {}; this.forgiven = false; this.n++; } // midnight
@@ -106,7 +107,7 @@ export function createLife({ scene, data, people, player, interior, origin, fron
     sign, stops: STOPS.map(centre).filter(Boolean),
     go(k) { const s = this.stops[k]; return s ? ride(s.x, s.z, `${s.name}. Doors closing. Ten minutes, door to door.`) : Promise.resolve(false); },
     home() { return ride(front[0], front[1] + 5.5, 'L Street. Mind the gap between you and your reading.'); },
-    async open() { const dlg = $('metro'); $('metro-list').innerHTML = this.stops.map((s, k) => `<button data-v="${k}"><b>M</b><span>${esc(s.name)}</span></button>`).join(''); const v = await ask(dlg); if (v !== null) await this.go(+v); },
+    async open() { if (isBusy()) return; const dlg = $('metro'); $('metro-list').innerHTML = this.stops.map((s, k) => `<button data-v="${k}"><b>M</b><span>${esc(s.name)}</span></button>`).join(''); hold(); const v = await ask(dlg); release(); if (v !== null) await this.go(+v); }, // held while the panel is up, like the elevator's and the vending machines'
   };
 
   // ---- pranks
@@ -143,15 +144,17 @@ export function createLife({ scene, data, people, player, interior, origin, fron
   };
   $('phone').addEventListener('close', () => release());
   $('phone').addEventListener('click', e => { if (e.target === $('phone') && performance.now() - openedAt > 400) phone.close(); });
+  const after = fn => { $('phone').addEventListener('close', fn, { once: true }); phone.close(); }; // put the phone away, and then: once it has let go of you, not on a timer that might come first
   tap($('phone'), (e, b) => {
+    if (performance.now() - openedAt < 400) return; // the tap that opened the phone, and the click that trails it, are not also a tap on whatever opened under the finger
     if (b.dataset.page) { page = b.dataset.page; audio.tick(); return render(); }
     if (b.dataset.job) { if (b.dataset.job === '-drop') jobs.drop('You let that one go.'); else jobs.accept(b.dataset.job); return render(); }
     const a = b.dataset.app; audio.tick();
     if (a.startsWith('music:')) return music(a.slice(6) || null);
     if (a === 'camera') { photo = snap(); audio.tick(1200); return render(); }
     if (a === 'pizza') { if (delivery <= 0 && !driver) { delivery = 50; msg("Domino's", 'Order placed: one pepperoni. Meet your driver in the lobby in about a minute.'); } return render(); }
-    if (a === 'map') { phone.close(); return setTimeout(openMap, 0); }
-    if (a === 'home') { if (here().inside) return toast('The Metro does not stop inside the building. Go outside first.'); phone.close(); setTimeout(() => metro.home(), 0); }
+    if (a === 'map') return after(() => openMap());
+    if (a === 'home') { if (here().inside) return toast('The Metro does not stop inside the building. Go outside first.'); after(() => metro.home()); }
   }, e => e.target.closest('[data-page], [data-job], [data-app]'));
   tap($('t-phone'), () => phone.open());
 
@@ -159,6 +162,9 @@ export function createLife({ scene, data, people, player, interior, origin, fron
   return {
     messages, jobs, rep, day, metro, phone, music,
     get mark() { return mark; }, get balloons() { return balloons; }, set auto(v) { auto = v; },
+    // the clock was moved by hand (the slider in Settings), or ran on while you were at the title screen: that is not a
+    // school day you lived through, so no bells, no missed classes and no report card for the hours in between
+    sync() { lastHour = day.now = clock.hour; },
     emit(e, a, b) {
       if (e === 'hit') rep.add(group(a), -1);
       else if (e === 'greet') { if (b !== 'left' && (bumped.get(a.id) ?? -1e9) < performance.now() - 60000) { bumped.set(a.id, performance.now()); rep.add(group(a), 0.25); } }

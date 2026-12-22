@@ -66,7 +66,7 @@ export function createAudio() {
   let ctx = null, on = true, street = true, cityGain = null, pat = null, music = null, musicKind = ''; const next = { siren: 80, horn: 4, voices: 3 }; let patDist = 1e9, patUntil = 0;
   const ready = () => { if (!ctx) { try { ctx = new (window.AudioContext || window.webkitAudioContext)(); } catch { return null; } } if (ctx.state === 'suspended') ctx.resume(); return on ? ctx : null; };
   return {
-    set on(v) { on = v; }, get on() { return on; },
+    set on(v) { on = v; if (music) music.gain.gain.setTargetAtTime(v ? 0.5 : 0, ctx.currentTime, 0.08); else if (v && musicKind) this.music(musicKind); }, get on() { return on; }, // sound off is the earbuds off too, and back on brings the station back
     set street(v) { street = v; }, get street() { return street; }, // the city's own noise, separately from the game's sounds
     unlock: () => { ready(); },
     // Earbuds: three stations, made here a bar at a time and scheduled a quarter of a second ahead. null is off.

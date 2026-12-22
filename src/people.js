@@ -309,17 +309,21 @@ export function createPeople({ interior, origin }) {
   // is rolled again now and then, but never on the floor you are standing on: nobody blinks out in front of you.
   const names = shuffle(NAMES), clear = (i, x, z) => ![[0, 0], [0.33, 0], [-0.33, 0], [0, 0.33], [0, -0.33]].some(([a, b]) => interior.solid(x + ox + a, interior.Y(i) + 1, z + oz + b, interior.Y(i)));
   for (let i = 3; i <= 7; i++) {
-    const roomOf = (x, z) => interior.roomAt({ x: x + ox, y: interior.Y(i), z: z + oz }), beds = shuffle(interior.beds.filter(b => b.level === i && /^Dorm room/.test(roomOf(b.x, b.z)))); let made = 0;
+    const roomOf = (x, z) => interior.roomAt({ x: x + ox, y: interior.Y(i), z: z + oz }), beds = shuffle(interior.beds.filter(b => b.level === i && /^Dorm room/.test(roomOf(b.x, b.z)))); let made = 0; const stood = []; // where this floor's residents stand: two beds side by side share the gap between them, and only one of the two sleepers gets it
     for (const b of beds) { if (made >= 4) break; const room = roomOf(b.x, b.z);
-      const spot = [[1.15, 0], [-1.15, 0], [1.15, 0.8], [-1.15, 0.8], [1.15, -0.8], [-1.15, -0.8]].map(([a, c]) => [b.x + a, b.z + c]).find(([x, z]) => clear(i, x, z) && roomOf(x, z) === room); if (!spot) continue;
+      const spot = [[1.15, 0], [-1.15, 0], [1.15, 0.8], [-1.15, 0.8], [1.15, -0.8], [-1.15, -0.8]].map(([a, c]) => [b.x + a, b.z + c]).find(([x, z]) => clear(i, x, z) && roomOf(x, z) === room && !stood.some(s => Math.hypot(s[0] - x, s[1] - z) < 0.75)); if (!spot) continue; stood.push(spot);
       const p = add({ id: `res${i}-${made}`, name: `${names[(i * 4 + made) % names.length]} · ${room.replace('Dorm room', 'Room')}`, role: 'peer', level: i, floor: i, resident: true, bed: b, room, x: spot[0], z: spot[1], yaw: Math.atan2(-(b.x - spot[0]), -(b.z - spot[1])) + Math.PI, pack: false, look: look({ hood: Math.random() < 0.7, top: pick(['#57068c', '#3f5d7a', '#2b2d33', '#7a4a52', '#6d7f5a', '#c9b79c', '#d9d4c8', '#9db4d1']), legs: pick(['#23252c', '#5a6a8a', '#6f747c']), shoes: '#e9e9ea' }) });
       const cover = new THREE.BoxGeometry(0.86, 0.1, 1.15).translate(0, 0.16, -0.72).toNonIndexed(); cover.deleteAttribute('uv'); p.blanket = new THREE.Mesh(paint(cover, '#3d4a66'), solidMaterial()); p.blanket.visible = false; p.g.add(p.blanket); // a blanket for when they are in bed
       made++; }
   }
   const residents = () => people.filter(p => p.resident);
+  // Someone on their way somewhere is called to something else (or sent home): whoever was waiting on the first walk is
+  // told it did not happen. Without this that promise never settles, and whatever awaited it (popcorn, the stage, a
+  // call to maintenance, a confrontation) waits for ever.
+  const called = p => { const b = p.busy; if (!b) return; p.busy = null; b.res(b.kind === 'approach' ? false : 'lost'); };
   const settle = (p, how) => { // 'asleep' in their bed, 'home' on their feet in their room, 'out' and not in the building at all
-    if (p.bed.sleeper === p) p.bed.sleeper = null;
-    p.out = how === 'out'; p.asleep = how === 'asleep'; p.level = p.out ? -99 : p.floor; p.g.visible = !p.out; p.blanket.visible = p.asleep; p.shove = null; p.off = false; p.busy = null;
+    if (p.bed.sleeper === p) p.bed.sleeper = null; called(p);
+    p.out = how === 'out'; p.asleep = how === 'asleep'; p.level = p.out ? -99 : p.floor; p.g.visible = !p.out; p.blanket.visible = p.asleep; p.shove = null; p.off = false;
     if (p.asleep) { const north = Math.abs(p.bed.ry) < 1; p.bed.sleeper = p; p.g.position.set(p.bed.x, interior.Y(p.floor) + 0.7 + 0.2 * (p.bed.stack ? p.bed.stack.length : 0), p.bed.z + (north ? 0.88 : -0.88)); p.g.rotation.y = p.faceYaw = north ? 0 : Math.PI; p.fig.group.rotation.x = -Math.PI / 2; if (p.tag) p.tag.position.set(0, 0.75, -0.9); }
     else { p.g.position.set(p.home[0], interior.Y(p.floor), p.home[1]); p.fig.group.rotation.x = 0; p.g.rotation.y = p.faceYaw = p.yaw; if (p.tag) p.tag.position.set(0, 2.02, 0); }
   };
@@ -336,7 +340,7 @@ export function createPeople({ interior, origin }) {
   const step = (p, ux, uz, len) => { probe.x = p.g.position.x + ux * len + ox; probe.y = interior.Y(p.level); probe.z = p.g.position.z + uz * len + oz; interior.collide(probe, 0.34); p.g.position.x = probe.x - ox; p.g.position.z = probe.z - oz; };
   function drive(p, dt, level, state) {
     const b = p.busy; if (b.via && b.via.length && Math.hypot(b.via[0].x - ox - p.g.position.x, b.via[0].z - oz - p.g.position.z) < 0.45) b.via.shift(); // through that doorway: on to the next
-    const goal = b.via && b.via.length ? b.via[0] : b.pos, last = goal === b.pos, dx = goal.x - ox - p.g.position.x, dz = goal.z - oz - p.g.position.z, d = Math.hypot(dx, dz) || 1e-3, gone = level !== p.level || state === 'gone', held = state === 'busy' && b.kind !== 'approach', end = v => { p.busy = null; p.off = !p.seated && !p.wheelchair; p.away = 1.2; b.res(v); };
+    const goal = b.via && b.via.length ? b.via[0] : b.pos, last = goal === b.pos, dx = goal.x - ox - p.g.position.x, dz = goal.z - oz - p.g.position.z, d = Math.hypot(dx, dz) || 1e-3, gone = level !== p.level || state === 'gone', held = state === 'busy' && b.kind !== 'approach', end = v => { p.busy = null; p.off = !p.seated && !p.wheelchair; p.away = 1.2; p.back = (b.all || []).slice(0, (b.all || []).length - (b.via ? b.via.length : 0)).reverse(); p.stuck = 0; b.res(v); }; // (p.back: the doorways they came through, for the walk home)
     if (!held) b.t += dt; // a chase does not run down its clock, or catch anyone, while the player is in a panel or an elevator: they wait at the doors
     if (b.kind === 'approach') { if (gone || b.t > (b.limit || 4)) return end(false); if (last && d < 1.25) return end(true); }
     else if (b.kind === 'shout') { if (gone || b.t > 1.2) return end('lost'); }
@@ -404,10 +408,10 @@ export function createPeople({ interior, origin }) {
     approach(p, pos, via = []) {
       if (p.seated || p.wheelchair) return Promise.resolve(false);
       const pts = via.map(([x, z]) => ({ x: x + ox, z: z + oz })); let len = 0, ax = p.g.position.x + ox, az = p.g.position.z + oz; for (const q of [...pts, pos]) { len += Math.hypot(q.x - ax, q.z - az); ax = q.x; az = q.z; }
-      return new Promise(res => { p.busy = { kind: 'approach', pos, t: 0, res, via: pts, limit: Math.max(4, len / 2.2 + 2) }; });
+      return new Promise(res => { called(p); p.busy = { kind: 'approach', pos, t: 0, res, via: pts, all: pts.slice(), limit: Math.max(4, len / 2.2 + 2) }; });
     },
     // Run after the player for 8 s. Resolves 'caught' within arm's reach, 'lost' on time or when the player leaves the floor.
-    chase(p, pos) { return new Promise(res => { p.busy = { kind: p.seated || p.wheelchair ? 'shout' : 'chase', pos, t: 0, res }; }); },
+    chase(p, pos) { return new Promise(res => { called(p); p.busy = { kind: p.seated || p.wheelchair ? 'shout' : 'chase', pos, t: 0, res }; }); },
     // the person a swing would land on: close, on this floor, and roughly ahead
     target(pos, fwd, level) {
       let best = null, bd = 1.5;
@@ -420,7 +424,7 @@ export function createPeople({ interior, origin }) {
       const bonk = !!ctx.carrying, topic = bonk ? 'bonk' : 'hit';
       if (!bonk) { p.grudge = Math.max(p.grudge || 0, ['guard', 'director', 'prof'].includes(p.role) ? 2 : 1); p.ran = false; p.sorryFor = null; }
       p.flinch = 1; p.away = 2.5;
-      if (from) { this.face(p, from); const dx = p.g.position.x - (from.x - ox), dz = p.g.position.z - (from.z - oz), d = Math.hypot(dx, dz) || 1; if (!p.seated && !p.wheelchair) { p.shove = { x: dx / d, z: dz / d, left: bonk ? 0.25 : 0.5 }; p.off = true; } } // off their spot: they find their own way back, around the walls
+      if (from) { this.face(p, from); const dx = p.g.position.x - (from.x - ox), dz = p.g.position.z - (from.z - oz), d = Math.hypot(dx, dz) || 1; if (!p.seated && !p.wheelchair) { p.shove = { x: dx / d, z: dz / d, left: bonk ? 0.25 : 0.5 }; p.off = true; p.stuck = 0; } } // off their spot: they find their own way back, around the walls
       return fill(bag(p, topic, lines(p, topic)), p, { day: 'day', time: '', windows: 0, ...ctx });
     },
     // who saw it: is anyone else within 12 m on this floor, and which of them (if any) can do something about it
@@ -447,7 +451,7 @@ export function createPeople({ interior, origin }) {
           continue;
         }
         if (p.busy) { drive(p, dt, level, state); continue; } // coming over, or coming after you: this goes on whether or not their floor is being drawn
-        if (!p.g.parent.visible) { if (p.off) { p.g.position.x = p.home[0]; p.g.position.z = p.home[1]; p.off = false; } continue; }
+        if (!p.g.parent.visible) { if (p.off) { p.g.position.x = p.home[0]; p.g.position.z = p.home[1]; p.off = false; p.back = null; p.stuck = 0; } continue; }
         const dist = Math.hypot(p.g.position.x - (pos.x - ox), p.g.position.z - (pos.z - oz)), close = p.level === level && dist < 2.3;
         let speed = 0;
         if (p.shove) { // knocked back half a step, and never into anything: the wall test is the player's own
@@ -460,10 +464,12 @@ export function createPeople({ interior, origin }) {
         if (dist < 6.5 && p.level === level && !p.talking) { if (!p.tag) { p.tag = nameTag(p.name); p.tag.position.y = p.seated || p.wheelchair ? 1.72 : 2.02; p.g.add(p.tag); } p.tag.visible = true; } else if (p.tag) p.tag.visible = false; // who this is, once you are close enough to care
         p.greet = Math.max(0, (p.greet || 0) - dt * 1.3);
         const wary = close && p.grudge > 0 && !p.talking ? 0.4 : 0; p.flinch = Math.max(wary, (p.flinch || 0) - dt * 1.5); // hands stay half up around someone who hit them
-        if (p.off && !p.talking && !p.shove && !p.away && !close) { // somewhere they went after you: walk back (around the walls), or simply be back once nobody is looking
-          const dx = p.home[0] - p.g.position.x, dz = p.home[1] - p.g.position.z, d = Math.hypot(dx, dz);
-          if (d < 0.08 || p.level !== level || dist > 14) { p.g.position.x = p.home[0]; p.g.position.z = p.home[1]; p.off = false; p.faceYaw = p.yaw; }
-          else { speed = 1.3; step(p, dx / d, dz / d, Math.min(d, speed * dt)); p.faceYaw = Math.atan2(-dx, -dz); }
+        if (p.off && !p.talking && !p.shove && !p.away && !close) { // somewhere they went after you: walk back (out by the doorways they came in by, and around the walls), or simply be back once nobody is looking
+          const via = p.back && p.back.length ? p.back[0] : null, dx = (via ? via.x - ox : p.home[0]) - p.g.position.x, dz = (via ? via.z - oz : p.home[1]) - p.g.position.z, d = Math.hypot(dx, dz);
+          if ((!via && d < 0.08) || p.level !== level || dist > 14) { p.g.position.x = p.home[0]; p.g.position.z = p.home[1]; p.off = false; p.back = null; p.stuck = 0; p.faceYaw = p.yaw; }
+          else if (via && d < 0.45) p.back.shift(); // through that doorway: on to the next
+          else if (p.stuck > 1.5) p.faceYaw = Math.atan2(-dx, -dz); // a wall in the way and no way round it: they wait there, not walk into it for ever, and are home once you have gone
+          else { const x0 = p.g.position.x, z0 = p.g.position.z, len = Math.min(d, 1.3 * dt); speed = 1.3; step(p, dx / d, dz / d, len); p.faceYaw = Math.atan2(-dx, -dz); p.stuck = Math.hypot(p.g.position.x - x0, p.g.position.z - z0) < len * 0.02 ? (p.stuck || 0) + dt : 0; } // (sliding along a wall towards its end, however slowly, is not stuck)
         } else
         if (p.beat && !p.talking && !close) { // walk the beat, pausing at each end
           if (p.wait > 0) p.wait -= dt;

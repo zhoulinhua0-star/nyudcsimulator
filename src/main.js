@@ -165,7 +165,8 @@ async function main() {
         const m = held, y = bed.y + n * 0.2; interior.levels[bed.level].group.add(m.mesh); m.mesh.position.set(bed.x, y + 0.3, bed.z); m.mesh.rotation.set(0, bed.ry, 0);
         if (n) { (bed.stack ||= []).push(m); m.on = bed; } else { bed.m = m; m.slot = bed; }
         m.held = false; held = null; player.state.carry = false; player.state.slow = 1;
-        tween(0.16, t => { m.mesh.position.y = y + 0.3 * (1 - t * t); }, false).then(() => { m.mesh.position.y = y; audio.thud(); }); // it drops the last hand's width and settles
+        const there = () => m.slot === bed || m.on === bed; // (picked straight up again, it is on your head, and the settling is not its business any more)
+        tween(0.16, t => { if (there()) m.mesh.position.y = y + 0.3 * (1 - t * t); }, false).then(() => { if (there()) m.mesh.position.y = y; audio.thud(); }); // it drops the last hand's width and settles
         if (bed.sleeper) { const p = bed.sleeper; people.wake(p); bark(p.name, any(['Mmf! Did you just put a mattress ON me?', 'I am IN this bed!', 'Why is it dark? Why is it heavy?']), p.voice); }
         toast(n === 0 ? 'Back on the bed. Nobody saw anything.' : n === 1 ? 'Two mattresses on one bed. Somebody is going to sleep very well.' : n < 5 ? `${n + 1} mattresses high. The princess would not feel the pea.` : `${n + 1} mattresses. You will need a ladder to get in.`);
       }, true, n ? 'Stack' : 'Put back'] : ['Put the mattress down', dropHere, false, 'Drop'];
@@ -300,7 +301,7 @@ async function main() {
     let hi = -1;
     optsEl.innerHTML = opts.map((o, k) => `<button data-k="${k}"${o.topic === 'bye' ? ' class="leave"' : ''}><i>${k + 1}</i><span>${esc(o.label || LABEL[o.topic])}</span></button>`).join('');
     optsEl.classList.add('on'); optsAt = performance.now(); setRows(opts.length);
-    const mark = k => { hi = k; [...optsEl.children].forEach((b, j) => b.classList.toggle('hi', j === k)); sayEl.textContent = k < 0 ? '' : `“${opts[k].text}”`; sayEl.classList.toggle('on', k >= 0); };
+    const mark = k => { hi = k; [...optsEl.children].forEach((b, j) => b.classList.toggle('hi', j === k)); const text = k < 0 ? '' : opts[k].text; sayEl.textContent = text ? `“${text}”` : ''; sayEl.classList.toggle('on', !!text); }; // (a choice that is a thing to do, not a line to say, has no words to preview)
     moveLine = d => { mark(hi < 0 ? (d > 0 ? 0 : opts.length - 1) : (hi + d + opts.length) % opts.length); audio.tick(480); };
     pickLine = k => { if (k === 'hi') k = hi; if (!opts[k]) return; pickLine = moveLine = null; optsEl.classList.remove('on'); sayEl.classList.remove('on'); audio.tick(660); res(opts[k]); };
     optsEl.onpointerover = e => { const b = e.target.closest('button[data-k]'); if (b && +b.dataset.k !== hi) mark(+b.dataset.k); };
@@ -576,7 +577,7 @@ async function main() {
   const lock = () => { if (!coarse) canvas.requestPointerLock?.()?.catch?.(() => {}); };
   const play = () => {
     audio.unlock(); audio.tick(660);
-    if (mode === 'title') { flyPos.copy(camera.position); flyQuat.copy(camera.quaternion); blend = 0; mode = 'play'; }
+    if (mode === 'title') { flyPos.copy(camera.position); flyQuat.copy(camera.quaternion); blend = 0; mode = 'play'; life?.sync(); } // the hours that went by behind the title screen were not school hours
     player.state.active = true; body.dataset.mode = 'play';
     if (menu.open) menu.close();
     if (custom.open) custom.close(); // Play pressed with the character editor still up: it does not follow you into the game
@@ -673,7 +674,7 @@ async function main() {
   $('m-keys-reset').addEventListener('click', () => { audio.tick(440); stopRebind(); Object.assign(opts.keys, KEYS0); save(); showKeys(); });
   menu.addEventListener('close', stopRebind);
   showKeys();
-  const tabs = [...document.querySelectorAll('.tabs button')];
+  const tabs = [...document.querySelectorAll('#menu .tabs button')]; // Settings' own tabs only: the phone has a row of tabs too, and a press on one of those is not a request to show a Settings panel that does not exist
   const showTab = name => { stopRebind(); tabs.forEach(b => b.setAttribute('aria-selected', b.dataset.tab === name)); document.querySelectorAll('#menu section').forEach(s => { s.hidden = s.dataset.panel !== name; }); };
   tabs.forEach(b => b.addEventListener('click', () => { audio.tick(); showTab(b.dataset.tab); }));
   const minimap = createMinimap({ data, field, nyuId: NYU_ID, shopId: DOMINOS_ID }), mapDlg = $('map');
@@ -729,7 +730,7 @@ async function main() {
   setCam(opts.camera);
   const time = $('m-time'), timeOut = $('m-time-out');
   const showTime = () => { const h = Math.floor(clock.hour), m = Math.floor((clock.hour - h) * 60); timeOut.textContent = `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`; };
-  time.addEventListener('input', () => { setTime(+time.value); showTime(); });
+  time.addEventListener('input', () => { setTime(+time.value); life.sync(); showTime(); }); // moving the clock by hand is not living through the hours in between: no bells, no missed classes
   menu.addEventListener('toggle', () => { time.value = clock.hour; showTime(); });
   const toggle = (id, key, apply) => { const el = $(id); el.checked = opts[key]; el.addEventListener('change', () => { opts[key] = el.checked; apply?.(el.checked); save(); audio.tick(); }); };
   toggle('m-flow', 'flow'); toggle('m-shadows', 'shadows', v => { shadows.on = v; }); toggle('m-sound', 'sound', v => { audio.on = v; }); toggle('m-street', 'street', v => { audio.street = v; }); toggle('m-mini', 'mini', v => $('minimap').classList.toggle('off', !v)); $('minimap').classList.toggle('off', !opts.mini);

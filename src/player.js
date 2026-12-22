@@ -138,7 +138,7 @@ export function createPlayer({ camera, dom, world, look, keymap = () => ({ fwd: 
     st.punch = Math.max(0, st.punch - dt * 3.2); st.tuck = Math.max(0, st.tuck - dt * 2.4); st.greet = Math.max(0, st.greet - dt * 1.3); st.dip = Math.max(0, st.dip - dt * 1.5);
     const t = performance.now() / 1000;
     rig.position.copy(pos); rig.rotation.set(0, st.yaw, st.ride ? st.lean : 0, 'YXZ');
-    pose(person, { phase: st.phase, amp: st.amp, run: speed > WALK * 1.2 && !st.ride, air: !st.ground && !st.ride, tuck: st.tuck, flat: st.flat, greet: st.greet, wave: st.wave, ride: st.ride && !st.ride.stand ? st.crank : null, carry: st.carry, punch: st.punch, sip: st.sip, t });
+    pose(person, { phase: st.phase, amp: st.ride ? 0 : st.amp /* on a scooter you stand still while the street goes by: no stride */, run: speed > WALK * 1.2 && !st.ride, air: !st.ground && !st.ride, tuck: st.tuck, flat: st.flat, greet: st.greet, wave: st.wave, ride: st.ride && !st.ride.stand ? st.crank : null, carry: st.carry, punch: st.punch, sip: st.sip, t });
 
     // camera
     person.body.position.y -= st.dip * 0.24; person.limbs.shinL.rotation.x -= st.dip * 0.7; person.limbs.shinR.rotation.x -= st.dip * 0.7; person.limbs.legL.rotation.x += st.dip * 0.5; person.limbs.legR.rotation.x += st.dip * 0.5; // knees take the landing
