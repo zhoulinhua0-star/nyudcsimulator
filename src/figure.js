@@ -104,6 +104,22 @@ export function pose(fig, s) {
     for (const a of [L.armL, L.armR]) a.rotation.set(1.2, 0, 0); L.armL.rotation.z = 0.12; L.armR.rotation.z = -0.12; L.foreL.rotation.x = L.foreR.rotation.x = 0.25;
     return;
   }
+  if (s.scoot) { // standing on a scooter: one foot ahead of the other on the deck, knees soft, leaning a little into the bar, a hand on each grip
+    const c = s.scoot, fast = Math.min(1, c.v / 9), th = -(0.1 + 0.07 * fast), DECK = 0.145;
+    const kick = c.push ? Math.max(0, Math.sin(t * 8.5)) : 0, bob = Math.sin(t * 11) * 0.004 * fast; // from a standstill the back foot pushes off the ground a few times
+    B.position.set(0, DECK - 0.022 - 0.03 * kick + bob, 0.13); B.rotation.set(th, 0, 0); fig.head.rotation.set(-th * 0.9 + 0.04, c.bar * 0.6, c.lean * 0.45); // the head stays level and looks where the scooter is turning
+    L.legL.rotation.set(0.3 - th, 0, 0.085); L.shinL.rotation.x = -0.42 - 0.2 * kick;
+    L.legR.rotation.set(-0.06 - th - 0.5 * kick, 0, -0.085); L.shinR.rotation.x = -0.3 + 0.22 * kick;
+    // each hand goes to its grip: where the grip is (the bar may be turned), seen from the shoulder, and the elbow bent as much as that distance leaves
+    const UA = 0.28, FA = 0.285, cy = Math.cos(c.bar), sy = Math.sin(c.bar), cs = Math.cos(th), sn = Math.sin(th);
+    for (const [arm, fore, sx] of [[L.armL, L.foreL, -1], [L.armR, L.foreR, 1]]) {
+      const gx = sx * 0.2 * cy + 0.06 * sy, gz = -0.36 + 0.06 * cy - sx * 0.2 * sy, gy = 1.05; // the grip, in the scooter's own space
+      const shx = sx * 0.222 + B.position.x, shy = 1.4 * cs + B.position.y, shz = 1.4 * sn + B.position.z, dx = gx - shx, wy = gy - shy, wz = gz - shz, dy = wy * cs + wz * sn, dz = -wy * sn + wz * cs; // the same, from the shoulder, in the body's own tilted frame
+      const D = Math.min(UA + FA - 0.01, Math.hypot(dx, dy, dz)), K = Math.acos(Math.max(-1, Math.min(1, (UA * UA + FA * FA - D * D) / (2 * UA * FA)))), A = Math.acos(Math.max(-1, Math.min(1, (UA * UA + D * D - FA * FA) / (2 * UA * D))));
+      arm.rotation.set(Math.atan2(-dz, -dy) - A, 0, Math.asin(Math.max(-1, Math.min(1, dx / D)))); fore.rotation.x = Math.PI - K;
+    }
+    return;
+  }
   if (s.sit) { // seated: thighs level, shins down, hands in the lap
     B.position.y = -0.38; L.legL.rotation.set(1.5, 0, 0.06); L.legR.rotation.set(1.5, 0, -0.06); L.shinL.rotation.x = L.shinR.rotation.x = -1.5;
     L.armL.rotation.set(0.5, 0, 0); L.armR.rotation.set(0.5 + (s.talk ? Math.sin(t * 3) * 0.12 : 0), 0, 0); L.foreL.rotation.x = L.foreR.rotation.x = 0.8;

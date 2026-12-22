@@ -98,9 +98,10 @@ export function createPlayer({ camera, dom, world, look, keymap = () => ({ fwd: 
         if (goal > 0.1) {
           const a = Math.atan2(-want.x, -want.z), d = Math.atan2(Math.sin(a - st.yaw), Math.cos(a - st.yaw));
           if (Math.abs(d) > 2.2 && st.speed > 0.6) st.speed = Math.max(0, st.speed - 6.2 * dt);            // pulling back: brake
-          else { rate = Math.sign(d) * Math.min(Math.abs(d) / dt, Math.min(2.6, 4.5 / Math.max(st.speed, 0.8))); st.yaw += rate * dt; st.speed += Math.max(-1.2 * dt, Math.min(top - st.speed, 2.1 * dt)); }
-        } else st.speed = Math.max(0, st.speed - (0.3 + 0.012 * st.speed * st.speed) * dt);                 // coasting: rolling drag plus air
-        st.lean += (-Math.atan(st.speed * rate / G) - st.lean) * Math.min(1, dt * 7);
+          else { const grip = b.stand ? 3.4 : 4.5, to = Math.sign(d) * Math.min(Math.abs(d) * 4, Math.min(2.4, grip / Math.max(st.speed, 0.8))); st.steer = (st.steer || 0) + (to - (st.steer || 0)) * Math.min(1, dt * 7); rate = st.steer; st.yaw += rate * dt; /* the turn is eased into, as a hand turns a bar: not thrown over all at once; and a scooter's small wheels hold less than a bike's */ st.speed += Math.max(-1.2 * dt, Math.min(top - st.speed, 2.1 * dt)); }
+        } else { st.steer = (st.steer || 0) * Math.max(0, 1 - dt * 6); st.speed = Math.max(0, st.speed - (0.3 + 0.012 * st.speed * st.speed) * dt); }                 // coasting: rolling drag plus air
+        st.lean += (-Math.atan(st.speed * rate / G) - st.lean) * Math.min(1, dt * 4);
+        st.pushing = goal > 0.1 && st.speed < 2.6; if (b.fork) b.fork.rotation.y = Math.max(-0.5, Math.min(0.5, rate * 0.9 / Math.max(st.speed, 1.6))); // the bar turns with the steering; from a standstill you kick off
         want.set(-Math.sin(st.yaw), 0, -Math.cos(st.yaw)).multiplyScalar(st.speed); vel.copy(want);
         st.crank += st.speed * dt * (goal > 0.1 ? 2.4 : 0.3); for (const w of b.wheels) w.rotation.x -= st.speed * dt / 0.34;
       } else
@@ -147,7 +148,7 @@ export function createPlayer({ camera, dom, world, look, keymap = () => ({ fwd: 
     st.punch = Math.max(0, st.punch - dt * 3.2); st.tuck = Math.max(0, st.tuck - dt * 2.4); st.greet = Math.max(0, st.greet - dt * 1.3); st.dip = Math.max(0, st.dip - dt * 1.5);
     const t = performance.now() / 1000;
     rig.position.copy(pos); rig.rotation.set(0, st.yaw, st.ride ? st.lean : 0, 'YXZ');
-    pose(person, { phase: st.phase, amp: st.ride ? 0 : st.amp /* on a scooter you stand still while the street goes by: no stride */, run: st.runK, air: !st.ground && !st.ride, tuck: st.tuck, flat: st.flat, greet: st.greet, wave: st.wave, reach: st.reach, ride: st.ride && !st.ride.stand ? st.crank : null, carry: st.carry, punch: st.punch, sip: st.sip, t });
+    pose(person, { phase: st.phase, amp: st.ride ? 0 : st.amp /* on a scooter you stand still while the street goes by: no stride */, run: st.runK, air: !st.ground && !st.ride, tuck: st.tuck, flat: st.flat, greet: st.greet, wave: st.wave, reach: st.reach, ride: st.ride && !st.ride.stand ? st.crank : null, scoot: st.ride && st.ride.stand ? { v: st.speed, bar: st.ride.fork ? st.ride.fork.rotation.y : 0, push: st.pushing ? 1 : 0, lean: st.lean } : null, carry: st.carry, punch: st.punch, sip: st.sip, t });
 
     // camera
     person.body.position.y -= st.dip * 0.24; person.limbs.shinL.rotation.x -= st.dip * 0.7; person.limbs.shinR.rotation.x -= st.dip * 0.7; person.limbs.legL.rotation.x += st.dip * 0.5; person.limbs.legR.rotation.x += st.dip * 0.5; // knees take the landing

@@ -38,11 +38,14 @@ export function createStreet({ scene, nyu, shopFront }) {
   const bikes = ['#b3261e', '#b3261e', '#1f6b4a', '#2c5aa8'].map((col, k) => { const b = makeBike(col); b.g.position.set(cx + 5.55 + k * 0.85, 0, fz + 2.45); b.g.rotation.y = Math.PI / 2 + 0.06 * (k % 2 ? 1 : -1); b.g.rotation.z = 0.1; group.add(b.g); Object.assign(b, { v: 0, yaw: 0, roll: 0, rollV: 0, free: false, down: false }); return b; });
   // two scooters left on the pavement west of the door, the way they are left everywhere: you stand on one, and it is quicker than a bike
   for (const [k, col] of [[0, '#2fbf71'], [1, '#f2c40f']]) {
-    const g = new THREE.Group(), mat = solidMaterial(), deck = P(new THREE.BoxGeometry(0.16, 0.05, 0.86).translate(0, 0.12, 0.05), '#2b2d33'), stem = tube([0, 0.12, -0.36], [0, 1.05, -0.3], 0.02, col), bar = tube([-0.24, 1.05, -0.3], [0.24, 1.05, -0.3], 0.018, '#22242a');
-    g.add(new THREE.Mesh(mergeGeometries([deck, stem, bar]), mat));
-    const wheels = [-0.42, 0.44].map(z => { const m = new THREE.Mesh(P(new THREE.CylinderGeometry(0.1, 0.1, 0.05, 12).rotateZ(Math.PI / 2), '#22242a'), mat); m.position.set(0, 0.1, z); g.add(m); return m; });
+    const g = new THREE.Group(), mat = solidMaterial(), deck = P(new THREE.BoxGeometry(0.16, 0.05, 0.86).translate(0, 0.12, 0.05), '#2b2d33'), neck = tube([0, 0.12, -0.3], [0, 0.2, -0.38], 0.03, '#2b2d33');
+    g.add(new THREE.Mesh(mergeGeometries([deck, neck]), mat));
+    // the stem, the bar with its grips, and the front wheel turn together about the stem: that is the steering
+    const fork = new THREE.Group(); fork.position.set(0, 0, -0.36); g.add(fork);
+    fork.add(new THREE.Mesh(mergeGeometries([tube([0, 0.1, -0.06], [0, 1.05, 0.06], 0.02, col), tube([-0.25, 1.05, 0.06], [0.25, 1.05, 0.06], 0.018, '#22242a'), tube([-0.25, 1.05, 0.06], [-0.14, 1.05, 0.06], 0.024, '#101114'), tube([0.14, 1.05, 0.06], [0.25, 1.05, 0.06], 0.024, '#101114')]), mat));
+    const wheels = [-0.42, 0.44].map(z => { const m = new THREE.Mesh(P(new THREE.CylinderGeometry(0.1, 0.1, 0.05, 12).rotateZ(Math.PI / 2), '#22242a'), mat); if (z < 0) { m.position.set(0, 0.1, z + 0.36); fork.add(m); } else { m.position.set(0, 0.1, z); g.add(m); } return m; });
     g.position.set(cx - 5.2 - k * 0.9, 0, fz + 1.7); g.rotation.y = Math.PI / 2 + (k ? 0.5 : -0.2); g.rotation.z = 0.12; group.add(g);
-    bikes.push({ g, wheels, kind: 'scooter', stand: true, top: 8.5, fast: 13, v: 0, yaw: 0, roll: 0, rollV: 0, free: false, down: false });
+    bikes.push({ g, wheels, fork, kind: 'scooter', stand: true, top: 8.5, fast: 13, v: 0, yaw: 0, roll: 0, rollV: 0, free: false, down: false });
   }
   // people walking the two pavements of L Street, each on a there-and-back beat
   const tones = ['#e3b58f', '#c98f66', '#a5704a', '#7a4f33', '#f0c9a8', '#5c3b28'], hairs = ['#1c1917', '#3b2a1e', '#6b4a2b', '#8a8a8a', '#b08a55'], tops = ['#3f5d7a', '#7a4a52', '#c9b79c', '#44506b', '#2b2d33', '#6d7f5a', '#b5536b', '#d9d4c8'], styles = ['short', 'long', 'bun', 'afro', 'short', 'bald'];
