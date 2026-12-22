@@ -89,7 +89,7 @@ export function createMinimap({ data, field, nyuId, shopId, interior, people, or
     }
     const icon = (t, x, z, col) => words(g, t, x, z, px, rot, null, `700 ${(full ? 8 : 7) * u}px ${FONT}`, col, 2.5 * u);
     for (const cz of plan.CARS) icon('LIFT', (plan.CORE + XI) / 2, cz, C.lift); if (plan.welled(i)) icon('STAIRS', plan.WELL.x, plan.WELL.z, C.stair);
-    if (rooms?.spots) for (const s of rooms.spots) if (s.levels.includes(i)) { g.save(); g.translate(s.x, s.z); g.rotate(Math.PI / 4 - rot); const d = 2.6 * u / px; g.fillStyle = '#d9b8ff'; g.fillRect(-d, -d, d * 2, d * 2); g.restore(); } // something to do here
+    if (rooms?.spots) for (const s of rooms.spots) if (s.levels.includes(i) && !s.secret) { g.save(); g.translate(s.x, s.z); g.rotate(Math.PI / 4 - rot); const d = 2.6 * u / px; g.fillStyle = '#d9b8ff'; g.fillRect(-d, -d, d * 2, d * 2); g.restore(); } // something to do here
     for (const p of people.people) if (p.level === i && !p.out) { g.beginPath(); g.arc(p.g.position.x, p.g.position.z, 3.2 * u / px, 0, Math.PI * 2); g.fillStyle = p.role === 'prof' ? '#ffd166' : p.role === 'staff' || p.role === 'guard' || p.role === 'rla' ? '#7fd1ff' : '#f2ecff'; g.globalAlpha = p.asleep ? 0.45 : 1; g.fill(); g.globalAlpha = 1; g.lineWidth = 1 * u / px; g.strokeStyle = C.out; g.stroke(); }
   }
 

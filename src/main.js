@@ -25,6 +25,7 @@ import { createHeat } from './heat.js';
 import { tap } from './tap.js';
 import { createDelivery } from './delivery.js';
 import { buildLandmarks } from './landmarks.js';
+import { createHoney } from './honey.js';
 import { createCarjack } from './carjack.js';
 import { createRooms } from './rooms.js';
 import { createLife } from './life.js';
@@ -671,7 +672,7 @@ async function main() {
     audio.city(dt, mode === 'title' ? 0.45 : where.inside ? 0 : world.inShop(player.pos) ? 0.08 : 1, clock.hour); // the city is loud; indoors it is silent
     const policeAt = traffic.update(Math.min(dt, 0.05), player.pos, !where.inside || where.level === 0 || where.level === 2); world.dynamic = traffic.dynamic; traffic.call = !!audio.patrol(policeAt);
     if (traffic.struck) { const h = traffic.struck; traffic.struck = null; if (!busy && mode === 'play' && !carjack.mode && !talking) knocked(h); }
-    if (mode === 'play') { delivery.update(Math.min(dt, 0.05), performance.now() / 1000); carjack.update(Math.min(dt, 0.05)); }
+    if (mode === 'play') { delivery.update(Math.min(dt, 0.05), performance.now() / 1000); carjack.update(Math.min(dt, 0.05)); honey.update(Math.min(dt, 0.05), performance.now() / 1000); }
     if (mode === 'title' && photosOn) $('photos').style.setProperty('--n', clock.night.toFixed(2)); // the photographs darken with the real hour
     if (hurtWas && !(player.state.hurt > 0)) toast('The leg is fine again. You can run.'); hurtWas = player.state.hurt > 0;
     online?.update(Math.min(dt, 0.05));
@@ -847,6 +848,7 @@ async function main() {
   // ---- the delivery table in the vestibule, and the cars at the kerb
   const delivery = createDelivery({ scene, interior, nyu, rooms, people, player, vend, audio, toast, bark, tween, hold, release, choose, staged, heat, emit, where: { get inside() { return where.inside; }, get level() { return where.level; } }, groundAt: (x, z) => world.groundAt(x, z, 1.2), openDoor });
   delivery.reset();
+  const honey = createHoney({ interior, rooms, player, people, vend, audio, toast, bark, tween, hold, release, choose, staged, where: { get inside() { return where.inside; }, get level() { return where.level; } }, opts, save, emit, origin: nyu.centre }); // the one thing in the building that is not on any map
   const driveUi = which => { body.classList.toggle('driving', which === 'sit'); $('drive').hidden = which !== 'sit'; }; // the two buttons, only while you sit in it
   const wreckCard = (on, n) => { const el = $('wreck'); if (on) $('wreck-n').textContent = n > 1 ? `Car number ${n}. The lobby remembers all of them.` : 'You drove a stolen car through the front of 1307 L Street.'; el.classList.toggle('on', on); };
   const carjack = createCarjack({ cars, traffic, data, nyu, player, world, glass, panes, people, audio, toast, tween, hold, release, heat, ui: driveUi, card: wreckCard, repair, save, opts });
@@ -876,7 +878,7 @@ async function main() {
 
   const info = { traffic: traffic.count, cars: cars.count, buildings: buildings.stats, trees: trees.stats, lamps: ground.lamps.length, panes: panes.length };
   installDebug({ renderer, frame, player, heightAt, info });
-  Object.assign(window.toolkit, { photos: photoKit, landmarks, tourAt: (k, t) => { shot = k % TOUR.length; shotT = t; first = false; capEl.textContent = TOUR[shot].cap; }, tour: TOUR, delivery, carjack, traffic, cars, knocked, repair, innerK: () => inK, openMap: () => toggleMap(), real: v => { opts.real = v; }, isReal: () => opts.real, skip, dcHour, nyu, swipe, doorK: () => doorK, dpr: () => dpr, pace, life, audio, THREE, takeMattress, dropHeld: () => doDrop(), rooms, clock, gpa: () => rooms.gpa(), altAction, heat, confront, confronts: () => confronts, escorts: () => opts.escorts || 0, hitAnything, ban: () => banLeft, bark, nyuId: NYU_ID, camera, buildings, endDrop, toast, chatLine, fakeOnline: () => { online ||= { count: 1, say: t => chatLine(cleanLook(opts.look).name, t, true), update() {}, relook() {}, leave() {} }; $('chat-n').textContent = 1; }, press: id => ({ 't-use': doUse, 't-hit': doHit, 't-drop': doDrop, 't-jump': () => player.jump() })[id]?.(), glass, setTime, play, panes, interior, world, action, useLift, vend, people, talk, order, street, shop, drop: () => drop, state: () => mode });
+  Object.assign(window.toolkit, { honey, photos: photoKit, landmarks, tourAt: (k, t) => { shot = k % TOUR.length; shotT = t; first = false; capEl.textContent = TOUR[shot].cap; }, tour: TOUR, delivery, carjack, traffic, cars, knocked, repair, innerK: () => inK, openMap: () => toggleMap(), real: v => { opts.real = v; }, isReal: () => opts.real, skip, dcHour, nyu, swipe, doorK: () => doorK, dpr: () => dpr, pace, life, audio, THREE, takeMattress, dropHeld: () => doDrop(), rooms, clock, gpa: () => rooms.gpa(), altAction, heat, confront, confronts: () => confronts, escorts: () => opts.escorts || 0, hitAnything, ban: () => banLeft, bark, nyuId: NYU_ID, camera, buildings, endDrop, toast, chatLine, fakeOnline: () => { online ||= { count: 1, say: t => chatLine(cleanLook(opts.look).name, t, true), update() {}, relook() {}, leave() {} }; $('chat-n').textContent = 1; }, press: id => ({ 't-use': doUse, 't-hit': doHit, 't-drop': doDrop, 't-jump': () => player.jump() })[id]?.(), glass, setTime, play, panes, interior, world, action, useLift, vend, people, talk, order, street, shop, drop: () => drop, state: () => mode });
 
   let last = performance.now();
   renderer.setAnimationLoop(t => { const ms = t - last; frame(Math.min(0.1, ms / 1000)); last = t; if (mode === 'play' && ms < 250 && !document.hidden) pace(ms); }); // (a long gap is a tab coming back, not a slow frame)
