@@ -26,6 +26,17 @@
   #view { filter: contrast(1.06) saturate(1.1); }
   #ko { position: fixed; inset: 0; background: #050308; opacity: 0; pointer-events: none; transition: opacity .9s var(--ease); }
   .ko #ko { opacity: 1; transition-duration: .35s; }
+  /* the title's photographs: real pictures of the city, drifting slowly, one fading into the next, tinted toward the
+     game's own violet and darkened with the hour so that the world you step into afterwards is the same place */
+  #photos { position: fixed; inset: 0; overflow: hidden; background: #14091f; opacity: 0; visibility: hidden; pointer-events: none; transition: opacity 1.5s var(--ease), visibility 0s 1.5s; --n: 0; }
+  body[data-mode="title"].photo #photos { opacity: 1; visibility: visible; transition: opacity 1.2s var(--ease); }
+  .ph { position: absolute; inset: -5%; background-size: cover; background-position: center; opacity: 0; transition: opacity 2s ease-in-out; will-change: transform, opacity; filter: saturate(calc(.9 - .25 * var(--n))) contrast(1.05) brightness(calc(.95 - .5 * var(--n))); }
+  .ph.on { opacity: 1; }
+  #photos::before { content: ""; position: absolute; inset: 0; z-index: 1; background: #5b3fa0; mix-blend-mode: soft-light; opacity: calc(.34 + .3 * var(--n)); }
+  #photos::after { content: ""; position: absolute; inset: 0; z-index: 2; background: linear-gradient(180deg, rgb(26 12 48 / .42), rgb(26 12 48 / .08) 40%, rgb(20 9 31 / .2) 62%, rgb(20 9 31 / .72)); }
+  #cap-wrap { display: grid; gap: 4px; max-width: 62%; } #cap { transition: opacity .8s var(--ease); } #cap-by { font-size: 11px; letter-spacing: .03em; text-transform: none; opacity: .8; transition: opacity .8s var(--ease); }
+  @media (max-width: 600px) { #cap-wrap { max-width: 100%; } }
+  #cut { position: fixed; inset: 0; background: #14091f; opacity: 0; pointer-events: none; } body[data-mode="play"] #cut { opacity: 0 !important; } /* the dark between two places on the title's tour */
   /* the card after the crash: over the dark, one word and one line */
   #wreck { position: fixed; inset: 0; display: grid; place-content: center; justify-items: center; gap: 14px; padding: 24px; text-align: center; pointer-events: none; opacity: 0; transform: scale(1.06); transition: opacity .5s var(--ease), transform 1.6s var(--ease); }
   #wreck.on { opacity: 1; transform: none; } #wreck b { font-size: clamp(40px, 13vw, 96px); font-weight: 700; letter-spacing: .14em; color: #ff5a6e; text-shadow: 0 4px 18px rgb(0 0 0 / .6); } #wreck span { max-width: 30ch; font-size: 15px; line-height: 1.45; opacity: .85; }
@@ -295,6 +306,8 @@
 <body>
 <canvas id="view" tabindex="0"></canvas>
 <div id="vig" aria-hidden="true"></div>
+<div id="cut" aria-hidden="true"></div>
+<div id="photos" aria-hidden="true"><div class="ph"></div><div class="ph"></div></div>
 <div id="ko" aria-hidden="true"></div>
 <div id="wreck" aria-live="assertive"><b>EXPELLED</b><span id="wreck-n"></span></div>
 <div id="drive" hidden><button id="drive-go">Crash the building</button><button id="drive-out">Get out</button><p>Enter: crash · Esc: get out</p></div>
@@ -364,7 +377,7 @@
     </div>
   </div>
   <div class="load"><div class="track"><div id="bar"></div></div><div id="status">Loading</div></div>
-  <div class="foot"><span>Nine floors up · three down</span><span>© OpenStreetMap contributors · Not affiliated with New York University</span></div>
+  <div class="foot"><span id="cap-wrap"><span id="cap">1307 L Street NW · nine floors up, three down</span><small id="cap-by"></small></span><span>© OpenStreetMap contributors · Not affiliated with New York University</span></div>
 </main>
 
 <dialog id="menu" aria-labelledby="m-h">

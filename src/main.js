@@ -24,6 +24,7 @@ import { installDebug } from './debug.js';
 import { createHeat } from './heat.js';
 import { tap } from './tap.js';
 import { createDelivery } from './delivery.js';
+import { buildLandmarks } from './landmarks.js';
 import { createCarjack } from './carjack.js';
 import { createRooms } from './rooms.js';
 import { createLife } from './life.js';
@@ -114,11 +115,13 @@ async function main() {
     const clerk = makePerson({ top: '#0b5fa5', legs: '#23252c', skin: '#c98f66', hair: '#3b2a1e', style: 'short', hood: false }); clerk.pack.visible = false;
     clerk.group.position.set(shop.staff[0], 0, shop.staff[1]); pose(clerk, { phase: 0, amp: 0, t: 0 }); dominos.group.add(clerk.group);
   }
-  const cars = buildCars(data, (x, z) => rings.some(b => inside(b.rings, x, z)), [[nyu.front[0] - 3, nyu.front[1], nyu.front[0] + 3, nyu.front[1] + 12]], nyu.centre);
+  const landmarks = buildLandmarks({ data, field, heightAt }); scene.add(landmarks.group); // the generals in the circles, and the Mall to the south
+  const islands = ['Thomas Circle', 'Logan Circle', 'Scott Circle'].map(n => landmarks.spots[n]).filter(Boolean); // nothing parks on a statue's island, and through traffic goes under it
+  const cars = buildCars(data, (x, z) => rings.some(b => inside(b.rings, x, z)), [[nyu.front[0] - 3, nyu.front[1], nyu.front[0] + 3, nyu.front[1] + 12], ...islands.map(c => [c.x - 17, c.z - 17, c.x + 17, c.z + 17])], nyu.centre);
   scene.add(cars.mesh);
-  const world = createWorld({ heightAt, buildings, blockers: [...street.blockers, ...cars.blockers], interior, skipId: NYU_ID, shop, canopy: [nyu.front[0] - 1.9, nyu.front[1], nyu.front[0] + 1.9, nyu.front[1] + 1.1, 2.7, 2.8] });
+  const world = createWorld({ heightAt, buildings, blockers: [...street.blockers, ...cars.blockers, ...landmarks.blockers], interior, skipId: NYU_ID, shop, canopy: [nyu.front[0] - 1.9, nyu.front[1], nyu.front[0] + 1.9, nyu.front[1] + 1.1, 2.7, 2.8] });
   const player = createPlayer({ camera, dom: canvas, world, look: saved.look, keymap: () => opts.keys });
-  const traffic = buildTraffic(data, nyu.centre); scene.add(traffic.group);
+  const traffic = buildTraffic(data, nyu.centre); scene.add(traffic.group); traffic.tunnels = islands.map(c => [c.x, c.z, 15]);
   scene.add(player.rig);
   world.focus = player.pos;
   const audio = createAudio(); audio.on = opts.sound; audio.street = opts.street;
@@ -592,11 +595,45 @@ async function main() {
   // ---- title flyover, then a smooth hand-over to the player's camera
   let mode = 'title', blend = 0, orbit = 0.6;
   const flyPos = new THREE.Vector3(), flyQuat = new THREE.Quaternion(), look = new THREE.Vector3(nyu.centre[0], nyu.height * 0.5, nyu.centre[1] + 8);
+  // The title is a tour of the city, one place at a time: the camera drifts slowly round each, the picture fades to dark
+  // and comes up on the next, and the line at the bottom left says where you are. `a` is the angle the camera stands at,
+  // seen from the place (0 is due south of it, looking north), r how far back, h how high; each runs from its first value to its second.
+  const homeAt = new THREE.Vector3(nyu.centre[0], nyu.height * 0.5, nyu.centre[1] + 8), LM = landmarks.spots, TOUR = [{ cap: '1307 L Street NW · nine floors up, three down', dur: 15, at: homeAt, a: [-0.72, 0.5], r: [92, 78], h: [50, 38], up: 0 }];
+  if (LM['Thomas Circle']) TOUR.push({ cap: 'Thomas Circle · Maj. Gen. George H. Thomas, 1879', dur: 13, at: LM['Thomas Circle'], a: [0.95, 0.15], r: [36, 29], h: [6.5, 11], up: 7.4 });
+  TOUR.push({ cap: 'Washington Monument · 555 feet of marble, 1884', dur: 14, at: LM.Monument, a: [-0.55, 0.2], r: [250, 205], h: [12, 44], up: 80 });
+  if (LM['Logan Circle']) TOUR.push({ cap: 'Logan Circle · Gen. John A. Logan, 1901', dur: 13, at: LM['Logan Circle'], a: [-1.25, -0.45], r: [50, 38], h: [21, 11], up: 7 });
+  TOUR.push({ cap: 'National Museum of Natural History · the Mall, 1910', dur: 13, at: LM.Museum, a: [-0.5, 0.35], r: [175, 140], h: [14, 30], up: 17 });
+  let shot = 0, shotT = 0, first = true, photosOn = false, photoKit = null;
+  // ---- the photographs over the title. Real pictures of the same places, each drifting for a quarter of a minute and
+  // fading into the next. If they cannot be had (no connection), the tour above is the title instead.
+  const PHOTOS = [
+    { src: 'mon-air', cap: 'Washington Monument · 555 feet of marble, 1884', by: 'Photo: U.S. Air Force, public domain', pos: '32% 55%', from: [1.04, 1.5, 0.5], to: [1.15, -1.5, -1] },
+    { src: 'thomas', cap: 'Thomas Circle · two blocks from 1307 L Street', by: 'Photo: Carol M. Highsmith, Library of Congress', pos: '80% 64%', from: [1.16, -2, -1.5], to: [1.05, 1.5, 1] },
+    { src: 'logan-nw', cap: 'Logan Circle · the Victorian row', by: 'Photo: Carol M. Highsmith, Library of Congress', pos: '58% 50%', from: [1.04, -1.5, 0], to: [1.14, 1.5, -1] },
+    { src: 'mon-mall', cap: 'The National Mall at dusk', by: 'Photo: Kurt Kaiser, CC0', pos: '46% 42%', from: [1.15, 1.5, -1], to: [1.05, -1, 0.5] },
+    { src: 'logan', cap: 'Logan Circle · Gen. John A. Logan on horseback, 1901', by: 'Photo: Carol M. Highsmith, Library of Congress', pos: '38% 62%', from: [1.05, 1, 1.5], to: [1.16, -1.5, -1] },
+  ];
+  { const layers = [...$('photos').children], still = matchMedia('(prefers-reduced-motion: reduce)').matches, HOLD = 14000; let k = -1, top = 0, timer = 0, ready = new Set();
+    const load = i => new Promise(res => { const im = new Image(); im.onload = () => { ready.add(i); res(true); }; im.onerror = () => res(false); im.src = `assets/title/${PHOTOS[i].src}.jpg`; });
+    const tf = v => `scale(${v[0]}) translate(${v[1]}%, ${v[2]}%)`;
+    const show = i => { const P = PHOTOS[i], el = layers[top = 1 - top]; el.style.backgroundImage = `url(assets/title/${P.src}.jpg)`; el.style.backgroundPosition = P.pos; el.getAnimations().forEach(a => a.cancel());
+      if (!still) el.animate([{ transform: tf(P.from) }, { transform: tf(P.to) }], { duration: HOLD + 4500, easing: 'linear', fill: 'forwards' }); else el.style.transform = 'scale(1.06)';
+      el.classList.add('on'); layers[1 - top].classList.remove('on'); k = i;
+      capEl.style.opacity = $('cap-by').style.opacity = 0; setTimeout(() => { if (!photosOn) return; capEl.textContent = P.cap; $('cap-by').textContent = P.by; capEl.style.opacity = 1; $('cap-by').style.opacity = 0.8; }, 800); };
+    const next = async () => { timer = 0; if (mode !== 'title' || document.hidden) { timer = setTimeout(next, 1500); return; } let i = (k + 1) % PHOTOS.length; if (!ready.has(i) && !(await load(i))) i = [...ready][0] ?? 0; show(i); load((i + 1) % PHOTOS.length); timer = setTimeout(next, HOLD); }; // (each picture is fetched while the one before it is on screen)
+    load(0).then(ok => { if (!ok) return; photosOn = true; body.classList.add('photo'); next(); });
+    photoKit = { list: PHOTOS, get on() { return photosOn; }, get k() { return k; }, show: i => { clearTimeout(timer); return load(i).then(() => { show(i); }); } };
+  } const cutEl = $('cut'), capEl = $('cap'); capEl.textContent = TOUR[0].cap;
   const fly = dt => {
-    orbit += dt * 0.045;
-    const a = Math.sin(orbit) * 0.95, r = 84 + Math.cos(orbit * 0.7) * 10; // sweeps back and forth across the street front, above the roofs opposite
-    camera.position.set(look.x + Math.sin(a) * r, 44 + Math.sin(orbit * 0.5) * 7, look.z + Math.cos(a) * r);
+    shotT += dt; let S = TOUR[shot];
+    if (shotT >= S.dur) { shot = (shot + 1) % TOUR.length; shotT = 0; S = TOUR[shot]; capEl.textContent = S.cap; }
+    const u = shotT / S.dur, mix = v => v[0] + (v[1] - v[0]) * u, a = mix(S.a), r = mix(S.r), cy = S.at === homeAt ? 0 : S.at.y;
+    look.set(S.at.x, S.at === homeAt ? homeAt.y : cy + S.up, S.at.z); camera.position.set(look.x + Math.sin(a) * r, cy + mix(S.h), look.z + Math.cos(a) * r);
+    // on a wide screen the menu is in the middle, so the thing itself stands to the right of it; on a tall one it stands above, in the top of the picture
+    if (S.at !== homeAt) { const wide = camera.aspect > 1.1, k = wide ? 0.2 * r : 0; look.x -= Math.cos(a) * k; look.z += Math.sin(a) * k; if (!wide) look.y -= r * 0.2; }
     camera.lookAt(look);
+    if (photosOn) { shot = 0; if (shotT > S.dur - 1.5) shotT = 2; cutEl.style.opacity = 0; if (camera.fov !== 50) { camera.fov = 50; camera.updateProjectionMatrix(); } return; } // behind the photographs the camera just keeps circling the building, ready for the moment you press Play
+    const dark = shotT < 1.1 ? 1 - shotT / 1.1 : shotT > S.dur - 0.8 ? (shotT - (S.dur - 0.8)) / 0.8 : 0; cutEl.style.opacity = first && shotT < 1.1 ? 0 : ease(dark); if (shot) first = false; capEl.style.opacity = 1 - ease(dark); // (the very first picture is not faded up: the loading screen has just done that)
     if (camera.fov !== 50) { camera.fov = 50; camera.updateProjectionMatrix(); }
   };
   const frame = dt => {
@@ -630,6 +667,7 @@ async function main() {
     const policeAt = traffic.update(Math.min(dt, 0.05), player.pos, !where.inside || where.level === 0 || where.level === 2); world.dynamic = traffic.dynamic; traffic.call = !!audio.patrol(policeAt);
     if (traffic.struck) { const h = traffic.struck; traffic.struck = null; if (!busy && mode === 'play' && !carjack.mode && !talking) knocked(h); }
     if (mode === 'play') { delivery.update(Math.min(dt, 0.05), performance.now() / 1000); carjack.update(Math.min(dt, 0.05)); }
+    if (mode === 'title' && photosOn) $('photos').style.setProperty('--n', clock.night.toFixed(2)); // the photographs darken with the real hour
     if (hurtWas && !(player.state.hurt > 0)) toast('The leg is fine again. You can run.'); hurtWas = player.state.hurt > 0;
     online?.update(Math.min(dt, 0.05));
     glass.update(Math.min(dt, 0.05));
@@ -645,7 +683,7 @@ async function main() {
   const lock = () => { if (!coarse) canvas.requestPointerLock?.()?.catch?.(() => {}); };
   const play = () => {
     audio.unlock(); audio.tick(660);
-    if (mode === 'title') { flyPos.copy(camera.position); flyQuat.copy(camera.quaternion); blend = 0; mode = 'play'; life?.sync(); } // the hours that went by behind the title screen were not school hours
+    if (mode === 'title') { if (shot) { shot = 0; shotT = 3; fly(0); } cutEl.style.opacity = 0; flyPos.copy(camera.position); flyQuat.copy(camera.quaternion); blend = 0; mode = 'play'; life?.sync(); } // (from wherever the tour had got to, the game begins above the building) // the hours that went by behind the title screen were not school hours
     player.state.active = true; body.dataset.mode = 'play';
     if (menu.open) menu.close();
     if (custom.open) custom.close(); // Play pressed with the character editor still up: it does not follow you into the game
@@ -833,7 +871,7 @@ async function main() {
 
   const info = { traffic: traffic.count, cars: cars.count, buildings: buildings.stats, trees: trees.stats, lamps: ground.lamps.length, panes: panes.length };
   installDebug({ renderer, frame, player, heightAt, info });
-  Object.assign(window.toolkit, { delivery, carjack, traffic, cars, knocked, repair, innerK: () => inK, openMap: () => toggleMap(), real: v => { opts.real = v; }, isReal: () => opts.real, skip, dcHour, nyu, swipe, doorK: () => doorK, dpr: () => dpr, pace, life, audio, THREE, takeMattress, dropHeld: () => doDrop(), rooms, clock, gpa: () => rooms.gpa(), altAction, heat, confront, confronts: () => confronts, escorts: () => opts.escorts || 0, hitAnything, ban: () => banLeft, bark, nyuId: NYU_ID, camera, buildings, endDrop, toast, chatLine, fakeOnline: () => { online ||= { count: 1, say: t => chatLine(cleanLook(opts.look).name, t, true), update() {}, relook() {}, leave() {} }; $('chat-n').textContent = 1; }, press: id => ({ 't-use': doUse, 't-hit': doHit, 't-drop': doDrop, 't-jump': () => player.jump() })[id]?.(), glass, setTime, play, panes, interior, world, action, useLift, vend, people, talk, order, street, shop, drop: () => drop, state: () => mode });
+  Object.assign(window.toolkit, { photos: photoKit, landmarks, tourAt: (k, t) => { shot = k % TOUR.length; shotT = t; first = false; capEl.textContent = TOUR[shot].cap; }, tour: TOUR, delivery, carjack, traffic, cars, knocked, repair, innerK: () => inK, openMap: () => toggleMap(), real: v => { opts.real = v; }, isReal: () => opts.real, skip, dcHour, nyu, swipe, doorK: () => doorK, dpr: () => dpr, pace, life, audio, THREE, takeMattress, dropHeld: () => doDrop(), rooms, clock, gpa: () => rooms.gpa(), altAction, heat, confront, confronts: () => confronts, escorts: () => opts.escorts || 0, hitAnything, ban: () => banLeft, bark, nyuId: NYU_ID, camera, buildings, endDrop, toast, chatLine, fakeOnline: () => { online ||= { count: 1, say: t => chatLine(cleanLook(opts.look).name, t, true), update() {}, relook() {}, leave() {} }; $('chat-n').textContent = 1; }, press: id => ({ 't-use': doUse, 't-hit': doHit, 't-drop': doDrop, 't-jump': () => player.jump() })[id]?.(), glass, setTime, play, panes, interior, world, action, useLift, vend, people, talk, order, street, shop, drop: () => drop, state: () => mode });
 
   let last = performance.now();
   renderer.setAnimationLoop(t => { const ms = t - last; frame(Math.min(0.1, ms / 1000)); last = t; if (mode === 'play' && ms < 250 && !document.hidden) pace(ms); }); // (a long gap is a tab coming back, not a slow frame)

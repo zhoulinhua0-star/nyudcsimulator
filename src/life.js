@@ -98,7 +98,7 @@ export function createLife({ scene, data, people, player, interior, origin, fron
   }
 
   // ---- the Metro: a sign on L Street, the squares it goes to, and the ride home
-  const centre = name => { const a = data.areas.find(k => k.name === name); if (!a) return null; const r = a.rings[0]; let x = 0, z = 0, n = 0; for (let i = 0; i + 1 < r.length; i += 2) { x += r[i]; z += r[i + 1]; n++; } x /= n; z /= n; for (let k = 0; k < 40 && isBuilding(x, z); k++) { x += Math.cos(k * 2.4) * (1 + k * 0.6); z += Math.sin(k * 2.4) * (1 + k * 0.6); } return isBuilding(x, z) ? null : { name, x, z }; };
+  const centre = name => { const a = data.areas.find(k => k.name === name); if (!a) return null; const r = a.rings[0]; let x = 0, z = 0, n = 0; for (let i = 0; i + 1 < r.length; i += 2) { x += r[i]; z += r[i + 1]; n++; } x /= n; z /= n; if (/Circle$/.test(name)) z += 11; /* a circle has a general on a horse in the middle of it: you come up at the edge of his lawn, in front of him */ for (let k = 0; k < 40 && isBuilding(x, z); k++) { x += Math.cos(k * 2.4) * (1 + k * 0.6); z += Math.sin(k * 2.4) * (1 + k * 0.6); } return isBuilding(x, z) ? null : { name, x, z }; };
   const sign = { x: front[0] - 13, z: front[1] + 1.3 }; // west of the door, clear of the scooters
   { const g = new THREE.BoxGeometry(0.34, 2.7, 0.34).translate(sign.x, 1.35, sign.z).toNonIndexed(); g.deleteAttribute('uv'); const m = new THREE.Mesh(paint(g, '#4a3626'), solidMaterial()); m.layers.set(NO_CAST); scene.add(m);
     const t = new THREE.BoxGeometry(0.36, 0.42, 0.36).translate(sign.x, 2.45, sign.z).toNonIndexed(); t.deleteAttribute('uv'); const top = new THREE.Mesh(paint(t, '#f4f3ef'), solidMaterial()); top.layers.set(NO_CAST); scene.add(top); }

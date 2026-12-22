@@ -29,7 +29,7 @@ export function buildTraffic(data, centre) {
   };
   cars.forEach(place);
   return {
-    group, count: cars.length, dynamic: [], call: false, hits: true, struck: null, grace: 0, cars, // hits: whether a car can hit the player at all; struck: the hit that has just happened, for main.js to act on
+    group, count: cars.length, dynamic: [], call: false, hits: true, struck: null, grace: 0, tunnels: [], cars, // hits: whether a car can hit the player at all; struck: the hit that has just happened, for main.js to act on
     // move every car inside a box somewhere else along its own street (the road is being cleared for a stunt)
     clear(x0, z0, x1, z1) { for (const c of cars) if (c.x > x0 && c.x < x1 && c.z > z0 && c.z < z1) { c.s = (c.s + c.lane.len * 0.5) % c.lane.len; c.v = 0; c.wait = 6; place(c); } }, // call: the police car is answering one (lights on, and it speeds up)
     update(dt, p, visible) {
@@ -41,13 +41,14 @@ export function buildTraffic(data, centre) {
         if (ahead && ahead.s - c.s < Math.max(11, c.v * c.v / 17 + 6)) want = Math.min(want, Math.max(0, ahead.v - 1) * (ahead.s - c.s > 6.5 ? 1 : 0));
         // someone is in the road: the driver sees them, takes a moment to react, and brakes as hard as a car can. Step out
         // close in front of one that is moving and it cannot stop in time: it hits you (once; then it waits, shaken).
-        const seen = p.y < 2 && fwd > -1 && (this.hits ? fwd < 5 + c.v * 1.3 && side < 1.9 : fwd < 9 + c.v * 1.7 && side < 3.4); // (with hits off they also give way to anyone about to step off the kerb) c.react = seen ? (c.react ?? 0) + dt : 0; c.wait = Math.max(0, (c.wait || 0) - dt);
+        const seen = !(c.under > 0.5) && p.y < 2 && fwd > -1 && (this.hits ? fwd < 5 + c.v * 1.3 && side < 1.9 : fwd < 9 + c.v * 1.7 && side < 3.4); // (with hits off they also give way to anyone about to step off the kerb) c.react = seen ? (c.react ?? 0) + dt : 0; c.wait = Math.max(0, (c.wait || 0) - dt);
         if ((seen && c.react > (this.hits ? 0.32 : 0)) || c.wait > 0) want = 0; // (with hits off, every driver is perfect: they see you at once and always stop)
-        if (this.hits && !(this.grace > 0) && p.y < 1.6 && c.v > 2.2 && !c.wait && fwd > -2.3 && fwd < 2.95 && side < 1.4) { this.struck = { ux: c.ux, uz: c.uz, v: c.v }; c.v = 0; c.wait = 3.2; }
+        if (this.hits && !(this.grace > 0) && !(c.under > 0.5) && p.y < 1.6 && c.v > 2.2 && !c.wait && fwd > -2.3 && fwd < 2.95 && side < 1.4) { this.struck = { ux: c.ux, uz: c.uz, v: c.v }; c.v = 0; c.wait = 3.2; }
         c.v += Math.max((this.hits ? -8.5 : -11) * dt, Math.min(want - c.v, 2.6 * dt)); c.v = Math.max(0, c.v);
         c.s += c.v * dt; if (c.s > L.len) { c.s = 0; c.v = c.top * 0.7; }
-        place(c); m.makeRotationY(c.yaw).setPosition(c.x, 0, c.z); mesh.setMatrixAt(i, m);
-        if (Math.abs(dx) < 14 && Math.abs(dz) < 14) { const hx = Math.abs(c.ux) * 0.9 + Math.abs(c.uz) * 2.2 + 0, hz = Math.abs(c.uz) * 0.9 + Math.abs(c.ux) * 2.2; this.dynamic.push([c.x - Math.abs(c.ux) * 2.2 - Math.abs(c.uz) * 0.9, c.z - Math.abs(c.uz) * 2.2 - Math.abs(c.ux) * 0.9, c.x + Math.abs(c.ux) * 2.2 + Math.abs(c.uz) * 0.9, c.z + Math.abs(c.uz) * 2.2 + Math.abs(c.ux) * 0.9]); }
+        place(c); let under = 0; for (const t of this.tunnels) { const d = Math.hypot(c.x - t[0], c.z - t[1]); if (d < t[2]) under = Math.max(under, Math.min(6, (t[2] - d) * 1.3)); } // through a circle, the road dips under the statue's island, as Massachusetts Avenue does at Thomas Circle
+        c.under = under; m.makeRotationY(c.yaw).setPosition(c.x, -under, c.z); mesh.setMatrixAt(i, m);
+        if (Math.abs(dx) < 14 && Math.abs(dz) < 14 && under < 1) { const hx = Math.abs(c.ux) * 0.9 + Math.abs(c.uz) * 2.2 + 0, hz = Math.abs(c.uz) * 0.9 + Math.abs(c.ux) * 2.2; this.dynamic.push([c.x - Math.abs(c.ux) * 2.2 - Math.abs(c.uz) * 0.9, c.z - Math.abs(c.uz) * 2.2 - Math.abs(c.ux) * 0.9, c.x + Math.abs(c.ux) * 2.2 + Math.abs(c.uz) * 0.9, c.z + Math.abs(c.uz) * 2.2 + Math.abs(c.ux) * 0.9]); }
       });
       mesh.instanceMatrix.needsUpdate = true;
       if (!police) return Infinity;

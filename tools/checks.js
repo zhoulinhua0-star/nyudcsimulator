@@ -1091,7 +1091,7 @@ check('happen', 'on every floor two things to do turn up by themselves, on open 
     if (R_().live.length < 2) { bad.push(`floor ${i}: only ${R_().live.length} turned up`); continue; }
     for (const h of [...R_().live]) { const s = h.spot, y = I.Y(i); if (h.level !== i) bad.push(`floor ${i}: one is on floor ${h.level}`); if (I.solid(ox + s.x, y + 0.9, oz + s.z, y)) bad.push(`floor ${i}: ${h.kind.id} is inside something`);
       if (Math.abs(s.x) > I.plan.XI || Math.abs(s.z) > I.plan.ZN) bad.push(`floor ${i}: ${h.kind.id} is outside the building`); if (I.plan.welled(i) && Math.hypot(s.x - I.plan.WELL.x, s.z - I.plan.WELL.z) < 2.5) bad.push(`floor ${i}: ${h.kind.id} is in the stairwell`);
-      T().player.go(ox + s.x, oz + s.z, y + 0.1); T().step(4); const a = T().action(); if (!a || a[0] !== h.kind.label) bad.push(`floor ${i}: at the ${h.kind.id}, Use says "${a && a[0]}"`); }
+      T().player.go(ox + s.x, oz + s.z, y + 0.1); T().step(4); const a = T().action(); if (!a || (a[0] !== h.kind.label && !/^(Talk to|Wake) /.test(a[0]))) bad.push(`floor ${i}: at the ${h.kind.id}, Use says "${a && a[0]}"`); } // (someone who has wandered over to it comes first: you talk to people before you pick things up)
   }
   R_().happenings = false; street();
   return !bad.length || bad.slice(0, 5).join('; ');
