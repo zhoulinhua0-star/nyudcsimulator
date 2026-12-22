@@ -394,7 +394,7 @@ async function main() {
   const staged = async (p, fn, rows = 4) => {
     if (busy) return null;
     stagedNow = true; endBark(); setRows(rows); hold(); document.exitPointerLock?.(); talking = true;
-    if (p) { p.talking = true; people.face(p, player.pos); const aim = Math.atan2(-(p.g.position.x + nyu.centre[0] - player.pos.x), -(p.g.position.z + nyu.centre[1] - player.pos.z)), from = player.state.camYaw, view = aim + 0.42, pitch0 = player.state.camPitch;
+    if (p) { talkWho = p; talkSpot = null; p.talking = true; people.face(p, player.pos); const aim = Math.atan2(-(p.g.position.x + nyu.centre[0] - player.pos.x), -(p.g.position.z + nyu.centre[1] - player.pos.z)), from = player.state.camYaw, view = aim + 0.42, pitch0 = player.state.camPitch;
       player.state.yaw = aim; tween(0.7, t => { player.state.camYaw = from + Math.atan2(Math.sin(view - from), Math.cos(view - from)) * t; player.state.camPitch = pitch0 + (-0.16 - pitch0) * t; }); }
     body.classList.add('talking'); subLine.textContent = ''; subWho.textContent = ''; await tween(0.45, () => {});
     try { return await fn(); } finally { stagedNow = false; body.classList.remove('talking'); optsEl.classList.remove('on'); if (p) p.talking = false; talking = false; release(); }
@@ -402,7 +402,7 @@ async function main() {
   async function talk(p, script) { // script: for tests, the option numbers to pick
     if (busy) return;
     endBark(); setRows(4); people.wake(p); emit('talk', p);
-    hold(); document.exitPointerLock?.(); p.talking = true; talking = true; people.face(p, player.pos);
+    hold(); document.exitPointerLock?.(); p.talking = true; talking = true; talkWho = p; talkSpot = null; people.face(p, player.pos);
     const aim = Math.atan2(-(p.g.position.x + nyu.centre[0] - player.pos.x), -(p.g.position.z + nyu.centre[1] - player.pos.z)), from = player.state.camYaw;
     const view = aim + 0.42, pitch0 = player.state.camPitch; // over the shoulder, a little from above, so both of you are in frame
     player.state.yaw = aim; tween(0.7, t => { player.state.camYaw = from + Math.atan2(Math.sin(view - from), Math.cos(view - from)) * t; player.state.camPitch = pitch0 + (-0.2 - pitch0) * t; });
@@ -510,9 +510,27 @@ async function main() {
     if (o.item) toast(`You have ${o.item[2]}. ${document.body.classList.contains('touch') ? 'Tap it to eat' : 'Press Q to eat'}.`);
     return heard;
   }
+  // ---- the conversation camera. The walking camera hangs behind you on a boom, and in a tight corner (a desk, a wall at
+  // your back) the boom has nowhere to go: it ends up looking past whoever you are talking to, at a wall. So a conversation
+  // has its own camera: a place over your shoulder from which their face can actually be seen, found by trying a few and
+  // keeping the first with a clear line to it; if there is none, your own eyes, looking straight at them. They sit a little
+  // to the left on a wide screen (the choices are on the right) and in the upper half on a tall one (the choices are below).
+  let talkWho = null, talkSpot = null; const tcP = new THREE.Vector3(), tcL = new THREE.Vector3(), tcQ = new THREE.Quaternion(), tcM = new THREE.Matrix4(), tcUp = new THREE.Vector3(0, 1, 0), tcA = new THREE.Vector3(), tcB = new THREE.Vector3();
+  const clearLine = (a, b) => { for (let k = 0; k <= 8; k++) { const t = k / 8; if (world.solid(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, a.z + (b.z - a.z) * t)) return false; } return true; };
+  const talkFrame = () => {
+    const p = talkWho; if (!p) return false; const hx = p.g.position.x + nyu.centre[0], hz = p.g.position.z + nyu.centre[1], hy = p.g.position.y + (p.seated || p.wheelchair ? 1.2 : p.asleep ? 0.5 : 1.56), ex = player.pos.x, ez = player.pos.z, ey = player.pos.y + 1.5;
+    let dx = hx - ex, dz = hz - ez; const d = Math.hypot(dx, dz) || 1; dx /= d; dz /= d; const rx = -dz, rz = dx; tcB.set(hx, hy, hz);
+    if (!talkSpot) { // chosen once, when the conversation starts, so the picture does not jump about while you talk
+      for (const [back, side, up] of camera.aspect > 1.1 ? [[1.25, 0.8, 0.28], [1.25, -0.8, 0.28], [0.75, 0.62, 0.2], [0.75, -0.62, 0.2], [0.4, 0.42, 0.12], [0.4, -0.42, 0.12]] : [[0.55, 0.95, 0.2], [0.55, -0.95, 0.2], [0.95, 1.0, 0.28], [0.95, -1.0, 0.28], [0.3, 0.6, 0.12], [0.3, -0.6, 0.12], [0.4, 0.42, 0.12], [0.4, -0.42, 0.12]]) { /* (on a tall screen there is no room for your whole back: the camera stands further out to the side) */ tcA.set(ex - dx * back + rx * side, ey + up, ez - dz * back + rz * side); if (!world.solid(tcA.x, tcA.y, tcA.z) && clearLine(tcA, tcB)) { talkSpot = [back, side, up]; break; } }
+      talkSpot ||= [-0.12, 0, 0.1]; }
+    const [back, side, up] = talkSpot, wide = camera.aspect > 1.1; tcP.set(ex - dx * back + rx * side, ey + up, ez - dz * back + rz * side);
+    const far = tcP.distanceTo(tcB), off = wide ? 0.16 * far : 0; tcL.set(hx + rx * off, hy - (wide ? 0.08 : 0.2) * far, hz + rz * off); // look a little to their right (wide) or below them (tall): that is what moves them left, or up, in the picture
+    tcM.lookAt(tcP, tcL, tcUp); tcQ.setFromRotationMatrix(tcM); return true;
+  };
   const talkCamera = dt => { // a slow push-in while you talk
     talkMix += ((talking ? 1 : 0) - talkMix) * (1 - Math.exp(-dt * 2.2));
     if (talkMix > 0.004) { camera.fov = (camera.aspect < 1 ? 74 : 56) - (camera.aspect < 1 ? 5 : 10) * ease(Math.min(1, talkMix)); camera.updateProjectionMatrix(); }
+    if (talkMix > 0.004 && talkFrame()) { const e = ease(Math.min(1, talkMix * 1.15)); camera.position.lerp(tcP, e); camera.quaternion.slerp(tcQ, e); player.rig.visible = camera.position.distanceTo(tcA.set(player.pos.x, player.pos.y + 1.4, player.pos.z)) > 0.75 && !player.state.hidden; } else if (!talking) { talkWho = null; talkSpot = null; }
   };
   const camAt = new THREE.Vector3(), camQ = new THREE.Quaternion(), camM = new THREE.Matrix4();
   const liftCamera = dt => { // third person inside the car: the view from the back corner, eased in and out
