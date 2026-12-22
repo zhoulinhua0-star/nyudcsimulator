@@ -77,7 +77,7 @@ async function main() {
   const pace = ms => { // called once a real frame with how long it took; changes resolution only after a steady run either way
     if (ms > 26) { slowFor += ms; fastFor = 0; } else if (ms < 14) { fastFor += ms; slowFor = 0; } else { slowFor = Math.max(0, slowFor - ms); fastFor = Math.max(0, fastFor - ms); }
     const to = slowFor > 1500 ? Math.max(dprMin, dpr - 0.25) : fastFor > 6000 ? Math.min(dprMax, dpr + 0.25) : dpr;
-    if (to !== dpr || slowFor > 1500 || fastFor > 6000) { slowFor = fastFor = 0; if (to !== dpr) { dpr = to; renderer.setPixelRatio(dpr); renderer.setSize(innerWidth || 1280, innerHeight || 800); } }
+    if (to !== dpr || slowFor > 1500 || fastFor > 6000) { slowFor = fastFor = 0; if (to !== dpr) { dpr = to; renderer.setPixelRatio(dpr); renderer.setSize(canvas.clientWidth || innerWidth || 1280, canvas.clientHeight || innerHeight || 800, false); } }
   };
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(56, 1, 0.12, 9000);
   camera.layers.enable(1);
@@ -125,7 +125,7 @@ async function main() {
   // ---- HUD
   let toastAt = 0, toastFor = 3200;
   const toast = text => { $('toast').textContent = text; $('toast').classList.add('on'); toastAt = performance.now(); toastFor = Math.max(3200, text.length * 55); }; // a long one (a painting's label) stays long enough to read
-  const glass = createGlass({ scene, panes, player, audio, world, interior, onBreak: (g, n) => { $('stat-glass').textContent = n; $('stats').classList.add('on'); toast(n === 1 ? `First window down at ${g.place}.` : `${n} windows. ${g.place} will remember this.`); glassSeen(); } });
+  const glass = createGlass({ scene, panes, player, audio, world, interior, onBreak: (g, n) => { $('stat-glass').textContent = n; $('stats').classList.add('on'); toast(n === 1 ? `First window down at ${g.place}.` : `${n} windows. The maintenance group will be aware of this, and Mr. Charles Anderson will fix you good 😆`); glassSeen(); } });
 
   world.crash = (pos, z0) => glass.crash(pos, z0); world.slot = (pos, want) => glass.slot(pos, want);
   // ---- things to do with E: the front door, the elevators, mattresses
@@ -147,8 +147,8 @@ async function main() {
     if (bike) return ['Ride the bike', () => { street.mount(bike, player); audio.bell(); toast(document.body.classList.contains('touch') ? 'Push the stick to pedal, all the way to go faster. Hit rings the bell, Use gets off.' : 'W to pedal, Shift to go faster, F rings the bell, E gets off.'); }, false, 'Ride'];
     if (shop && world.inShop(player.pos) && Math.hypot(player.pos.x - shop.till[0], player.pos.z - shop.till[1]) < 1.7) return ['Order at the counter', () => order(), false, 'Order'];
     // someone you have walked straight up to comes before anything else that happens to be there: an elevator, a door to knock on, a notice board
-    const face = where.inside && people.near(player.pos, where.level);
-    if (face) { const dx = face.g.position.x + nyu.centre[0] - player.pos.x, dz = face.g.position.z + nyu.centre[1] - player.pos.z, d = Math.hypot(dx, dz); if (d < 1.3 && (d < 0.5 || (dx * player.fwd.x + dz * player.fwd.z) / d > 0.3) && !(face.asleep && held)) return face.asleep ? [`Wake ${face.name}`, () => talk(face), false, 'Wake'] : [`Talk to ${face.name}`, () => talk(face), false, 'Talk']; }
+    const face = where.inside && people.ahead(player.pos, player.fwd, where.level);
+    if (face && !(face.asleep && held)) return face.asleep ? [`Wake ${face.name}`, () => talk(face), false, 'Wake'] : [`Talk to ${face.name}`, () => talk(face), false, 'Talk'];
     if (interior.atLift(player.pos)) return ['Take the elevator', openLift, false, 'Elevator'];
     const who = where.inside && people.near(player.pos, where.level), sp = !held && rooms ? rooms.near(player.pos, where) : null;
     const dWho = who ? Math.hypot(who.g.position.x + nyu.centre[0] - player.pos.x, who.g.position.z + nyu.centre[1] - player.pos.z) : 9;
@@ -561,10 +561,17 @@ async function main() {
   };
 
   const resize = () => {
-    const w = innerWidth || 1280, h = innerHeight || 800;
-    renderer.setSize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix();
+    const w = canvas.clientWidth || innerWidth || 1280, h = canvas.clientHeight || innerHeight || 800; // the size the picture really has on screen (the stylesheet pins it to the whole visible page), not a window height a phone may report late
+    renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix();
   };
-  addEventListener('resize', resize); resize();
+  // a phone changes the visible page without always saying so (toolbars slide away, a keyboard comes and goes, the device turns), and may leave the page scrolled: follow every sign of it, and put the page back at the top
+  const home = () => { const el = document.activeElement; if (el && /^(INPUT|TEXTAREA)$/.test(el.tagName)) return; if (scrollX || scrollY) scrollTo(0, 0); if (document.documentElement.scrollTop) document.documentElement.scrollTop = 0; if (document.body.scrollTop) document.body.scrollTop = 0; };
+  const refit = () => { home(); resize(); };
+  addEventListener('resize', refit); addEventListener('orientationchange', () => { refit(); setTimeout(refit, 350); }); addEventListener('pageshow', refit); addEventListener('scroll', home, { passive: true });
+  if (window.visualViewport) { visualViewport.addEventListener('resize', refit); visualViewport.addEventListener('scroll', home); }
+  if (window.ResizeObserver) new ResizeObserver(resize).observe(canvas);
+  addEventListener('focusout', () => setTimeout(refit, 60)); // the keyboard has gone: iOS does not scroll the page back by itself
+  resize();
 
   // ---- title flyover, then a smooth hand-over to the player's camera
   let mode = 'title', blend = 0, orbit = 0.6;
@@ -610,7 +617,7 @@ async function main() {
     sky.update(camera.position); trees.update(camera.position);
     shadows.update(mode === 'title' ? look : player.pos);
     place(performance.now());
-    if (mode === 'play' && opts.mini) minimap.draw(player.pos, player.state.camYaw, player.state.yaw, performance.now(), life.mark);
+    if (mode === 'play' && opts.mini) minimap.draw(player.pos, player.state.camYaw, player.state.yaw, performance.now(), life.mark, where);
     renderer.render(scene, camera);
   };
 
@@ -719,12 +726,22 @@ async function main() {
   const tabs = [...document.querySelectorAll('#menu .tabs button')]; // Settings' own tabs only: the phone has a row of tabs too, and a press on one of those is not a request to show a Settings panel that does not exist
   const showTab = name => { stopRebind(); tabs.forEach(b => b.setAttribute('aria-selected', b.dataset.tab === name)); document.querySelectorAll('#menu section').forEach(s => { s.hidden = s.dataset.panel !== name; }); };
   tabs.forEach(b => b.addEventListener('click', () => { audio.tick(); showTab(b.dataset.tab); }));
-  const minimap = createMinimap({ data, field, nyuId: NYU_ID, shopId: DOMINOS_ID }), mapDlg = $('map');
+  const minimap = createMinimap({ data, field, nyuId: NYU_ID, shopId: DOMINOS_ID, interior, people, rooms, origin: nyu.centre, floors: label }), mapDlg = $('map');
+  fetch(`data/${encodeURIComponent(data.name)}-map.json`).then(r => (r.ok ? r.json() : null)).then(j => minimap.setLabels(j)).catch(() => {}); // street names and the Metro: the map works without them
+  // the full map shows the city or any one floor: it opens on where you are, and the chips leaf through the rest
+  let mapView = 'city';
+  const ORD = n => `${n}${n === 1 ? 'st' : n === 2 ? 'nd' : n === 3 ? 'rd' : 'th'}`;
+  const showMap = v => { mapView = v; for (const b of $('map-floors').children) b.setAttribute('aria-pressed', b.dataset.v === String(v));
+    $('map-h').textContent = v === 'city' ? 'Downtown DC' : `${v < 0 ? `Basement ${-v}` : `${ORD(v + 1)} floor`} · ${FLOOR_LIST.find(f => f.i === v).about}`;
+    $('map-note').textContent = v === 'city' ? "Your building is violet, the Domino's blue. North is up." : 'Yellow dots are professors, blue are staff, white are students. Violet diamonds are things to do.';
+    minimap.drawFull(player.pos, player.state.yaw, v, where); };
+  $('map-floors').innerHTML = `<button data-v="city">City</button>` + [...FLOOR_LIST].reverse().map(f => `<button data-v="${f.i}">${f.label}</button>`).join('');
+  for (const b of $('map-floors').children) tap(b, () => { audio.tick(); showMap(b.dataset.v === 'city' ? 'city' : +b.dataset.v); });
   let mapOpen = false;
   const toggleMap = () => {
     if (mapDlg.open) return mapDlg.close();
     if (busy) return;
-    hold(); document.exitPointerLock?.(); mapOpen = true; mapAt = performance.now(); mapDlg.showModal(); minimap.drawFull(player.pos, player.state.yaw); audio.tick();
+    hold(); document.exitPointerLock?.(); mapOpen = true; mapAt = performance.now(); mapDlg.showModal(); showMap(where.inside ? where.level : 'city'); audio.tick();
   };
   mapDlg.addEventListener('close', () => { if (mapOpen) { mapOpen = false; release(); } });
   mapDlg.addEventListener('click', e => { if (e.target === mapDlg && performance.now() - mapAt > 400) mapDlg.close(); });
@@ -781,7 +798,7 @@ async function main() {
 
   const info = { traffic: traffic.count, cars: cars.count, buildings: buildings.stats, trees: trees.stats, lamps: ground.lamps.length, panes: panes.length };
   installDebug({ renderer, frame, player, heightAt, info });
-  Object.assign(window.toolkit, { real: v => { opts.real = v; }, isReal: () => opts.real, skip, dcHour, nyu, swipe, doorK: () => doorK, dpr: () => dpr, pace, life, audio, THREE, takeMattress, dropHeld: () => doDrop(), rooms, clock, gpa: () => rooms.gpa(), altAction, heat, confront, confronts: () => confronts, escorts: () => opts.escorts || 0, hitAnything, ban: () => banLeft, bark, nyuId: NYU_ID, camera, buildings, endDrop, toast, chatLine, fakeOnline: () => { online ||= { count: 1, say: t => chatLine(cleanLook(opts.look).name, t, true), update() {}, relook() {}, leave() {} }; $('chat-n').textContent = 1; }, press: id => ({ 't-use': doUse, 't-hit': doHit, 't-drop': doDrop, 't-jump': () => player.jump() })[id]?.(), glass, setTime, play, panes, interior, world, action, useLift, vend, people, talk, order, street, shop, drop: () => drop, state: () => mode });
+  Object.assign(window.toolkit, { openMap: () => toggleMap(), real: v => { opts.real = v; }, isReal: () => opts.real, skip, dcHour, nyu, swipe, doorK: () => doorK, dpr: () => dpr, pace, life, audio, THREE, takeMattress, dropHeld: () => doDrop(), rooms, clock, gpa: () => rooms.gpa(), altAction, heat, confront, confronts: () => confronts, escorts: () => opts.escorts || 0, hitAnything, ban: () => banLeft, bark, nyuId: NYU_ID, camera, buildings, endDrop, toast, chatLine, fakeOnline: () => { online ||= { count: 1, say: t => chatLine(cleanLook(opts.look).name, t, true), update() {}, relook() {}, leave() {} }; $('chat-n').textContent = 1; }, press: id => ({ 't-use': doUse, 't-hit': doHit, 't-drop': doDrop, 't-jump': () => player.jump() })[id]?.(), glass, setTime, play, panes, interior, world, action, useLift, vend, people, talk, order, street, shop, drop: () => drop, state: () => mode });
 
   let last = performance.now();
   renderer.setAnimationLoop(t => { const ms = t - last; frame(Math.min(0.1, ms / 1000)); last = t; if (mode === 'play' && ms < 250 && !document.hidden) pace(ms); }); // (a long gap is a tab coming back, not a slow frame)

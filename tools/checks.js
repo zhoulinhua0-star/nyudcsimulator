@@ -20,7 +20,7 @@ export const settle = async (frames = 2) => { await sleep(270); T().step(frames)
 export const shown = id => { const s = getComputedStyle($(id)); return s.display !== 'none' && s.visibility !== 'hidden' && +s.opacity > 0.05; };
 export const street = () => { const [x, z] = T().nyu.front; T().go(x + 9, z + 7, 0.6); T().look(0, -0.1); };
 export const fresh = async () => {
-  document.body.classList.add('touch'); T().real(false); /* the checks move the clock themselves */
+  document.body.classList.add('touch'); T().real(false); T().setTime(17.6); /* the checks move the clock themselves, and each starts after the last class of the day, so no school bell or missed-class message lands in the middle of one */
   if (T().state() !== 'play') { T().play(); T().step(70); } // and let the camera finish coming down from the title flyover
   if (T().heat) { T().heat.muted = true; T().heat.reset(); }
   if (T().life) { T().life.reset(); T().life.auto = false; if (T().player.state.ride) T().street.dismount(T().player); } // nobody's opinion of you, no jobs, and no being hunted, left over from another check
@@ -1066,6 +1066,20 @@ check('clock', 'the lobby wall has a clock for each of the 16 global sites, on t
   const sh = m.zoneTime('Asia/Shanghai', new Date('2026-01-15T17:00:00Z')), dc = m.zoneTime('America/New_York', new Date('2026-07-15T17:00:00Z'));
   const ticked = k.tick(new Date(Date.now() + 5000));
   return (m.SITES.length === 16 && zones && sh.h === 1 && sh.day === 'Fri' && dc.h === 13 && ticked && p.x + 2.3 < 0.6 - 0.5) || `sites ${m.SITES.length}, zones ${zones}, Shanghai ${sh.h} ${sh.day}, DC ${dc.h}, ticked ${ticked}, x ${p.x}`;
+});
+check('hud', 'the page cannot scroll, and the picture fills the whole visible page', async () => {
+  await fresh(); scrollTo(0, 120); document.documentElement.scrollTop = 120; document.body.scrollTop = 120; await sleep(60); dispatchEvent(new Event('resize')); await sleep(30);
+  const c = $('view').getBoundingClientRect(), y = scrollY + document.documentElement.scrollTop + document.body.scrollTop;
+  return (y === 0 && Math.abs(c.top) < 1 && Math.abs(c.left) < 1 && Math.abs(c.width - innerWidth) < 1 && Math.abs(c.height - innerHeight) < 1) || `scrolled ${y}, picture ${c.left},${c.top} ${c.width}x${c.height} in ${innerWidth}x${innerHeight}`;
+});
+check('hud', 'the map is the city outdoors and a floor plan indoors, and the full map fits the screen on every view', async () => {
+  await fresh(); T().step(10); await sleep(120); T().step(3); const lit = () => { const m = $('mini'), d = m.getContext('2d').getImageData(m.width / 2 - 20, m.height / 2 - 20, 40, 40).data; let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i] > 0) n++; return n; };
+  const out = lit(); T().openMap(); await sleep(450); const d = $('map'), fits = () => { const r = d.getBoundingClientRect(); return r.left >= 0 && r.top >= 0 && r.right <= innerWidth + 0.5 && r.bottom <= innerHeight + 0.5 && d.scrollWidth <= d.clientWidth + 1; };
+  const bad = [], title0 = $('map-h').textContent; if (!fits()) bad.push('city view does not fit');
+  for (const b of $('map-floors').children) { b.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerId: 7, clientX: b.getBoundingClientRect().x + 4, clientY: b.getBoundingClientRect().y + 4 })); b.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerId: 7, clientX: b.getBoundingClientRect().x + 4, clientY: b.getBoundingClientRect().y + 4 })); await sleep(0); if (b.getAttribute('aria-pressed') !== 'true') bad.push(`chip ${b.textContent} did not select`); if (!fits()) bad.push(`${b.textContent} does not fit`); const r = b.getBoundingClientRect(); if (r.height < 40 || r.width < 44) bad.push(`chip ${b.textContent} is ${r.width}x${r.height}`); }
+  d.close(); T().step(3);
+  const [ox, oz] = T().nyu.centre; T().player.go(ox - 1, oz + 2, 0.1); T().step(20); await sleep(120); T().step(3); const inn = lit(); T().openMap(); await sleep(60); const title1 = $('map-h').textContent; d.close(); street();
+  return (out > 1000 && inn > 1000 && /downtown/i.test(title0) && /1st floor/i.test(title1) && $('map-floors').children.length === 13 && !bad.length) || `outdoor ${out}, indoor ${inn}, "${title0}", "${title1}", ${bad.slice(0, 4).join('; ')}`;
 });
 export async function run(group) {
   const out = [], renderer = T().renderer, draw = renderer.render; const wasReal = T().isReal(); if (wasReal) { T().real(false); T().setTime(17.6); T().life?.sync(); } /* the checks start from the same afternoon every time, whatever the real hour in Washington is */

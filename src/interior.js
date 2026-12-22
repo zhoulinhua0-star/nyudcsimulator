@@ -58,7 +58,7 @@ export function buildInterior({ nyu, panes }) {
     };
     const wx = (z, x0, x1, doors = [], col = C.wall, dw = 1.1) => run(true, z, x0, x1, doors, col, dw);
     const wz = (x, z0, z1, doors = [], col = C.wall, dw = 1.1) => run(false, x, z0, z1, doors, col, dw);
-    const furn = (x0, y0, z0, x1, y1, z1, col, solid = true, k = 1) => { b(x0, y0, z0, x1, y1, z1, col, k); if (solid) block(x0, z0, x1, z1); };
+    const furn = (x0, y0, z0, x1, y1, z1, col, solid = true, k = 1) => { b(x0, y0, z0, x1, y1, z1, col, k); if (solid) { block(x0, z0, x1, z1); L.walls.at(-1).f = 1; } }; // (f: furniture, so the map does not draw a bench as a wall)
     const room = (name, x0, z0, x1, z1) => L.rooms.push({ name, x0: Math.min(x0, x1), z0: Math.min(z0, z1), x1: Math.max(x0, x1), z1: Math.max(z0, z1) });
     const sign = (lines, w, h, x, y, z, ry, opts) => { const m = textSign(lines, w, h, opts); m.position.set(x, L.y + y, z); m.rotation.y = ry; L.group.add(m); return m; };
     const blob = (x, y, z, rx, ry, rz, col) => L.P.add(new THREE.SphereGeometry(1, 10, 7).scale(rx, ry, rz).translate(x, L.y + y, z), col);
@@ -484,7 +484,7 @@ export function buildInterior({ nyu, panes }) {
   }
 
   return {
-    group, levels, mattresses, beds, addSpare, levelOf, Y,
+    group, levels, mattresses, beds, addSpare, levelOf, Y, plan: { XI, ZN, WELL, CORE, CARS, welled },
     // the nearest empty bed frame on this floor, if the player is standing by one
     // the bed you are standing at, whatever is or is not on it: the nearest one within reach
     bedNear(pos) { const i = levelOf(pos.y + 0.3); let best = null, bd = 1.9; for (const b of beds) { if (b.level !== i) continue; const d = Math.hypot(b.x - (pos.x - ox), b.z - (pos.z - oz)); if (d < bd) { bd = d; best = b; } } return best; },
