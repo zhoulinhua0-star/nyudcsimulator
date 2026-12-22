@@ -861,7 +861,7 @@ check('life', 'two stars: an RLA who sees you comes for you unasked; out of sigh
 });
 check('life', 'a scooter on L Street: you stand on it, it is quicker than a bike, and you can step off', async () => {
   await life0(); const P = T().player, sc = T().street.bikes.find(b => b.kind === 'scooter'); if (!sc) return 'no scooter'; P.go(sc.g.position.x + 0.9, sc.g.position.z, 0.1); T().step(3); const a = T().action(); if (!a) return 'nothing on Use'; a[1](); T().step(3);
-  const riding = P.state.ride === sc; T().look(-Math.PI / 2, -0.1); key('keydown', 'KeyW'); key('keydown', 'ShiftLeft'); let top = 0; for (let f = 0; f < 240; f++) { T().step(1); top = Math.max(top, P.state.speed); } key('keyup', 'KeyW'); key('keyup', 'ShiftLeft');
+  const riding = P.state.ride === sc; T().look(Math.PI / 2, -0.1); /* west along the pavement: east is the bike rack */ key('keydown', 'KeyW'); key('keydown', 'ShiftLeft'); let top = 0; for (let f = 0; f < 240; f++) { T().step(1); top = Math.max(top, P.state.speed); } key('keyup', 'KeyW'); key('keyup', 'ShiftLeft');
   if (P.state.ride) T().action()[1](); T().step(5); return (a[3] === 'Ride' && /scooter/i.test(a[0]) && riding && top > 10.6 && !P.state.ride) // (at that speed it may already have thrown you off into something)
     || `Use "${a[0]}", riding ${riding}, top speed ${top.toFixed(1)}, off ${!P.state.ride}`;
 });
