@@ -96,6 +96,14 @@ vec3 twoTone(vec3 albedo, vec3 n, float shadow) {
   return mix(shade, sun, lit);
 }`;
 
+// Smooth noise for surface detail. Everything that looks like material rather than flat paint (the grain of asphalt,
+// brick courses, carpet, plaster, leaves) is built from these. They are smooth on purpose: the old detail was a hash
+// of floor(position), which draws little squares, and little squares are what made the world read as blocks.
+export const NOISE = /* glsl */`
+float h21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+float vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h21(i), h21(i + vec2(1.0, 0.0)), f.x), mix(h21(i + vec2(0.0, 1.0)), h21(i + vec2(1.0, 1.0)), f.x), f.y); }
+float fbm2(vec2 p) { float a = 0.5, s = 0.0; for (int i = 0; i < 4; i++) { s += a * vn(p); p = p * 2.07 + 7.3; a *= 0.5; } return s; }`;
+
 // Fog to the horizon colour: exponential distance fog plus analytic height fog, capped so far silhouettes survive.
 export const FOG = /* glsl */`
 uniform vec3 uHorizon, uHorizonSun; uniform vec4 uFog; uniform float uFogDesat;
@@ -113,9 +121,13 @@ vec3 fog(vec3 col, vec3 wp) {
 }`;
 
 // One shared material for anything coloured per vertex (trees, people, hand-built landmarks).
-let solid = null;
-export function solidMaterial() {
-  return solid ??= new THREE.ShaderMaterial({
+let solid = null, leafy = null;
+export function solidMaterial() { return solid ??= makeSolid({}); }
+// The same, for trees: crowns get the texture of leaves. (Its own material, so that a green car or a green hoodie does not.)
+export function foliageMaterial() { return leafy ??= makeSolid({ LEAFY: 1 }); }
+function makeSolid(defines) {
+  return new THREE.ShaderMaterial({
+    defines,
     uniforms: { ...U },
     vertexColors: true,
     vertexShader: /* glsl */`
@@ -136,11 +148,19 @@ export function solidMaterial() {
         vN = normalize(mat3(m) * normal);
         gl_Position = projectionMatrix * viewMatrix * wp;
       }`,
-    fragmentShader: /* glsl */`${LIGHT}${FOG}
+    fragmentShader: /* glsl */`${LIGHT}${FOG}${NOISE}
       varying vec3 vCol, vN, vWorld;
       void main() {
-        vec3 n = normalize(vN);
-        gl_FragColor = vec4(fog(twoTone(vCol, n, sunShadow(vWorld, n)), vWorld), 1.0);
+        vec3 n = normalize(vN), col = vCol;
+        #ifdef LEAFY
+        if (col.g > col.r * 1.2 && col.g > col.b * 1.2) { // the green of a crown, not the brown of its trunk // leaves: clumps of light and dark through the crown, and close up, the flicker of single leaves
+          float d = distance(vWorld, cameraPosition), near = 1.0 - smoothstep(20.0, 80.0, d);
+          float clump = fbm2(vWorld.xz * 1.7 + vWorld.y * 1.3), leaf = fbm2(vWorld.xz * 9.0 + vWorld.y * 7.0);
+          col *= 0.72 + 0.62 * clump + near * (leaf - 0.5) * 0.7;
+          col += vec3(0.05, 0.06, 0.0) * smoothstep(0.55, 0.8, clump) * max(dot(n, uSunDir), 0.0); // sun on the outer leaves
+        }
+        #endif
+        gl_FragColor = vec4(fog(twoTone(col, n, sunShadow(vWorld, n)), vWorld), 1.0);
         #include <colorspace_fragment>
       }`,
   });
@@ -172,17 +192,45 @@ export function paint(geo, hex, k = 1) {
 let indoor = null;
 export function interiorMaterial() {
   return indoor ??= new THREE.ShaderMaterial({
+    uniforms: { uO: { value: new THREE.Vector2() } },
     vertexColors: true,
     vertexShader: /* glsl */`
       varying vec3 vCol, vN, vW;
       void main() { vCol = color; vN = normalize(mat3(modelMatrix) * normal); vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
-    fragmentShader: /* glsl */`
+    fragmentShader: /* glsl */`${NOISE}
+      uniform vec2 uO; // the building's own origin, so patterns line up with the rooms
       varying vec3 vCol, vN, vW;
+      float lum(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
       void main() {
-        vec3 n = normalize(vN);
+        vec3 n = normalize(vN), col = vCol;
+        float lh = mod(vW.y - 0.03, 3.8), dist = distance(vW, cameraPosition), near = 1.0 - smoothstep(9.0, 26.0, dist); // lh: height above this floor
+        vec2 lp = vW.xz - uO;
+        // the ceiling fittings hang on a 4.2 by 3.3 m grid: how close this point is to the nearest one, seen from above
+        vec2 lg = vec2(mod(lp.x + 8.5, 4.2) - 2.1, mod(lp.y + 14.85, 3.3) - 1.65); float pool = exp(-dot(lg, lg) * 0.32);
+        float shade = 1.0;
+        if (max(vCol.r, max(vCol.g, vCol.b)) < 1.02) { // (anything brighter than white is a light fitting, and stays as it is)
+          if (n.y > 0.6) {
+            if (lh < 0.14) { // the floor: carpet is tufted, hard floors are tiles with joints and a sheen; both sit in pools of light
+              float hard = step(0.5, lum(col)), tuft = fbm2(lp * 60.0), wear = fbm2(lp * 3.5);
+              col *= 1.0 + near * (tuft - 0.5) * mix(0.30, 0.10, hard) + (wear - 0.5) * 0.12;
+              vec2 t = lp / 0.61, tf = min(fract(t), 1.0 - fract(t)) * 0.61; float joint = 1.0 - smoothstep(0.004, 0.011 + dist * 0.0016, min(tf.x, tf.y));
+              col *= 1.0 - 0.20 * joint * hard * near; col *= 1.0 + hard * (h21(floor(t)) - 0.5) * 0.05;
+              shade = 0.84 + 0.30 * pool;
+              vec3 vd = normalize(cameraPosition - vW); col += hard * pow(1.0 - max(vd.y, 0.0), 5.0) * 0.16 * (0.4 + pool); // light lying on a polished floor
+            } else { col *= 1.0 + near * (fbm2(lp * 34.0) - 0.5) * 0.10; shade = 0.94 + 0.12 * pool; } // table tops, counters, mattresses
+          } else if (n.y < -0.6) { // ceilings: tiles in a grid, a little rough
+            vec2 t = lp / 0.61, tf = min(fract(t), 1.0 - fract(t)) * 0.61; float joint = 1.0 - smoothstep(0.005, 0.014 + dist * 0.002, min(tf.x, tf.y));
+            col *= 1.0 - 0.13 * joint * near * step(3.0, lh); col *= 1.0 + near * (fbm2(lp * 46.0) - 0.5) * 0.06; shade = 0.96 + 0.10 * pool;
+          } else { // walls and the sides of things: the texture of paint, darker where they meet the floor and the ceiling, washed by the nearest light
+            float along = dot(lp, vec2(abs(n.z), abs(n.x)));
+            col *= 1.0 + near * (fbm2(vec2(along, vW.y) * 22.0) - 0.5) * 0.07 + (fbm2(vec2(along, vW.y) * 0.9) - 0.5) * 0.06;
+            shade = mix(0.74, 1.0, smoothstep(0.0, 0.55, lh)) * mix(1.0, 0.86, smoothstep(2.6, 3.3, lh)) * (0.93 + 0.14 * pool);
+            col = mix(col, col * 0.5, (1.0 - smoothstep(0.09, 0.105, lh)) * step(0.6, lum(vCol)) * step(lh, 0.2)); // a skirting board along pale walls
+          }
+        }
         float l = 0.60 + 0.30 * max(n.y, 0.0) + 0.11 * abs(n.x) + 0.04 * abs(n.z) - 0.05 * max(-n.y, 0.0);
-        l *= 1.0 - 0.07 * smoothstep(8.0, 30.0, distance(vW, cameraPosition)); // far ends of a room fall off a little
-        gl_FragColor = vec4(min(vCol * l, vec3(1.0)), 1.0);
+        l *= 1.0 - 0.07 * smoothstep(8.0, 30.0, dist); // far ends of a room fall off a little
+        gl_FragColor = vec4(min(col * l * shade, vec3(1.0)), 1.0);
         #include <colorspace_fragment>
       }`,
   });

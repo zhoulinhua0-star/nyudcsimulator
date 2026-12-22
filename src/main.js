@@ -25,7 +25,7 @@ import { createHeat } from './heat.js';
 import { tap } from './tap.js';
 import { createRooms } from './rooms.js';
 import { createLife } from './life.js';
-import { clock, setTime, tickLook } from './look.js';
+import { clock, setTime, tickLook, interiorMaterial } from './look.js';
 import { toPts, inside, area } from './geom.js';
 
 const $ = id => document.getElementById(id);
@@ -65,7 +65,18 @@ async function main() {
   const slow = setTimeout(() => bar(0.6, 'Still building the city'), 12000);
 
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-  renderer.setPixelRatio(coarse ? Math.min(devicePixelRatio, 1.5) : Math.min(Math.max(devicePixelRatio, 1.5), 2)); // desktops render at 1.5x or more, so edges stay clean
+  // Sharpness. A phone's screen has two or three device pixels to every CSS pixel, and drawing fewer than that is what
+  // makes a picture look soft. So: start at 2 (or the screen's own figure if it is lower), and then let the frame rate
+  // decide. If frames come slowly the resolution steps down, and if there is time to spare it steps back up, to as
+  // much as 2.5 on a phone. Desktops start at 1.5 or more, so edges stay clean on ordinary monitors too.
+  const dprMax = coarse ? Math.min(devicePixelRatio, 2.5) : Math.min(Math.max(devicePixelRatio, 1.5), 2), dprMin = Math.min(dprMax, coarse ? 1.25 : 1.25);
+  let dpr = coarse ? Math.min(devicePixelRatio, 2) : dprMax, slowFor = 0, fastFor = 0;
+  renderer.setPixelRatio(dpr);
+  const pace = ms => { // called once a real frame with how long it took; changes resolution only after a steady run either way
+    if (ms > 26) { slowFor += ms; fastFor = 0; } else if (ms < 14) { fastFor += ms; slowFor = 0; } else { slowFor = Math.max(0, slowFor - ms); fastFor = Math.max(0, fastFor - ms); }
+    const to = slowFor > 1500 ? Math.max(dprMin, dpr - 0.25) : fastFor > 6000 ? Math.min(dprMax, dpr + 0.25) : dpr;
+    if (to !== dpr || slowFor > 1500 || fastFor > 6000) { slowFor = fastFor = 0; if (to !== dpr) { dpr = to; renderer.setPixelRatio(dpr); renderer.setSize(innerWidth || 1280, innerHeight || 800); } }
+  };
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(56, 1, 0.12, 9000);
   camera.layers.enable(1);
 
@@ -80,6 +91,7 @@ async function main() {
   const panes = [];
   const nyu = buildNYU(rec(NYU_ID), panes), dominos = rec(DOMINOS_ID) ? buildDominos(rec(DOMINOS_ID), panes, nyu.centre[0]) : null;
   const interior = buildInterior({ nyu, panes });
+  interiorMaterial().uniforms.uO.value.set(nyu.centre[0], nyu.centre[1]); // the indoor surface shader lines its tiles and light pools up with the building
   scene.add(buildings.group, nyu.group, nyu.panes, interior.group, buildTerrain(field, ground.texture, ground.lampTexture, interior.hole));
   const people = createPeople({ interior, origin: nyu.centre });
   if (dominos) scene.add(dominos.group);
@@ -142,7 +154,7 @@ async function main() {
     if (sp) return [sp.spot.label(), () => rooms.run(sp.spot), false, sp.spot.verbNow()]; // something of the room's, nearer than anyone in it
     const machine = vend.near(player.pos);
     if (machine && !held) return [`Buy from the ${machine.title} machine`, () => useVend(machine), false, 'Buy'];
-    if (atDoor()) return ['Swipe your card', () => { for (const g of doors) { g.broken = true; g.mesh.visible = false; } audio.ding(); toast('Card accepted. Welcome back.'); }, false, 'Swipe'];
+    if (atDoor()) return ['Tap your card', () => swipe(), false, 'Swipe'];
     const dropHere = dropFn = () => {
       const m = held, yaw = player.state.yaw, at = d => [player.pos.x - Math.sin(yaw) * d, player.pos.z - Math.cos(yaw) * d];
       let [x, z] = at(1.25);
@@ -188,6 +200,32 @@ async function main() {
       audio.tick(300); return true;
     }
   };
+  // ---- the front doors. They are glass, and they slide. From the street you walk up to the reader, hold your card
+  // to it, it turns green, and they open; from inside they open as you come to them. They shut again behind you.
+  // (Smash them and none of this applies: there is nothing left to slide.)
+  const reader = [nyu.front[0] + 1.07, nyu.front[1] + 0.085], lightMat = new THREE.MeshBasicMaterial({ color: '#7dff9a' }), light = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.075, 0.012), lightMat);
+  light.position.set(reader[0], 1.19, reader[1]); light.visible = false; scene.add(light);
+  const idCard = new THREE.Mesh(new THREE.BoxGeometry(0.056, 0.004, 0.086), new THREE.MeshBasicMaterial({ color: '#f4f3ef' })); idCard.position.set(0, -0.06, -0.05);
+  let doorK = 0, doorGo = 0, doorAway = 0; // how far open (0 to 1), which way they are moving (+1, −1, 0), how long you have been clear of them
+  const doorMid = nyu.front[0], smashed = () => doors.some(g => g.broken && !g.slid && doorK === 0);
+  const setDoors = k => { doorK = k; const e = ease(k); for (const g of doors) { const w = g.x1 - g.x0; g.mesh.position.x = (g.x0 + g.x1) / 2 + (g.x1 <= doorMid + 0.01 ? -1 : 1) * e * w * 0.97; g.slid = k > 0; g.broken = k > 0.62; g.mesh.visible = true; } }; // you can walk through once they are most of the way
+  const doorsTick = dt => {
+    if (smashed()) return; const p = player.pos, dz = p.z - nyu.front[1], dx = Math.abs(p.x - doorMid), close = dx < 1.5 && Math.abs(dz) < 1.4 && p.y < 1.2;
+    if (doorGo === 0 && doorK === 0 && where.inside && p.y < 1.2 && dx < 1.7 && dz < 0 && dz > -2.6 && !busy) { doorGo = 1; audio.tick(980); } // coming to them from inside: the sensor sees you
+    if (doorK === 1 && doorGo === 0) { doorAway = close || dx < 2.2 && Math.abs(dz) < 3.2 ? 0 : doorAway + dt; if (doorAway > 2.2) { doorGo = -1; audio.door(); } }
+    if (doorGo < 0 && close) doorGo = 1; // never shut on anyone
+    if (doorGo) { setDoors(Math.min(1, Math.max(0, doorK + doorGo * dt / 1.5))); if (doorK === 0 || doorK === 1) { doorGo = 0; doorAway = 0; } }
+  };
+  async function swipe() {
+    if (busy || doorGo || doorK > 0) return; hold();
+    try {
+      await walkTo([reader[0], reader[1] + 0.62]); player.state.yaw = 0;
+      player.limbs.hand.add(idCard); await tween(0.42, t => { player.state.reach = t; });
+      audio.tick(1560); light.visible = true; lightMat.color.set('#ffffff'); await tween(0.16, () => {}); lightMat.color.set('#7dff9a'); audio.tick(2080); await tween(0.3, () => {}); // the reader thinks about it, briefly
+      doorGo = 1; audio.door(); await tween(0.34, t => { player.state.reach = 1 - t; });
+    } finally { player.state.reach = 0; idCard.removeFromParent(); release(); tween(0.9, () => {}).then(() => { light.visible = false; }); }
+    toast('Card accepted. Welcome back.');
+  }
   // ---- small machinery shared by the elevator and the vending machines
   const tweens = [];
   // run fn(0..1) over `dur` seconds on the game's own clock; resolves when done
@@ -416,7 +454,7 @@ async function main() {
     hold(); endBark(); body.classList.add('ko'); player.state.auto = null; player.state.noclip = false;
     if (held) { loose.add(held.mesh); held.mesh.position.set(player.pos.x, player.pos.y + 0.11, player.pos.z); held.mesh.rotation.set(0, 0, 0); held.held = false; held = null; player.state.carry = false; player.state.slow = 1; } // what you were carrying stays where you stood
     await tween(1.4, () => {});
-    endDrop(); spawn(); for (const g of doors) { g.broken = false; g.mesh.visible = true; }
+    endDrop(); spawn(); doorGo = 0; setDoors(0); for (const g of doors) { g.broken = false; g.slid = false; g.mesh.visible = true; }
     heat.reset(); opts.escorts = (opts.escorts || 0) + 1; save(); emit('escorted');
     await tween(0.5, () => {}); body.classList.remove('ko'); release(); escorting = false;
     toast(`Escorted out. That makes ${opts.escorts}.`);
@@ -539,6 +577,7 @@ async function main() {
   const frame = dt => {
     if (drop && !drop.done) dt *= 0.42; // the fall, in slow motion
     if (banLeft > 0) banLeft = Math.max(0, banLeft - dt);
+    if (mode === 'play') doorsTick(Math.min(dt, 0.05));
     dropTick(dt); player.state.noAir = !!drop; // a scored fall is judged as it is: no second jump to soften it
     if (opts.flow) setTime(clock.hour + dt * 24 / 1200); // a full day in 20 minutes
     tickLook();
@@ -737,10 +776,10 @@ async function main() {
 
   const info = { traffic: traffic.count, cars: cars.count, buildings: buildings.stats, trees: trees.stats, lamps: ground.lamps.length, panes: panes.length };
   installDebug({ renderer, frame, player, heightAt, info });
-  Object.assign(window.toolkit, { nyu, life, audio, THREE, takeMattress, dropHeld: () => doDrop(), rooms, clock, gpa: () => rooms.gpa(), altAction, heat, confront, confronts: () => confronts, escorts: () => opts.escorts || 0, hitAnything, ban: () => banLeft, bark, nyuId: NYU_ID, camera, buildings, endDrop, toast, chatLine, fakeOnline: () => { online ||= { count: 1, say: t => chatLine(cleanLook(opts.look).name, t, true), update() {}, relook() {}, leave() {} }; $('chat-n').textContent = 1; }, press: id => ({ 't-use': doUse, 't-hit': doHit, 't-drop': doDrop, 't-jump': () => player.jump() })[id]?.(), glass, setTime, play, panes, interior, world, action, useLift, vend, people, talk, order, street, shop, drop: () => drop, state: () => mode });
+  Object.assign(window.toolkit, { nyu, swipe, doorK: () => doorK, dpr: () => dpr, pace, life, audio, THREE, takeMattress, dropHeld: () => doDrop(), rooms, clock, gpa: () => rooms.gpa(), altAction, heat, confront, confronts: () => confronts, escorts: () => opts.escorts || 0, hitAnything, ban: () => banLeft, bark, nyuId: NYU_ID, camera, buildings, endDrop, toast, chatLine, fakeOnline: () => { online ||= { count: 1, say: t => chatLine(cleanLook(opts.look).name, t, true), update() {}, relook() {}, leave() {} }; $('chat-n').textContent = 1; }, press: id => ({ 't-use': doUse, 't-hit': doHit, 't-drop': doDrop, 't-jump': () => player.jump() })[id]?.(), glass, setTime, play, panes, interior, world, action, useLift, vend, people, talk, order, street, shop, drop: () => drop, state: () => mode });
 
   let last = performance.now();
-  renderer.setAnimationLoop(t => { frame(Math.min(0.1, (t - last) / 1000)); last = t; });
+  renderer.setAnimationLoop(t => { const ms = t - last; frame(Math.min(0.1, ms / 1000)); last = t; if (mode === 'play' && ms < 250 && !document.hidden) pace(ms); }); // (a long gap is a tab coming back, not a slow frame)
   clearTimeout(slow);
   bar(1, '');
   body.dataset.mode = 'title';

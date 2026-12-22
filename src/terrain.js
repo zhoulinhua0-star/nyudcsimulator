@@ -5,7 +5,7 @@
 // repeats exactly that: bilinear at the four lattice corners, then the triangle the point falls in. So the player,
 // trees and building pads sit on the drawn surface, never floating or sinking.
 import * as THREE from 'three';
-import { U, LIGHT, FOG, palette } from './look.js';
+import { U, LIGHT, FOG, NOISE, palette } from './look.js';
 
 export function makeHeightField(t) {
   const { x0, z0, dx, dz, nx, nz, h } = t;
@@ -65,7 +65,7 @@ export function buildTerrain(field, groundTex, lampTex, hole = [0, 0, 0, 0]) { /
     vertexShader: /* glsl */`
       varying vec3 vWorld, vN;
       void main() { vWorld = position; vN = normal; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }`,
-    fragmentShader: /* glsl */`${LIGHT}${FOG}
+    fragmentShader: /* glsl */`${LIGHT}${FOG}${NOISE}
       uniform sampler2D uMap, uLamp; uniform vec4 uRect, uHole; uniform vec3 uEdge; uniform float uNight;
       varying vec3 vWorld, vN;
       void main() {
@@ -74,13 +74,18 @@ export function buildTerrain(field, groundTex, lampTex, hole = [0, 0, 0, 0]) { /
         bool off = any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0)));
         vec3 albedo = off ? uEdge : texture2D(uMap, vec2(uv.x, 1.0 - uv.y)).rgb;
         float dist = distance(vWorld, cameraPosition), near = 1.0 - smoothstep(18.0, 70.0, dist);
-        if (!off && near > 0.01) { // asphalt has grain and patches, paving has joints, grass has blades of colour
-          vec2 wp = vWorld.xz; float lum = luma(albedo), green = step(albedo.r * 1.06, albedo.g);
-          float grain = fract(sin(dot(floor(wp * 16.0), vec2(12.9898, 78.233))) * 43758.5453), patchy = fract(sin(dot(floor(wp * 0.7), vec2(39.3, 11.1))) * 2375.3);
-          albedo *= 1.0 + near * ((grain - 0.5) * mix(0.16, 0.07, step(0.4, lum)) + (patchy - 0.5) * 0.05);
-          vec2 j = min(fract(wp / 1.5), 1.0 - fract(wp / 1.5)) * 1.5; float joint = 1.0 - smoothstep(0.012, 0.035 + dist * 0.0012, min(j.x, j.y));
-          albedo *= 1.0 - 0.2 * joint * near * step(0.42, lum) * (1.0 - green);
-          albedo *= 1.0 + green * near * (fract(sin(dot(floor(wp * 9.0), vec2(4.1, 9.7))) * 913.7) - 0.5) * 0.22;
+        if (!off) { // what the ground is made of, close up: aggregate in asphalt, slabs of paving, blades of grass
+          vec2 wp = vWorld.xz; float lum = luma(albedo), green = step(albedo.r * 1.06, albedo.g), dark = (1.0 - green) * (1.0 - step(0.42, lum)), pale = (1.0 - green) * step(0.42, lum);
+          albedo *= 1.0 + (fbm2(wp * 0.22) - 0.5) * 0.14; // big, slow patches: wear, old repairs, damp
+          if (near > 0.01) {
+            float fine = fbm2(wp * 48.0), mid = fbm2(wp * 7.0);
+            albedo *= 1.0 + near * (dark * ((fine - 0.5) * 0.42 + (mid - 0.5) * 0.20) + pale * ((fine - 0.5) * 0.16 + (mid - 0.5) * 0.12));
+            albedo += dark * near * 0.05 * smoothstep(0.72, 0.9, fbm2(wp * 150.0)); // pale chips of stone in the tar
+            vec2 sl = wp / 1.5, j = min(fract(sl), 1.0 - fract(sl)) * 1.5; float joint = 1.0 - smoothstep(0.010, 0.030 + dist * 0.0012, min(j.x, j.y));
+            albedo *= 1.0 - 0.26 * joint * near * pale; albedo *= 1.0 + pale * near * (h21(floor(sl)) - 0.5) * 0.09; // slab joints, and no two slabs quite the same
+            float blades = fbm2(wp * vec2(70.0, 26.0)), clump = fbm2(wp * 2.6);
+            albedo = mix(albedo, albedo * (0.60 + 0.80 * blades) * (0.82 + 0.36 * clump) + vec3(0.02, 0.035, 0.0) * clump, green * near);
+          }
         }
         vec3 n = normalize(vN), lit = twoTone(albedo, n, sunShadow(vWorld, n));
         if (!off) lit += albedo * vec3(1.0, 0.78, 0.5) * texture2D(uLamp, vec2(uv.x, 1.0 - uv.y)).r * uNight * 0.9; // street lamp pools

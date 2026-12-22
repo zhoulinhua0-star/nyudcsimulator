@@ -900,6 +900,22 @@ check('life', 'swap the room signs on a dorm floor and the next student you talk
   return (Array.isArray(heard) && inPool(p, 'swapped', heard[0]) && noted) || `they said "${Array.isArray(heard) ? heard[0] : heard}", note ${noted}`;
 });
 
+// ---- the front doors and the card; glass that breaks like glass
+check('glass', 'tap your card: you walk to the reader and hold it up, the doors slide open, and they shut again behind you', async () => {
+  await fresh(); mend(); const P = T().player, [fx, fz] = T().nyu.front, doors = T().panes.filter(g => g.door); P.go(fx + 0.3, fz + 1.2, 0.1); T().look(NORTH, -0.1); await settle(3);
+  const label = $('t-use').textContent.trim(), t = T().action()[1](); let reached = 0, blocked = false; for (let f = 0; f < 60; f++) { T().step(1); reached = Math.max(reached, P.state.reach); if (f === 10) blocked = !doors[0].broken; if (f % 10 === 0) await sleep(0); }
+  await drain(t); await settleDown(80); const open = T().doorK() === 1 && doors.every(g => g.broken && g.mesh.visible), apart = Math.abs(doors[0].mesh.position.x - doors[1].mesh.position.x) > 2.2;
+  P.go(fx, fz + 0.9, 0.1); walk(NORTH, 50); const inside = T().interior.isInside(P.pos) && P.pos.z < fz - 0.5; /* (a step to the left first: the reader is on the wall beside the doors, as they are) */ P.go(fx, fz - 9, 0.1); await settleDown(260); const shut = T().doorK() === 0 && doors.every(g => !g.broken);
+  P.go(fx, fz - 2.2, 0.1); T().look(SOUTH, -0.1); await settleDown(100); const sensor = T().doorK() === 1; mend();
+  return (label === 'Swipe' && reached > 0.95 && blocked && open && apart && inside && shut && sensor) || `button "${label}", arm out ${reached.toFixed(2)}, shut while reaching ${blocked}, open ${open}, slid apart ${apart}, walked in ${inside}, shut behind you ${shut}, opened from inside ${sensor}`;
+});
+check('glass', 'a broken pane crazes white in place, then falls as small pieces that end up lying on the floor', async () => {
+  await fresh(); mend(); const P = T().player, g = T().panes.find(p => p.level === 0 && !p.door && !p.high); P.go((g.x0 + g.x1) / 2, g.z + 1.0, 0.1); T().look(NORTH, -0.1); T().step(3);
+  const r = T().hitAnything(); T().step(2); const crazed = T().glass.crazing === 1 && g.mesh.visible && g.broken; T().step(10); const fallen = T().glass.crazing === 0 && !g.mesh.visible; await settleDown(160);
+  const L = T().glass.last; if (!L) return 'no pieces'; let high = 0; for (const s of L.shards) if (s.c.y > 0.3) high++; mend();
+  return (r === 'glass' && crazed && fallen && L.shards.length >= 120 && high === 0 && L.shards.filter(s => s.bounced).length > 20) || `result ${r}, crazed first ${crazed}, then fell ${fallen}, pieces ${L.shards.length}, still in the air ${high}, bounced ${L.shards.filter(s => s.bounced).length}`;
+});
+
 // ---- the small things
 check('small', 'on a phone the Controls tab explains the thumbs, not the keyboard', async () => {
   await fresh(); $('gear').click(); [...$('menu').querySelectorAll('.tabs button')].find(b => b.dataset.tab === 'controls').click(); await sleep(30);

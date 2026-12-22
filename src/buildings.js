@@ -9,7 +9,7 @@
 //   (no textures, no extra geometry), and fades the detail out with distance before it can shimmer.
 // - Landmark ids (src/landmarks/) are skipped here; they still collide via their footprint.
 import * as THREE from 'three';
-import { U, LIGHT, FOG, palette } from './look.js';
+import { U, LIGHT, FOG, NOISE, palette } from './look.js';
 import { toPts, hash, area, Grid } from './geom.js';
 
 const CHUNK = 250;
@@ -187,7 +187,7 @@ function buildingMaterial() {
         vWorld = position; vN = normal; vCol = color; vFac = aFac; vStyle = aStyle;
         gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0);
       }`,
-    fragmentShader: /* glsl */`${LIGHT}${FOG}
+    fragmentShader: /* glsl */`${LIGHT}${FOG}${NOISE}
       uniform vec3 uTrim, uBase, uGlass, uSkyMid, uSkyTop; uniform float uNight; uniform vec4 uCut;
       varying vec3 vWorld, vN, vCol; varying vec4 vFac, vStyle;
       void main() {
@@ -197,6 +197,17 @@ function buildingMaterial() {
         if (kind > 0.5) {
           float fw = max(fwidth(u), fwidth(v)) + 1e-4;
           float detail = 1.0 - smoothstep(0.12, 0.5, fw);                 // fade fine lines out with distance
+          { // what the wall is made of. Red and brown walls are brick, laid in courses; the rest is stone or precast, in big panels.
+            float brick = step(col.g * 1.22, col.r) * step(0.2, col.r);
+            vec2 bq = vec2(u / 0.22, v / 0.076); bq.x += 0.5 * mod(floor(bq.y), 2.0); vec2 bf = fract(bq);
+            float bfw = fwidth(bq.y), fine = 1.0 - smoothstep(0.22, 0.6, bfw);
+            float mortar = max(1.0 - smoothstep(0.0, 0.10 + bfw, min(bf.y, 1.0 - bf.y)), 1.0 - smoothstep(0.0, 0.04 + bfw * 0.35, min(bf.x, 1.0 - bf.x)));
+            col = mix(col, mix(col, vec3(0.74, 0.70, 0.64), 0.55), mortar * brick * fine);
+            col *= 1.0 + brick * fine * (h21(floor(bq)) - 0.5) * 0.30;
+            vec2 pq = vec2(u / 1.6, v / 0.8), pf = min(fract(pq), 1.0 - fract(pq)); float pfw = fwidth(pq.y);
+            col *= 1.0 - (1.0 - brick) * 0.13 * (1.0 - smoothstep(0.0, 0.012 + pfw, min(pf.x * 2.0, pf.y))) * (1.0 - smoothstep(0.08, 0.3, pfw));
+            col *= 1.0 + (fbm2(vec2(u, v) * 2.6) - 0.5) * 0.12 * detail + (fbm2(vec2(u * 1.7, v * 0.12)) - 0.5) * 0.10; // grain, and the streaks rain leaves down a wall
+          }
           col = mix(col, uBase, 1.0 - smoothstep(0.55 - fw, 0.55 + fw, v)); // base course
           if (kind < 1.5) {
             col = mix(col, uTrim, smoothstep(top - 0.5 - fw, top - 0.5 + fw, v)); // cornice band
@@ -217,6 +228,7 @@ function buildingMaterial() {
             float h = fract(dot(vec2(bid, fl), vec2(0.3183, 0.7071)) * 43.37 + vCol.r * 91.7); h = fract(h * h * 57.3 + h);
             vec3 gcol = mix(uGlass * (0.72 + 0.34 * (cy / wh + 0.5)), skyc, fres);
             gcol = mix(gcol, vec3(0.78, 0.76, 0.70), step(0.78, h) * (1.0 - g0) * 0.55 * step(wh * (0.9 - h), cy));   // a blind pulled part way down
+            gcol *= mix(0.5, 1.0, smoothstep(0.0, 0.2, wh * 0.5 - cy)) * mix(0.72, 1.0, smoothstep(0.0, 0.12, wwd * 0.5 - abs(cx))); // the glass sits back in the wall: the head and the sides of the opening shade it
             vec3 near = mix(mix(mix(col, uTrim * 0.95, sill), uTrim, frame), gcol, glass); near = mix(near, uTrim * 0.8, bars * 0.8);
             vec3 accent = mix(vec3(0.10, 0.11, 0.13), mix(vec3(0.45, 0.12, 0.12), vec3(0.10, 0.22, 0.34), step(0.5, fract(hb * 7.0))), step(0.45, hb));
             near = mix(near, accent, g0 * step(0.0, u) * step(u, span) * step(fh - 0.62, fy) * step(fy, fh - 0.14));          // a shop fascia over the street floor

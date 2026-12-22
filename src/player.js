@@ -18,7 +18,7 @@ export { makePerson };
 
 export function createPlayer({ camera, dom, world, look, keymap = () => ({ fwd: 'KeyW', back: 'KeyS', left: 'KeyA', right: 'KeyD', run: 'ShiftLeft', jump: 'Space' }) }) {
   const pos = new THREE.Vector3(), vel = new THREE.Vector3();
-  const st = { tumble: 0, lying: 0, impact: 0, dip: 0, crash: 0, ride: null, lean: 0, crank: 0, speed: 0, sip: 0, boost: 1, jumpV: JUMP, jumpBoost: 1, jumps: 0, coyote: 0, buffer: 0, held: false, rising: false, tuck: 0, noAir: false, camDrop: 0, dive: null, flat: 0, greet: 0, wave: false, auto: null, noclip: false, carry: false, yaw: 0, camYaw: 0, camPitch: -0.12, vy: 0, ground: true, phase: 0, amp: 0, boom: BOOM, mode: 'auto', punch: 0, active: false, slow: 1 };
+  const st = { tumble: 0, lying: 0, impact: 0, dip: 0, crash: 0, ride: null, lean: 0, crank: 0, speed: 0, sip: 0, boost: 1, jumpV: JUMP, jumpBoost: 1, jumps: 0, coyote: 0, buffer: 0, held: false, rising: false, tuck: 0, noAir: false, camDrop: 0, dive: null, flat: 0, greet: 0, wave: false, reach: 0, auto: null, noclip: false, carry: false, yaw: 0, camYaw: 0, camPitch: -0.12, vy: 0, ground: true, phase: 0, amp: 0, boom: BOOM, mode: 'auto', punch: 0, active: false, slow: 1 };
   const keys = new Set(), touch = { x: 0, y: 0, id: null, ox: 0, oy: 0, look: null, lx: 0, ly: 0 };
   let person = makePerson(look); const rig = new THREE.Group(); rig.add(person.group);
 
@@ -138,7 +138,7 @@ export function createPlayer({ camera, dom, world, look, keymap = () => ({ fwd: 
     st.punch = Math.max(0, st.punch - dt * 3.2); st.tuck = Math.max(0, st.tuck - dt * 2.4); st.greet = Math.max(0, st.greet - dt * 1.3); st.dip = Math.max(0, st.dip - dt * 1.5);
     const t = performance.now() / 1000;
     rig.position.copy(pos); rig.rotation.set(0, st.yaw, st.ride ? st.lean : 0, 'YXZ');
-    pose(person, { phase: st.phase, amp: st.ride ? 0 : st.amp /* on a scooter you stand still while the street goes by: no stride */, run: speed > WALK * 1.2 && !st.ride, air: !st.ground && !st.ride, tuck: st.tuck, flat: st.flat, greet: st.greet, wave: st.wave, ride: st.ride && !st.ride.stand ? st.crank : null, carry: st.carry, punch: st.punch, sip: st.sip, t });
+    pose(person, { phase: st.phase, amp: st.ride ? 0 : st.amp /* on a scooter you stand still while the street goes by: no stride */, run: speed > WALK * 1.2 && !st.ride, air: !st.ground && !st.ride, tuck: st.tuck, flat: st.flat, greet: st.greet, wave: st.wave, reach: st.reach, ride: st.ride && !st.ride.stand ? st.crank : null, carry: st.carry, punch: st.punch, sip: st.sip, t });
 
     // camera
     person.body.position.y -= st.dip * 0.24; person.limbs.shinL.rotation.x -= st.dip * 0.7; person.limbs.shinR.rotation.x -= st.dip * 0.7; person.limbs.legL.rotation.x += st.dip * 0.5; person.limbs.legR.rotation.x += st.dip * 0.5; // knees take the landing

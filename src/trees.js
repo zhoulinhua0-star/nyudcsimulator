@@ -9,7 +9,7 @@
 // Nothing lands on paths, roads, water, pitches, paving or inside buildings.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { palette, solidMaterial } from './look.js';
+import { palette, solidMaterial, foliageMaterial } from './look.js';
 import { toPts, inside, rng } from './geom.js';
 
 const CELL = 250, FAR = 1600;
@@ -67,7 +67,7 @@ export function buildTrees(data, heightAt, buildings, ground) {
   }
 
   // one InstancedMesh per prototype per cell
-  const protos = prototypes(), material = solidMaterial(), cells = new Map();
+  const protos = prototypes(), material = foliageMaterial(), cells = new Map();
   for (const p of pts) {
     const k = `${Math.floor(p[0] / CELL)},${Math.floor(p[1] / CELL)}`;
     if (!cells.has(k)) cells.set(k, [[], []]);
