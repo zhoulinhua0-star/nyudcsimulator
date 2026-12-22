@@ -848,7 +848,7 @@ async function main() {
   // ---- the delivery table in the vestibule, and the cars at the kerb
   const delivery = createDelivery({ scene, interior, nyu, rooms, people, player, vend, audio, toast, bark, tween, hold, release, choose, staged, heat, emit, where: { get inside() { return where.inside; }, get level() { return where.level; } }, groundAt: (x, z) => world.groundAt(x, z, 1.2), openDoor });
   delivery.reset();
-  const honey = createHoney({ interior, rooms, player, people, vend, audio, toast, bark, tween, hold, release, choose, staged, where: { get inside() { return where.inside; }, get level() { return where.level; } }, opts, save, emit, origin: nyu.centre }); // the one thing in the building that is not on any map
+  const honey = createHoney({ interior, rooms, player, people, vend, audio, toast, bark, tween, hold, release, choose, staged, where: { get inside() { return where.inside; }, get level() { return where.level; } }, opts, save, emit, origin: nyu.centre, camera, dom: canvas, isBusy: () => busy || talking || mode !== 'play' || menu.open }); // the one thing in the building that is not on any map
   const driveUi = which => { body.classList.toggle('driving', which === 'sit'); $('drive').hidden = which !== 'sit'; }; // the two buttons, only while you sit in it
   const wreckCard = (on, n) => { const el = $('wreck'); if (on) $('wreck-n').textContent = n > 1 ? `Car number ${n}. The lobby remembers all of them.` : 'You drove a stolen car through the front of 1307 L Street.'; el.classList.toggle('on', on); };
   const carjack = createCarjack({ cars, traffic, data, nyu, player, world, glass, panes, people, audio, toast, tween, hold, release, heat, ui: driveUi, card: wreckCard, repair, save, opts });

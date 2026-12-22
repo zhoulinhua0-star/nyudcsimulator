@@ -8,49 +8,58 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { paint, solidMaterial } from './look.js';
 
 const pick = a => a[Math.floor(Math.random() * a.length)];
-const TAN = '#c9884a', TAN_D = '#b47437', WHITE = '#f6f1e7', DARK = '#1d1714', PINK = '#d9a08c';
+const TAN = '#c0722f', TAN_D = '#a85f24', CHEEK = '#cb8646', WHITE = '#f6f1e7', CREAM = '#dca66e', RIM = '#5a3417', EYE = '#3b2212', DARK = '#1d1714';
 const prep = (g, col) => { if (g.index) g = g.toNonIndexed(); g.deleteAttribute('uv'); return paint(g, col); };
 const ball = (r, sx, sy, sz, x, y, z, col, seg = 10) => prep(new THREE.SphereGeometry(r, seg, Math.max(6, seg - 3)).scale(sx, sy, sz).translate(x, y, z), col);
 const tube = (r0, r1, len, col) => prep(new THREE.CylinderGeometry(r1, r0, len, 8).translate(0, -len / 2, 0), col); // hangs down from its top
 
-// Forward is -z. About 42 cm at the shoulder.
+// Forward is -z. About 43 cm at the shoulder: lean, deep in the chest, tucked at the waist, long in the leg.
+// From the photograph: a rich red-gold coat, lighter on the cheeks; a long fine muzzle, white, with a thin white stripe
+// running up between the eyes to the forehead; dark almond eyes with darker rims; very large upright ears, cream inside;
+// a wide white collar right round the neck that runs down into a white chest; white paws.
 function makeDog() {
   const mat = solidMaterial(), root = new THREE.Group(), mesh = (list, parent) => { const m = new THREE.Mesh(mergeGeometries(list), mat); m.layers.set(1); parent.add(m); return m; };
-  const body = new THREE.Group(); body.position.set(0, 0.33, 0.2); root.add(body); // pivots at the hips, so she can sit
-  mesh([ball(1, 0.105, 0.11, 0.27, 0, 0.0, -0.2, TAN, 12), ball(1, 0.1, 0.105, 0.12, 0, -0.01, -0.02, TAN), ball(1, 0.095, 0.1, 0.1, 0, -0.035, -0.4, WHITE), // barrel, quarters, and the white chest
-    prep(new THREE.CylinderGeometry(0.062, 0.078, 0.15, 10).rotateX(-0.75).translate(0, 0.085, -0.43), WHITE)], body); // the white collar of the neck
-  const head = new THREE.Group(); head.position.set(0, 0.17, -0.5); body.add(head);
-  mesh([ball(1, 0.082, 0.08, 0.092, 0, 0, 0, TAN, 12), prep(new THREE.CylinderGeometry(0.032, 0.05, 0.13, 10).rotateX(Math.PI / 2).translate(0, -0.022, -0.125), WHITE), ball(0.019, 1, 0.85, 1, 0, -0.012, -0.192, DARK, 8), // skull, the long white muzzle, the nose
-    prep(new THREE.BoxGeometry(0.03, 0.014, 0.15).rotateX(0.62).translate(0, 0.05, -0.058), WHITE), ball(0.05, 1, 0.7, 1, 0, -0.05, -0.04, WHITE), // the stripe between the eyes; white under the jaw
-    ], head);
+  const body = new THREE.Group(); body.position.set(0, 0.34, 0.2); root.add(body); // pivots at the hips, so she can sit
+  mesh([ball(1, 0.092, 0.102, 0.2, 0, 0.012, -0.24, TAN, 12), ball(1, 0.08, 0.082, 0.16, 0, 0.012, -0.06, TAN, 12), ball(1, 0.085, 0.09, 0.1, 0, 0.0, 0.02, TAN_D), // deep ribs, a tucked waist, the quarters
+    ball(1, 0.07, 0.03, 0.2, 0, 0.1, -0.18, TAN_D), // the darker line along her back
+    ball(1, 0.09, 0.105, 0.1, 0, -0.03, -0.41, WHITE, 12), ball(1, 0.06, 0.05, 0.16, 0, -0.085, -0.27, WHITE), // the white chest, and on under the ribs
+    prep(new THREE.CylinderGeometry(0.06, 0.084, 0.12, 12).rotateX(-0.8).translate(0, 0.075, -0.415), WHITE), // the white collar, all the way round
+    ball(1, 0.05, 0.03, 0.06, 0, 0.14, -0.4, TAN)], body); // red-gold again at the back of the neck, behind the ears
+  const head = new THREE.Group(); head.position.set(0, 0.15, -0.475); body.add(head);
+  mesh([ball(1, 0.076, 0.07, 0.088, 0, 0, 0.005, TAN, 12), ball(1, 0.03, 0.035, 0.05, -0.052, -0.018, -0.03, CHEEK, 8), ball(1, 0.03, 0.035, 0.05, 0.052, -0.018, -0.03, CHEEK, 8), // skull; lighter cheeks
+    prep(new THREE.CylinderGeometry(0.027, 0.047, 0.15, 10).rotateX(Math.PI / 2).translate(0, -0.02, -0.135), WHITE), ball(0.018, 1.1, 0.8, 1, 0, -0.008, -0.212, DARK, 8), // the long fine muzzle, the nose
+    ball(1, 0.0085, 0.012, 0.03, 0, 0.012, -0.088, WHITE, 8), ball(1, 0.009, 0.02, 0.024, 0, 0.04, -0.066, WHITE, 8), ball(1, 0.014, 0.012, 0.03, 0, 0.064, -0.03, WHITE, 8), // the stripe from the muzzle up between the eyes, widening to a patch on the top of her head
+    ball(0.0162, 1.22, 0.98, 0.5, -0.045, 0.019, -0.0665, RIM, 8), ball(0.0162, 1.22, 0.98, 0.5, 0.045, 0.019, -0.0665, RIM, 8)], head); // the dark rims that make the eyes almond
   // eyes that blink, each with a point of light in it; a lower jaw that drops when she pants, and the tongue that comes out with it
-  const eyes = new THREE.Group(); head.add(eyes); mesh([ball(0.0155, 1, 1, 0.7, -0.047, 0.022, -0.07, DARK, 8), ball(0.0155, 1, 1, 0.7, 0.047, 0.022, -0.07, DARK, 8), ball(0.0045, 1, 1, 1, -0.043, 0.028, -0.081, '#ffffff', 5), ball(0.0045, 1, 1, 1, 0.051, 0.028, -0.081, '#ffffff', 5)], eyes);
-  const jaw = new THREE.Group(); jaw.position.set(0, -0.04, -0.07); head.add(jaw); mesh([prep(new THREE.BoxGeometry(0.052, 0.016, 0.1).translate(0, -0.006, -0.05), WHITE)], jaw);
-  const tongue = mesh([prep(new THREE.BoxGeometry(0.03, 0.008, 0.075).translate(0, 0.004, -0.06), '#e8788a'), ball(0.016, 1, 0.45, 1, 0, 0.0, -0.1, '#e8788a', 6)], jaw); tongue.visible = false;
-  const ears = [-1, 1].map(s => { const e = new THREE.Group(); e.position.set(s * 0.055, 0.06, 0.012); e.rotation.z = -s * 0.28; head.add(e); // big, upright, a little apart
-    mesh([prep(new THREE.ConeGeometry(0.05, 0.15, 4).scale(1, 1, 0.45).translate(0, 0.075, 0), TAN), prep(new THREE.ConeGeometry(0.03, 0.1, 4).scale(1, 1, 0.3).translate(0, 0.062, -0.014), PINK)], e); return e; });
-  const tail = new THREE.Group(); tail.position.set(0, 0.07, 0.07); body.add(tail); // curls up and over
-  mesh([prep(new THREE.TorusGeometry(0.068, 0.022, 6, 12, Math.PI * 1.35).rotateY(Math.PI / 2).rotateX(-0.5).translate(0, 0.07, 0.0), TAN_D), ball(0.026, 1, 1, 1, 0, 0.1, -0.085, WHITE, 8)], tail);
-  const leg = (x, z) => { const g = new THREE.Group(); g.position.set(x, 0.3, z); root.add(g); mesh([tube(0.036, 0.027, 0.2, TAN), prep(new THREE.CylinderGeometry(0.027, 0.026, 0.085, 8).translate(0, -0.24, 0), WHITE), ball(0.034, 1, 0.6, 1.25, 0, -0.285, -0.012, WHITE, 8)], g); return g; }; // tan leg, white sock, white paw
-  const legs = { fl: leg(-0.07, -0.19), fr: leg(0.07, -0.19), hl: leg(-0.075, 0.2), hr: leg(0.075, 0.2) };
+  const eyes = new THREE.Group(); head.add(eyes); mesh([ball(0.0135, 1.15, 0.95, 0.7, -0.045, 0.019, -0.071, EYE, 8), ball(0.0135, 1.15, 0.95, 0.7, 0.045, 0.019, -0.071, EYE, 8), ball(0.007, 1, 1, 0.7, -0.045, 0.019, -0.0775, DARK, 6), ball(0.007, 1, 1, 0.7, 0.045, 0.019, -0.0775, DARK, 6), /* warm brown eyes, dark pupils */ ball(0.0038, 1, 1, 1, -0.042, 0.024, -0.081, '#ffffff', 5), ball(0.0038, 1, 1, 1, 0.048, 0.024, -0.081, '#ffffff', 5)], eyes);
+  const jaw = new THREE.Group(); jaw.position.set(0, -0.04, -0.07); head.add(jaw); mesh([prep(new THREE.BoxGeometry(0.046, 0.014, 0.115).translate(0, -0.006, -0.058), WHITE)], jaw);
+  const tongue = mesh([prep(new THREE.BoxGeometry(0.028, 0.008, 0.08).translate(0, 0.004, -0.07), '#e8788a'), ball(0.015, 1, 0.45, 1, 0, 0.0, -0.112, '#e8788a', 6)], jaw); tongue.visible = false;
+  const ears = [-1, 1].map(s => { const e = new THREE.Group(); e.position.set(s * 0.05, 0.05, 0.02); e.rotation.z = -s * 0.36; head.add(e); // very large, upright, set wide
+    mesh([prep(new THREE.ConeGeometry(0.056, 0.168, 6).scale(1, 1, 0.42).translate(0, 0.084, 0), TAN), prep(new THREE.ConeGeometry(0.036, 0.125, 6).scale(1, 1, 0.3).translate(0, 0.074, -0.013), CREAM)], e); return e; });
+  const tail = new THREE.Group(); tail.position.set(0, 0.075, 0.09); body.add(tail); // curls up and over her back
+  mesh([prep(new THREE.TorusGeometry(0.066, 0.02, 6, 12, Math.PI * 1.35).rotateY(Math.PI / 2).rotateX(-0.5).translate(0, 0.07, 0.0), TAN_D), ball(0.024, 1, 1, 1, 0, 0.1, -0.083, WHITE, 8)], tail);
+  // legs: red-gold, with white wrists and paws in front and white toes behind
+  const leg = (x, z, sock) => { const g = new THREE.Group(); g.position.set(x, 0.31, z); root.add(g); mesh(sock ? [tube(0.034, 0.025, 0.215, TAN), prep(new THREE.CylinderGeometry(0.025, 0.024, 0.075, 8).translate(0, -0.25, 0), WHITE), ball(0.031, 1, 0.6, 1.3, 0, -0.297, -0.012, WHITE, 8)]
+    : [tube(0.04, 0.026, 0.24, TAN), prep(new THREE.CylinderGeometry(0.026, 0.024, 0.05, 8).translate(0, -0.265, 0), WHITE), ball(0.031, 1, 0.6, 1.3, 0, -0.297, -0.012, WHITE, 8)], g); return g; };
+  const legs = { fl: leg(-0.062, -0.2, true), fr: leg(0.062, -0.2, true), hl: leg(-0.068, 0.2, false), hr: leg(0.068, 0.2, false) };
   return { root, body, head, ears, tail, legs, eyes, jaw, tongue };
 }
 // how she holds herself: sit 0..1, lie 0..1, run phase and how hard, wag speed, head tilt
 function poseDog(d, s, t) {
   const sit = s.sit || 0, lie = s.lie || 0, run = s.run || 0, sw = Math.sin((s.phase || 0) * Math.PI * 2) * run;
-  d.body.position.set(0, 0.33 - 0.1 * sit - 0.2 * lie + Math.abs(sw) * 0.02, 0.2 - 0.02 * sit); d.body.rotation.set(0.62 * sit + (s.rear || 0), 0, s.roll || 0);
+  d.body.position.set(0, 0.34 - 0.1 * sit - 0.2 * lie + Math.abs(sw) * 0.02, 0.2 - 0.02 * sit); d.body.rotation.set(0.62 * sit + (s.rear || 0), 0, s.roll || 0);
   d.head.rotation.set(-0.5 * sit - 0.12 + 0.2 * lie + Math.sin(t * 1.3) * 0.03, s.look || 0, (s.tilt || 0) + Math.sin(t * 0.7) * 0.02);
   const wag = s.wag || 4, hard = Math.min(1, wag / 12), pant = s.pant || 0, hop = s.hop || 0, crouch = s.crouch || 0; // hop: 0..1, how far into the air part of a jump the legs are tucked; crouch: gathering before it, and taking the landing
   d.tail.rotation.set(-0.25 * sit, 0, Math.sin(t * wag) * (0.3 + 0.45 * hard)); d.body.rotation.y = Math.sin(t * wag) * 0.07 * hard; // when she really means it the whole back half goes
   d.jaw.rotation.x = -pant * (0.4 + 0.08 * Math.sin(t * 21)); d.tongue.visible = pant > 0.25; d.tongue.rotation.x = -0.3 * pant - 0.06 * Math.sin(t * 21); /* (the jaw drops: it opens downward) */ d.body.position.y += Math.sin(t * 21) * 0.004 * pant - 0.04 * crouch; d.head.rotation.x += Math.sin(t * 21) * 0.02 * pant; // panting: mouth open, tongue out, the quick little breaths
   d.eyes.scale.y = Math.sin(t * 0.83 + 1.3) > 0.988 || Math.sin(t * 2.9) > 0.997 ? 0.12 : 1; // a blink
   d.ears.forEach((e, i) => { e.rotation.x = Math.sin(t * 2.1 + i * 2) > 0.96 ? -0.25 : (s.earsBack || 0) * 0.5; });
-  const fy = 0.3 + 0.07 * sit - 0.2 * lie, f = -0.19 + 0.13 * sit;
-  d.legs.fl.position.set(-0.07, fy, f); d.legs.fr.position.set(0.07, fy, f); d.legs.fl.rotation.x = sw * 0.9 - 1.3 * lie + (s.paw || 0) * -1.3 - 0.7 * hop + 0.25 * crouch; d.legs.fr.rotation.x = -sw * 0.9 - 1.3 * lie - 0.7 * hop + 0.25 * crouch; d.body.rotation.x -= 0.16 * hop; // (in the air the front paws tuck and the nose comes up a little)
-  for (const [k, sg] of [['hl', -1], ['hr', 1]]) { const g = d.legs[k]; g.position.set(sg * 0.075, 0.3 - 0.17 * sit - 0.2 * lie, 0.2 - 0.05 * sit); g.rotation.x = sg * sw * 0.9 * (1 - sit) - 1.35 * sit + 1.3 * lie + 0.5 * hop - 0.3 * crouch; g.scale.y = 1 - 0.25 * sit; } // a trot: each front leg moves with the hind leg on the other side
+  const fy = 0.31 + 0.07 * sit - 0.2 * lie, f = -0.2 + 0.13 * sit;
+  d.legs.fl.position.set(-0.062, fy, f); d.legs.fr.position.set(0.062, fy, f); d.legs.fl.rotation.x = sw * 0.9 - 1.3 * lie + (s.paw || 0) * -1.3 - 0.7 * hop + 0.25 * crouch; d.legs.fr.rotation.x = -sw * 0.9 - 1.3 * lie - 0.7 * hop + 0.25 * crouch; d.body.rotation.x -= 0.16 * hop; // (in the air the front paws tuck and the nose comes up a little)
+  for (const [k, sg] of [['hl', -1], ['hr', 1]]) { const g = d.legs[k]; g.position.set(sg * 0.068, 0.31 - 0.17 * sit - 0.2 * lie, 0.2 - 0.05 * sit); g.rotation.x = sg * sw * 0.9 * (1 - sit) - 1.35 * sit + 1.3 * lie + 0.5 * hop - 0.3 * crouch; g.scale.y = 1 - 0.25 * sit; } // a trot: each front leg moves with the hind leg on the other side
 }
 
-export function createHoney({ interior, rooms, player, people, vend, audio, toast, bark, tween, hold, release, choose, staged, where, opts, save, emit, origin }) {
+export function createHoney({ interior, rooms, player, people, vend, audio, toast, bark, tween, hold, release, choose, staged, where, opts, save, emit, origin, camera, dom, isBusy = () => false }) {
   const [ox, oz] = origin, FLOOR = 6, L = interior.levels[FLOOR], Y = interior.Y(FLOOR), ZN = interior.plan.ZN, XI = interior.plan.XI, dog = makeDog();
   L.group.add(dog.root);
   // where she hides: [her x, z, which way she faces, how she lies, where you stand to look, what you are looking at]
@@ -61,15 +70,22 @@ export function createHoney({ interior, rooms, player, people, vend, audio, toas
     { x: 2.55, z: ZN - 0.5, yaw: 0, lie: 0.55, at: [2.55, ZN - 1.35], out: [1.9, ZN - 2.2], what: 'behind the nightstands' },
   ];
   const st = { mode: 'hide', k: 0, x: 0, z: 0, yaw: 0, sit: 0, lie: 1, run: 0, phase: 0, wag: 3, tilt: 0, look: 0, rear: 0, roll: 0, paw: 0, follow: false, lost: 0, whine: 4, told: false, rla: false, fetches: 0, busy: false, misses: 0, earsBack: 0, pant: 0, pantT: 0, hop: 0, crouch: 0, hopT: -1, hops: 0, air: false, v: 0 };
-  const hideAt = k => { const h = HIDES[k]; Object.assign(st, { mode: 'hide', k, x: h.x, z: h.z, yaw: h.yaw, sit: 0, lie: h.lie, run: 0, follow: false, wag: 2.5, tilt: 0, rear: 0, roll: 0, paw: 0 }); st.misses = 0; const j = rooms.spots.indexOf(spot); if (j >= 0) rooms.spots.splice(j, 1); }; // (while she hides there is nothing of hers in the table: only the four places to look)
+  const hideAt = k => { const h = HIDES[k]; Object.assign(st, { mode: 'hide', k, x: h.x, z: h.z, yaw: h.yaw, sit: 0, lie: h.lie, run: 0, follow: false, wag: 2.5, tilt: 0, rear: 0, roll: 0, paw: 0 }); st.misses = 0; const j = rooms.spots.indexOf(spot); if (j >= 0) rooms.spots.splice(j, 1); for (const q of looks) q.r = 0.95; }; // (while she hides there is nothing of hers in the table: only the four places to look)
   const solid = (x, z) => interior.solid(x + ox, Y + 0.3, z + oz, Y);
   const feet = () => ({ x: player.pos.x - ox, z: player.pos.z - oz }), here = () => where.inside && where.level === FLOOR;
   const woof = (n = 1) => { for (let i = 0; i < n; i++) setTimeout(() => { audio.tick(430); audio.tick(610); }, i * 190); };
-  const say = lines => toast(pick(lines));
+  const say = lines => toast(pick(lines)), inRoom = () => interior.roomAt(player.pos) === 'Dorm room 2';
+  // tap her, and that is the same as walking up and pressing the button: she is small, and a thumb is not
+  if (dom && camera) { let down = null; const v = new THREE.Vector3();
+    dom.addEventListener('pointerdown', e => { down = { x: e.clientX, y: e.clientY, t: performance.now(), id: e.pointerId }; });
+    dom.addEventListener('pointerup', e => { const d0 = down; down = null; if (!d0 || d0.id !== e.pointerId || performance.now() - d0.t > 400 || Math.hypot(e.clientX - d0.x, e.clientY - d0.y) > 14) return; if (st.mode === 'hide' || st.busy || isBusy() || !here()) return;
+      const far = Math.hypot(player.pos.x - ox - st.x, player.pos.z - oz - st.z); if (far > 6) return; v.set(st.x + ox, Y + 0.32, st.z + oz); const dist = camera.position.distanceTo(v); v.project(camera); if (v.z > 1) return;
+      const r = dom.getBoundingClientRect(), sx = r.left + (v.x + 1) / 2 * r.width, sy = r.top + (1 - v.y) / 2 * r.height, reach = Math.max(46, 0.42 / dist * r.height / (2 * Math.tan(camera.fov * Math.PI / 360)));
+      if (Math.hypot(e.clientX - sx, e.clientY - sy) <= reach) rooms.run(spot); }); }
   // ---- what you can do with her
   async function found() {
     const h = HIDES[st.k]; hold(); st.busy = true;
-    try { woof(2); await tween(0.5, t => { st.lie = h.lie * (1 - t); st.x = h.x + (h.out[0] - h.x) * t; st.z = h.z + (h.out[1] - h.z) * t; st.yaw = Math.atan2(-(h.out[0] - h.x), -(h.out[1] - h.z)); st.run = 1; st.phase = t * 3; }); st.mode = 'out'; if (!rooms.spots.includes(spot)) rooms.spots.push(spot); st.run = 0; st.wag = 18; st.hops = 1; await tween(0.8, () => {}); await tween(0.45, t => { st.sit = t; }); st.pantT = 6; }
+    try { woof(2); await tween(0.5, t => { st.lie = h.lie * (1 - t); st.x = h.x + (h.out[0] - h.x) * t; st.z = h.z + (h.out[1] - h.z) * t; st.yaw = Math.atan2(-(h.out[0] - h.x), -(h.out[1] - h.z)); st.run = 1; st.phase = t * 3; }); st.mode = 'out'; if (!rooms.spots.includes(spot)) rooms.spots.push(spot); for (const q of looks) q.r = 0; /* once she is out, nothing in the room competes with her for the button */ st.run = 0; st.wag = 18; st.hops = 1; await tween(0.8, () => {}); await tween(0.45, t => { st.sit = t; }); st.pantT = 6; }
     finally { st.busy = false; release(); }
     opts.honey = (opts.honey || 0) + 1; save();
     if (opts.honey === 1) { toast(`You look ${h.what}, and something looks back. Her name is Honey. Officially, 702 does not have a dog.`); setTimeout(() => emit('missed', { from: 'Room 702', text: 'you did not see a dog. there is no dog. (she likes cheese and being told she is a good girl)' }), 6000); }
@@ -122,7 +138,10 @@ export function createHoney({ interior, rooms, player, people, vend, audio, toas
     const list = [...SAY].sort(() => Math.random() - 0.5).slice(0, 4), o = script ? SAY[Math.min(script[0] || 0, SAY.length - 1)] : await staged(null, () => choose(list), list.length); if (!o) return;
     hold(); st.busy = true; try { await o.act(); } finally { st.busy = false; st.tilt = 0; st.rear = 0; st.paw = 0; st.earsBack = 0; st.run = 0; release(); }
   }
+  // before anything is said, you turn to her and the camera comes round to one side, so she is in the picture and not behind your own back
+  const frame = async () => { const f = feet(), d = Math.hypot(st.x - f.x, st.z - f.z), a = Math.atan2(-(st.x - f.x), -(st.z - f.z)), close = !(player.state.boom > 1); let c0 = player.state.camYaw, dc = a + (close ? 0 : 0.32) - c0; dc = Math.atan2(Math.sin(dc), Math.cos(dc)); const p0 = player.state.camPitch, p1 = close ? -(Math.atan2(1.3, Math.max(0.6, d)) + 0.14) : -0.5; player.state.yaw = a; await tween(0.35, t => { const e = t * t * (3 - 2 * t); player.state.camYaw = c0 + dc * e; player.state.camPitch = p0 + (p1 - p0) * e; }); }; // (seen through your own eyes she is dead ahead and a little above the middle, clear of the choices; from behind your shoulder she is just to one side of you)
   async function menu(script) {
+    if (!script) { hold(); try { await frame(); } finally { release(); } }
     const list = [{ v: 'pet', label: 'Pet her', text: 'Who is a good girl? It is you. It was always you.' }, { v: 'fetch', label: 'Throw the ball', text: 'Ready? Ready? Go get it!' }, { v: 'trick', label: 'Ask for a trick', text: 'Honey. Show me what you can do.' },
       { v: 'talk', label: 'Talk to her', text: 'Honey. Can I tell you something?' }, st.follow ? { v: 'stay', label: 'Tell her to stay', text: 'Stay. Staaay. Good.' } : { v: 'come', label: 'Come on, Honey', text: 'Come on. Quietly. We were never here.' }, { v: 'bye', label: 'Say goodbye', text: 'Go on. Go and hide. I never saw you.', topic: 'bye' }];
     const o = script ? list[Math.min(script[0] || 0, list.length - 1)] : await staged(null, () => choose(list), list.length); if (!o) return;
@@ -138,12 +157,12 @@ export function createHoney({ interior, rooms, player, people, vend, audio, toas
   function home(said) { const k = (st.k + 1 + Math.floor(Math.random() * (HIDES.length - 1))) % HIDES.length; hideAt(k); if (said) toast('She trots off to find somewhere new to hide. You hear claws on the floor, then nothing. She is very good at this.'); }
   // Four places to look, always. She is in one of them. The others have what is usually under a bed.
   const EMPTY = ['Nothing. One sock, and a charger nobody will ever claim.', 'Dust, a hair tie, and a single dry noodle. No dog.', 'Just a shoe. It has been chewed, a little, a while ago. Interesting.', 'Empty. But the carpet here is warm.'];
-  HIDES.forEach((h, k) => rooms.addSpot(`look-${k}`, FLOOR, h.at[0], h.at[1], 0.85, 'Dorm room 2', 'Look', `Look ${h.what}`, async () => {
+  const looks = []; HIDES.forEach((h, k) => { rooms.addSpot(`look-${k}`, FLOOR, h.at[0], h.at[1], 0.95, 'Dorm room 2', 'Look', `Look ${h.what}`, async () => {
     if (st.busy) return; if (st.mode === 'hide' && st.k === k) return found(); audio.tick(300);
     if (st.mode !== 'hide') return toast(pick(['Nothing under here now. She is watching you look, with great interest.', 'Empty. The thing you are looking for is standing right behind you.']));
     st.misses++; toast(st.misses >= 2 ? pick(['Nothing here either. Somewhere else in the room, a tail thumps twice against the floor.', 'No. But you are fairly sure something just sneezed.']) : pick(EMPTY));
-  }, { secret: true }));
-  rooms.addSpot('honey', FLOOR, 0, 0, 1.35, 'Dorm room 2', 'Honey', 'Honey', async script => { if (st.busy || st.mode === 'hide') return; await menu(script); }, { secret: true });
+  }, { secret: true }); looks.push(rooms.spots.at(-1)); });
+  rooms.addSpot('honey', FLOOR, 0, 0, 2.1, 'Dorm room 2', 'Honey', 'Honey', async script => { if (st.busy || st.mode === 'hide') return; await menu(script); }, { secret: true });
   const spot = rooms.spots.at(-1); hideAt(Math.floor(Math.random() * HIDES.length));
   return {
     state: st, dog, spot, hides: HIDES, hideAt, menu, found,
@@ -160,10 +179,13 @@ export function createHoney({ interior, rooms, player, people, vend, audio, toas
           st.run += ((want > 0.05 ? 1 : 0) - st.run) * Math.min(1, dt * 10); st.sit += ((want > 0.05 ? 0 : 1) - st.sit) * Math.min(1, dt * 6); st.wag = 9;
           st.lost = d > 5.5 ? st.lost + dt : 0; if (st.lost > 2.2) { for (const [bx, bz] of [[-1, 0], [1, 0], [0, 1], [0, -1]]) { const x = f.x + bx * 1.1, z = f.z + bz * 1.1; if (!solid(x, z)) { st.x = x; st.z = z; break; } } st.lost = 0; } // a wall got between you: she finds her own way round
           if (!st.rla) { const r = people.people.find(p => p.role === 'rla' && p.level === FLOOR && !p.asleep && Math.hypot(p.g.position.x - st.x, p.g.position.z - st.z) < 4.5); if (r) { st.rla = true; bark(r.name, pick(['Is that a dog? That is a dog. I did not see a dog.', 'No pets on the floor. ...Can I pet her? Just once.', 'I am going to walk away, and when I come back there will be no dog. Hi, Honey.']), r.voice); } }
+        } else if (here() && d > 1.7 && d < 9 && inRoom()) { // you are in her room and not beside her: she comes over
+          st.v += Math.max(-14 * dt, Math.min(Math.min(3.2, (d - 1.2) * 2.5) - st.v, 7 * dt)); const step = st.v * dt, ux = dx / d, uz = dz / d, nx = st.x + ux * step, nz = st.z + uz * step; if (!solid(nx, st.z)) st.x = nx; if (!solid(st.x, nz)) st.z = nz;
+          let a = Math.atan2(-ux, -uz) - st.yaw; a = Math.atan2(Math.sin(a), Math.cos(a)); st.yaw += a * Math.min(1, dt * 9); st.phase = (st.phase + step * 1.6) % 1; st.run += (0.7 - st.run) * Math.min(1, dt * 10); st.sit += (0 - st.sit) * Math.min(1, dt * 6); st.wag = 11;
         } else { // waiting where she is, watching you
           st.v = 0; st.run += (0 - st.run) * Math.min(1, dt * 10); st.sit += (1 - st.sit) * Math.min(1, dt * 6); if (d > 0.4) { let a = Math.atan2(-dx, -dz) - st.yaw; a = Math.atan2(Math.sin(a), Math.cos(a)); st.yaw += a * Math.min(1, dt * 5); }
         }
-        spot.x = st.x; spot.z = st.z; spot.r = 1.35;
+        spot.x = st.x; spot.z = st.z; spot.r = 2.1;
       }
       // she pants when she has been running and when she is simply pleased to see you, which is most of the time; she jumps
       // when she is excited, and when you jump beside her she jumps too
