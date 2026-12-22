@@ -38,9 +38,9 @@ export function createPlayer({ camera, dom, world, look, keymap = () => ({ fwd: 
   dom.addEventListener('pointerdown', e => {
     if (e.pointerType !== 'touch' || !st.active) return;
     if (e.clientX < innerWidth * 0.45 && touch.id === null) {
-      touch.id = e.pointerId; touch.ox = e.clientX; touch.oy = e.clientY;
+      touch.id = e.pointerId; touch.ox = e.clientX; touch.oy = e.clientY; try { dom.setPointerCapture(e.pointerId); } catch { /* an old browser: the window listeners below still hear the finger lift */ }
       stick.style.left = `${e.clientX}px`; stick.style.top = `${e.clientY}px`; stick.classList.add('on'); knob.style.transform = '';
-    } else if (touch.look === null) { touch.look = e.pointerId; touch.lx = e.clientX; touch.ly = e.clientY; }
+    } else if (touch.look === null) { touch.look = e.pointerId; touch.lx = e.clientX; touch.ly = e.clientY; try { dom.setPointerCapture(e.pointerId); } catch { /* as above */ } }
   });
   dom.addEventListener('pointermove', e => {
     if (e.pointerId === touch.id) {
@@ -57,6 +57,13 @@ export function createPlayer({ camera, dom, world, look, keymap = () => ({ fwd: 
     if (e.pointerId === touch.look) touch.look = null;
   };
   dom.addEventListener('pointerup', end); dom.addEventListener('pointercancel', end);
+  // A finger that comes up over a button or a message, or that the browser takes for itself (a text selection in an
+  // in-app browser, a system gesture), must still let go of the stick: hear it end anywhere, and when the page loses the
+  // screen or the focus, let go of everything. Otherwise the stick stays on, dead, and no new touch can take it.
+  const letGo = () => { touch.id = null; touch.look = null; touch.x = touch.y = 0; stick.classList.remove('on'); };
+  addEventListener('pointerup', end, true); addEventListener('pointercancel', end, true); dom.addEventListener('lostpointercapture', end);
+  addEventListener('blur', letGo); addEventListener('pagehide', letGo); document.addEventListener('visibilitychange', () => { if (document.hidden) letGo(); });
+  addEventListener('touchend', e => { if (!e.touches.length) letGo(); }, { passive: true, capture: true }); addEventListener('touchcancel', letGo, { passive: true, capture: true }); // no finger is on the glass: nothing can be held
 
   const fwd = new THREE.Vector3(), right = new THREE.Vector3(), want = new THREE.Vector3(), pivot = new THREE.Vector3(), dir = new THREE.Vector3(), p = new THREE.Vector3();
   function update(dt) {

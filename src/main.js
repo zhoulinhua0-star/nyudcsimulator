@@ -589,6 +589,11 @@ async function main() {
   addEventListener('resize', refit); addEventListener('orientationchange', () => { refit(); setTimeout(refit, 350); }); addEventListener('pageshow', refit); addEventListener('scroll', home, { passive: true });
   if (window.visualViewport) { visualViewport.addEventListener('resize', refit); visualViewport.addEventListener('scroll', home); }
   if (window.ResizeObserver) new ResizeObserver(resize).observe(canvas);
+  // no selecting, no long-press menu, no dragging a picture out, no pinch or double-tap zoom: in an in-app browser any of
+  // these takes the touch away from the game (and one of them paints the whole page blue)
+  { const typing = e => /^(INPUT|TEXTAREA)$/.test(e.target?.tagName || '');
+    for (const type of ['selectstart', 'contextmenu', 'dragstart', 'gesturestart', 'gesturechange', 'dblclick']) document.addEventListener(type, e => { if (!typing(e)) e.preventDefault(); });
+    document.addEventListener('selectionchange', () => { const s = getSelection(), el = document.activeElement; if (s && !s.isCollapsed && !(el && /^(INPUT|TEXTAREA)$/.test(el.tagName))) s.removeAllRanges(); }); }
   addEventListener('focusout', () => setTimeout(refit, 60)); // the keyboard has gone: iOS does not scroll the page back by itself
   resize();
 

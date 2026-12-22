@@ -66,6 +66,18 @@ check('hud', 'prompt chip is not shown on touch', async () => {
   const s = T().shop; T().go(s.till[0], s.till[1] - 0.9, 0.6); await settle();
   return !shown('prompt') || 'prompt chip visible';
 });
+check('hud', 'the stick lets go however the touch ends (finger lifted over a chip, touch taken by the browser, page hidden), and nothing on the page can be selected', async () => {
+  await fresh(); const c = $('view'), on = () => $('stick').classList.contains('on'), bad = [];
+  const ev = (el, type, id, x, y) => el.dispatchEvent(new PointerEvent(type, { pointerId: id, pointerType: 'touch', clientX: x, clientY: y, bubbles: true, cancelable: true })), push = id => { ev(c, 'pointerdown', id, 60, innerHeight * 0.7); ev(c, 'pointermove', id, 60, innerHeight * 0.7 - 40); };
+  push(21); if (!on()) return 'the stick did not come on'; ev($('toast'), 'pointerup', 21, 200, 300); if (on()) bad.push('still on after the finger lifted over a chip');
+  push(22); ev(document.body, 'pointercancel', 22, 60, 300); if (on()) bad.push('still on after the browser cancelled the touch');
+  push(23); dispatchEvent(new Event('blur')); if (on()) bad.push('still on after the page lost focus');
+  push(24); document.dispatchEvent(new TouchEvent('touchend', { touches: [], bubbles: true })); if (on()) bad.push('still on with no finger on the glass');
+  push(25); if (!on()) bad.push('a new touch could not take the stick afterwards'); ev(c, 'pointerup', 25, 60, 300); T().step(2);
+  const st = getComputedStyle(document.documentElement), sel = st.userSelect || st.webkitUserSelect; if (sel !== 'none') bad.push(`page text selectable (${sel})`); if (getComputedStyle($('chat-in')).userSelect === 'none') bad.push('the chat field cannot be selected in');
+  const e1 = new Event('selectstart', { bubbles: true, cancelable: true }); $('toast').dispatchEvent(e1); const e2 = new Event('contextmenu', { bubbles: true, cancelable: true }); $('view').dispatchEvent(e2); if (!e1.defaultPrevented || !e2.defaultPrevented) bad.push(`selection ${e1.defaultPrevented ? 'blocked' : 'allowed'}, long-press menu ${e2.defaultPrevented ? 'blocked' : 'allowed'}`);
+  return !bad.length || bad.join('; ');
+});
 check('hud', 'button press does not cancel the stick', async () => {
   await fresh();
   const c = $('view'), ev = (el, type, id, x, y) => el.dispatchEvent(new PointerEvent(type, { pointerId: id, pointerType: 'touch', clientX: x, clientY: y, bubbles: true, cancelable: true }));
