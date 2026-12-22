@@ -20,7 +20,7 @@ export const settle = async (frames = 2) => { await sleep(270); T().step(frames)
 export const shown = id => { const s = getComputedStyle($(id)); return s.display !== 'none' && s.visibility !== 'hidden' && +s.opacity > 0.05; };
 export const street = () => { const [x, z] = T().nyu.front; T().go(x + 9, z + 7, 0.6); T().look(0, -0.1); };
 export const fresh = async () => {
-  document.body.classList.add('touch');
+  document.body.classList.add('touch'); T().real(false); /* the checks move the clock themselves */
   if (T().state() !== 'play') { T().play(); T().step(70); } // and let the camera finish coming down from the title flyover
   if (T().heat) { T().heat.muted = true; T().heat.reset(); }
   if (T().life) { T().life.reset(); T().life.auto = false; if (T().player.state.ride) T().street.dismount(T().player); } // nobody's opinion of you, no jobs, and no being hunted, left over from another check
@@ -1052,8 +1052,23 @@ check('keys', 'Enter opens chat (or offers to go online), Escape closes it', asy
   return (offered && !shown('chat-form') && !document.body.classList.contains('busy')) || `offered ${offered}, form open ${shown('chat-form')}, busy ${document.body.classList.contains('busy')}`;
 });
 
+check('clock', 'real DC time: the game clock is Washington\'s, a nap does not move it, and the slider is locked', async () => {
+  await fresh(); T().real(true); T().step(3); const dc = T().dcHour(), a = Math.abs(T().clock.hour - dc); T().skip(3); T().step(3); const b = Math.abs(T().clock.hour - T().dcHour());
+  const want = new Intl.DateTimeFormat('en-GB', { timeZone: 'America/New_York', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date()); await sleep(350); T().step(3); const shown = $('clock').textContent;
+  $('menu').dispatchEvent(new Event('toggle')); const locked = $('m-time').disabled && $('m-flow').disabled;
+  T().real(false); T().step(2);
+  $('menu').dispatchEvent(new Event('toggle')); const freed = !$('m-time').disabled;
+  return (a < 0.01 && b < 0.01 && locked && freed && (shown === want || Math.abs(+shown.slice(3) - +want.slice(3)) <= 1)) || `off by ${a.toFixed(3)} h, after a nap ${b.toFixed(3)} h, HUD ${shown} vs ${want}, slider locked ${locked}`;
+});
+check('clock', 'the lobby wall has a clock for each of the 16 global sites, on the wall and clear of the sign, and it ticks', async () => {
+  await fresh(); const L = T().interior.levels?.[0] || T().interior.level?.(0), m = await import('/src/clocks.js'); const k = L?.clocks; if (!k) return 'no clocks on the lobby level';
+  const p = k.mesh.position, zones = m.SITES.every(([, z]) => { try { m.zoneTime(z); return true; } catch { return false; } });
+  const sh = m.zoneTime('Asia/Shanghai', new Date('2026-01-15T17:00:00Z')), dc = m.zoneTime('America/New_York', new Date('2026-07-15T17:00:00Z'));
+  const ticked = k.tick(new Date(Date.now() + 5000));
+  return (m.SITES.length === 16 && zones && sh.h === 1 && sh.day === 'Fri' && dc.h === 13 && ticked && p.x + 2.3 < 0.6 - 0.5) || `sites ${m.SITES.length}, zones ${zones}, Shanghai ${sh.h} ${sh.day}, DC ${dc.h}, ticked ${ticked}, x ${p.x}`;
+});
 export async function run(group) {
-  const out = [], renderer = T().renderer, draw = renderer.render;
+  const out = [], renderer = T().renderer, draw = renderer.render; const wasReal = T().isReal();
   renderer.render = () => {}; // nothing here looks at pixels, and thousands of frames are stepped: skip the drawing
   try {
   for (const [g, list] of Object.entries(groups)) {
@@ -1064,7 +1079,7 @@ export async function run(group) {
       out.push({ group: g, name: c.name, ok: got === true, got: got === true ? '' : String(got) });
     }
   }
-  } finally { renderer.render = draw; if (T().heat) { T().heat.reset(); T().heat.muted = false; } // write-ups back on for whoever plays in this tab next
+  } finally { renderer.render = draw; T().real(wasReal); if (T().heat) { T().heat.reset(); T().heat.muted = false; } // write-ups back on for whoever plays in this tab next
     document.body.classList.toggle('touch', matchMedia('(pointer: coarse)').matches); }
   return out;
 }

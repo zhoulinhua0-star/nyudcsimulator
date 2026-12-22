@@ -9,6 +9,7 @@ import * as THREE from 'three';
 import { interiorMaterial, paint } from './look.js';
 import { NO_CAST } from './shadows.js';
 import { Parts, textSign, FLOOR_H } from './nyu.js';
+import { worldClocks } from './clocks.js';
 import { MACHINES } from './vending.js';
 
 const CH = 3.3, T = 0.14, LOW = -3, HIGH = 8;
@@ -284,6 +285,7 @@ export function buildInterior({ nyu, panes }) {
     for (const [x, z] of [[-3.4, 3.6], [-3.6, -0.2], [0.4, -4.2], [-5.6, -4.6]]) { table(x - 0.55, z - 0.55, x + 0.55, z + 0.55, '#d9d2c2'); chair(x, z - 0.95, 'n'); chair(x, z + 0.95, 's'); chair(x - 0.95, z, 'w'); chair(x + 0.95, z, 'e'); }
     furn(-6.8, 0, -9.2, -2.4, 1.0, -8.6, '#c9c2b2'); for (const x of [-6.1, -4.6, -3.1]) chair(x, -8.15, 's'); room('Mail desk', -7.2, -9.5, -2, -7.6);
     sign([{ text: 'NYU', font: '700 260px "Avenir Next", "Helvetica Neue", Arial, sans-serif' }, { text: 'WASHINGTON, DC', font: '500 84px "Avenir Next", "Helvetica Neue", Arial, sans-serif', spacing: '14px', dy: -40 }], 4.2, 1.85, 4.6, 2.05, -9.5 + T / 2 + 0.012, 0);
+    L.clocks = worldClocks(4.6, 1.85); L.clocks.mesh.position.set(-4.6, L.y + 2.05, -9.5 + T / 2 + 0.012); L.group.add(L.clocks.mesh); // the global network's clocks, over the mail desk: real time in every city
     for (const m of MACHINES) furn(m.x, 0, -ZN + 0.04, m.x + m.w, 1.98, -ZN + 0.85, m.body, true, 0.55); // faces and stock: vending.js
     b(1.0, 0.95, D, 1.14, 1.3, D + 0.07, C.dark); b(1.04, 1.16, D + 0.07, 1.1, 1.22, D + 0.08, '#7dff9a', 1.7); // card reader by the door
     levels[0] = L;
@@ -471,6 +473,7 @@ export function buildInterior({ nyu, panes }) {
       if (nyu.backdrops[i]) nyu.backdrops[i].visible = !v;
     }
     shown = key;
+    if (levels[0].group.visible && near) levels[0].clocks.tick();
     const bag = levels[-3].bag; // the bag rocks on its base and settles
     if (levels[-3].group.visible && (bag.ax || bag.az || bag.vx || bag.vz)) {
       bag.vx += (-bag.ax * 38 - bag.vx * 2.2) * dt; bag.vz += (-bag.az * 38 - bag.vz * 2.2) * dt; bag.ax += bag.vx * dt; bag.az += bag.vz * dt;

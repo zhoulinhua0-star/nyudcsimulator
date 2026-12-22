@@ -26,6 +26,7 @@ import { tap } from './tap.js';
 import { createRooms } from './rooms.js';
 import { createLife } from './life.js';
 import { clock, setTime, tickLook, interiorMaterial } from './look.js';
+import { dcHour } from './clocks.js';
 import { toPts, inside, area } from './geom.js';
 
 const $ = id => document.getElementById(id);
@@ -37,7 +38,8 @@ const coarse = matchMedia('(pointer: coarse)').matches;
 if (coarse) document.body.classList.add('touch'); // the phone layout hangs off this class, so it can be checked on a desktop too
 
 const saved = (() => { try { return JSON.parse(localStorage.getItem('nyudc') || '{}'); } catch { return {}; } })();
-const opts = { camera: 'auto', shadows: !coarse, sound: true, street: true, flow: true, mini: true, ...saved };
+const opts = { camera: 'auto', shadows: !coarse, sound: true, street: true, flow: true, real: true, mini: true, ...saved };
+if (opts.real) setTime(dcHour()); /* the day outside is the real one in Washington, from the first frame of the title screen */
 opts.keys = { fwd: 'KeyW', back: 'KeyS', left: 'KeyA', right: 'KeyD', run: 'ShiftLeft', jump: 'Space', use: 'KeyE', hit: 'KeyF', alt: 'KeyG', phone: 'KeyX', drink: 'KeyQ', drop: 'KeyR', cam: 'KeyV', map: 'KeyM', chat: 'Enter', ...(saved.keys || {}) };
 if (saved.keys && !saved.keys.alt) opts.keys.alt = ['KeyG', 'KeyB', 'KeyH', 'KeyT', 'KeyY'].find(c => !Object.values(saved.keys).includes(c)) || 'KeyG';
 if (saved.keys && !saved.keys.phone) opts.keys.phone = ['KeyX', 'KeyC', 'KeyZ', 'KeyN', 'KeyU'].find(c => !Object.values(opts.keys).filter((v, i) => Object.keys(opts.keys)[i] !== 'phone').includes(c)) || 'KeyX'; // keys chosen before this one existed keep their meaning: the new one takes a free key
@@ -521,7 +523,7 @@ async function main() {
   const doAlt = () => { altAction()?.[1](); };
   let rooms = null;
   // time passing all at once (a nap, an hour of study): the sky moves, and so does everything that was counting: the Domino's ban, the wash
-  const skip = hours => { setTime((clock.hour + hours) % 24); banLeft = Math.max(0, banLeft - hours * 50); rooms.update(hours * 50); };
+  const skip = hours => { if (!opts.real) setTime((clock.hour + hours) % 24); banLeft = Math.max(0, banLeft - hours * 50); rooms.update(hours * 50); };
   rooms = createRooms({ interior, people, player, origin: nyu.centre, audio, toast, bark, tween, say, choose, staged, hold, release, heat, vend, opts, save, where: () => where, skip, keys: () => opts.keys, emit, grade: g => (g === 1 && life && life.rep.get('prof') >= 3 ? 3 : g),
     onGpa: g => { if (!g.n) return; $('stat-gpa').textContent = g.value.toFixed(1); $('stat-gpa-wrap').hidden = false; $('stats').classList.add('on'); } });
   // what a swing would land on, in the order it is tried: a person, the clerk over the counter, glass, the bag, a vending machine
@@ -579,7 +581,8 @@ async function main() {
     if (banLeft > 0) banLeft = Math.max(0, banLeft - dt);
     if (mode === 'play') doorsTick(Math.min(dt, 0.05));
     dropTick(dt); player.state.noAir = !!drop; // a scored fall is judged as it is: no second jump to soften it
-    if (opts.flow) setTime(clock.hour + dt * 24 / 1200); // a full day in 20 minutes
+    if (opts.real) { const h = dcHour(), gap = Math.abs(h - clock.hour); if (gap > 1 / 7200) { setTime(h); if (gap > 0.05 && gap < 23.95) life?.sync(); } } /* real Washington time, moved on twice a second; a jump (the tab was asleep, the switch was just turned on) is not hours you lived through */
+    else if (opts.flow) setTime(clock.hour + dt * 24 / 1200); // a full day in 20 minutes
     tickLook();
     if (mode === 'title') { player.update(0.0001); if (customizing) { const p = player.pos; camera.position.set(p.x + 1.15, p.y + 1.35, p.z + 3.1); camera.lookAt(p.x - 0.55, p.y + 1.0, p.z); if (camera.fov !== 42) { camera.fov = 42; camera.updateProjectionMatrix(); } } else fly(dt); }
     else {
@@ -769,14 +772,16 @@ async function main() {
   setCam(opts.camera);
   const time = $('m-time'), timeOut = $('m-time-out');
   const showTime = () => { const h = Math.floor(clock.hour), m = Math.floor((clock.hour - h) * 60); timeOut.textContent = `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`; };
-  time.addEventListener('input', () => { setTime(+time.value); life.sync(); showTime(); }); // moving the clock by hand is not living through the hours in between: no bells, no missed classes
-  menu.addEventListener('toggle', () => { time.value = clock.hour; showTime(); });
+  time.addEventListener('input', () => { if (opts.real) return; setTime(+time.value); life.sync(); showTime(); }); // moving the clock by hand is not living through the hours in between: no bells, no missed classes
+  const realRows = () => { time.disabled = $('m-flow').disabled = opts.real; time.closest('.row').classList.toggle('off', opts.real); $('m-flow').closest('.row').classList.toggle('off', opts.real); time.value = clock.hour; showTime(); };
+  menu.addEventListener('toggle', realRows);
   const toggle = (id, key, apply) => { const el = $(id); el.checked = opts[key]; el.addEventListener('change', () => { opts[key] = el.checked; apply?.(el.checked); save(); audio.tick(); }); };
+  toggle('m-real', 'real', v => { if (v) { setTime(dcHour()); life.sync(); } realRows(); }); realRows();
   toggle('m-flow', 'flow'); toggle('m-shadows', 'shadows', v => { shadows.on = v; }); toggle('m-sound', 'sound', v => { audio.on = v; }); toggle('m-street', 'street', v => { audio.street = v; }); toggle('m-mini', 'mini', v => $('minimap').classList.toggle('off', !v)); $('minimap').classList.toggle('off', !opts.mini);
 
   const info = { traffic: traffic.count, cars: cars.count, buildings: buildings.stats, trees: trees.stats, lamps: ground.lamps.length, panes: panes.length };
   installDebug({ renderer, frame, player, heightAt, info });
-  Object.assign(window.toolkit, { nyu, swipe, doorK: () => doorK, dpr: () => dpr, pace, life, audio, THREE, takeMattress, dropHeld: () => doDrop(), rooms, clock, gpa: () => rooms.gpa(), altAction, heat, confront, confronts: () => confronts, escorts: () => opts.escorts || 0, hitAnything, ban: () => banLeft, bark, nyuId: NYU_ID, camera, buildings, endDrop, toast, chatLine, fakeOnline: () => { online ||= { count: 1, say: t => chatLine(cleanLook(opts.look).name, t, true), update() {}, relook() {}, leave() {} }; $('chat-n').textContent = 1; }, press: id => ({ 't-use': doUse, 't-hit': doHit, 't-drop': doDrop, 't-jump': () => player.jump() })[id]?.(), glass, setTime, play, panes, interior, world, action, useLift, vend, people, talk, order, street, shop, drop: () => drop, state: () => mode });
+  Object.assign(window.toolkit, { real: v => { opts.real = v; }, isReal: () => opts.real, skip, dcHour, nyu, swipe, doorK: () => doorK, dpr: () => dpr, pace, life, audio, THREE, takeMattress, dropHeld: () => doDrop(), rooms, clock, gpa: () => rooms.gpa(), altAction, heat, confront, confronts: () => confronts, escorts: () => opts.escorts || 0, hitAnything, ban: () => banLeft, bark, nyuId: NYU_ID, camera, buildings, endDrop, toast, chatLine, fakeOnline: () => { online ||= { count: 1, say: t => chatLine(cleanLook(opts.look).name, t, true), update() {}, relook() {}, leave() {} }; $('chat-n').textContent = 1; }, press: id => ({ 't-use': doUse, 't-hit': doHit, 't-drop': doDrop, 't-jump': () => player.jump() })[id]?.(), glass, setTime, play, panes, interior, world, action, useLift, vend, people, talk, order, street, shop, drop: () => drop, state: () => mode });
 
   let last = performance.now();
   renderer.setAnimationLoop(t => { const ms = t - last; frame(Math.min(0.1, ms / 1000)); last = t; if (mode === 'play' && ms < 250 && !document.hidden) pace(ms); }); // (a long gap is a tab coming back, not a slow frame)

@@ -259,6 +259,7 @@
   @starting-style { dialog[open]::backdrop { background: rgb(10 4 18 / 0); } }
   dialog h2 { margin: 0 0 20px; font-weight: 400; font-size: 13px; letter-spacing: .4em; text-transform: uppercase; opacity: .7; }
   .row { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 48px; border-top: 1px solid rgb(255 255 255 / .09); }
+  .row.off { opacity: .45; }
   .row > span:first-child { letter-spacing: .14em; text-transform: uppercase; font-size: 12px; opacity: .82; }
   .seg { display: flex; padding: 3px; border-radius: 999px; background: rgb(255 255 255 / .08); }
   .seg button { border: 0; background: none; height: 34px; padding: 0 14px; border-radius: 999px; font-size: 12px; letter-spacing: .12em; text-transform: uppercase; opacity: .7; transition: background-color .2s var(--ease), opacity .2s; }
@@ -354,6 +355,7 @@
   <section data-panel="controls"><div id="m-keys"></div><p class="note keys-note">Click a key, then press the one you want. Arrow keys always move too.</p><p class="note touch-only">Left thumb anywhere on the left half moves you; push it all the way to run. Right thumb turns the view. Use says what it will do. Hold Jump to go higher and tap it again in the air. Run and jump at a window to go through it.</p><button class="pill small" id="m-keys-reset">Reset keys</button></section>
   <section data-panel="display" hidden>
     <div class="row"><span>Camera</span><div class="seg" id="m-cam" role="group" aria-label="Camera"><button data-v="auto">Auto</button><button data-v="third">Third</button><button data-v="first">First</button></div></div>
+    <div class="row"><span>Real DC time</span><input type="checkbox" class="switch" id="m-real" aria-label="Real DC time"></div>
     <div class="row"><span>Time of day</span><input type="range" id="m-time" min="0" max="23.9" step="0.1" aria-label="Time of day"><span id="m-time-out"></span></div>
     <div class="row"><span>Clock runs</span><input type="checkbox" class="switch" id="m-flow" aria-label="Clock runs"></div>
     <div class="row"><span>Shadows</span><input type="checkbox" class="switch" id="m-shadows" aria-label="Shadows"></div>
