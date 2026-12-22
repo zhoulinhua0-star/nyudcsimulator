@@ -43,7 +43,7 @@ export function cast() {
     ...[['Your roommate', 5, 4.4, -5.2, Math.PI, [4.4, 4.9]], ['A first-year', 0, -2.0, 5.3, Math.PI / 2], ['An upperclassman', 3, 4.5, 5.2, 0, [-4.3, 5.4]], ['A classmate', -2, 0.6, 7.2, -Math.PI / 2, [3.4, 7.6]], ['Someone from your floor', -3, 2.2, 6.4, Math.PI / 2], ['A classmate', 2, -5.5, 0.2, Math.PI / 2]]
       .map(([name, level, x, z, yaw, beat], k) => ({ id: `peer${k}`, name, role: 'peer', level, x, z, yaw, beat, pack: Math.random() < 0.6, look: look({ hood: Math.random() < 0.7, top: pick(['#57068c', '#3f5d7a', '#2b2d33', '#7a4a52', '#6d7f5a', '#c9b79c', '#d9d4c8']), shoes: '#e9e9ea' }) })),
     { id: 'ninth', name: 'Kannon Davis', // the one student found on the 9th floor, by name (Linhua's instruction)
-      role: 'peer', level: 8, x: 3.6, z: 10.4, yaw: -Math.PI / 2, pack: false, look: look({ hood: true, top: '#2b2d33', legs: '#23252c', shoes: '#e9e9ea' }),
+      role: 'peer', level: 8, x: 3.6, z: 10.4, yaw: -Math.PI / 2, pack: false, look: look({ hood: true, top: '#2b2d33', legs: '#23252c', shoes: '#e9e9ea', skin: '#f0cdb0', hair: '#7a5a38', style: 'short' }),
       own: { hi: ['Oh. You found it.', 'Shh. Close the elevator behind you.', 'Welcome to nine. Take a mattress, leave a mattress.'], ninth: ['It is quiet. Nobody counts anything up here.', 'I come up here to think. And to nap. Mostly to nap.', 'You did not see me. I did not see you. That is the rule of nine.'], secret: ['The pile never gets smaller. I have stopped asking why.', 'The RLAs know. They are just tired.'] } },
     ...staff, ...rlas,
   ];
@@ -496,7 +496,8 @@ export function createPeople({ interior, origin }) {
         }
         p.g.rotation.y += Math.atan2(Math.sin(p.faceYaw - p.g.rotation.y), Math.cos(p.faceYaw - p.g.rotation.y)) * Math.min(1, dt * (p.wheelchair ? 2.5 : 6));
         p.phase = (p.phase + speed * dt / 2.9) % 1; p.amp += ((speed ? 0.75 : 0) - p.amp) * Math.min(1, dt * 8);
-        pose(p.fig, { phase: p.phase, amp: p.amp, sit: p.seated || p.wheelchair, talk: p.talking, flinch: p.flinch, greet: p.greet, wave: p.greetWave, t: t + p.voice });
+        if (p.swing > 0) p.swing = Math.max(0, p.swing - dt * 3.2);
+        pose(p.fig, { phase: p.phase, amp: p.amp, sit: p.seated || p.wheelchair, talk: p.talking && !p.playing, punch: p.swing || 0, flinch: p.flinch, greet: p.greet, wave: p.greetWave, t: t + p.voice });
       }
     },
   };

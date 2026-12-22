@@ -81,7 +81,7 @@ export function createRooms({ interior, people, player, origin, audio, toast, ba
   let press = null;
   addEventListener('pointerdown', e => { if (press) { e.preventDefault(); press(); } }, true);
   addEventListener('keydown', e => { if (!press) return; const k = keys(); if (![k.jump, k.use, k.hit, 'Space', 'Enter'].includes(e.code)) return; e.preventDefault(); e.stopImmediatePropagation(); if (!e.repeat) press(); }, true); // (a key held down from before is not a press)
-  async function timing({ title, hint, rounds = 5, tones = [523, 587, 659, 784, 880, 1046], untilMiss = false, onBeat }, script) { // untilMiss: a streak, over at the first miss
+  async function timing({ title, hint, rounds = 5, tones = [523, 587, 659, 784, 880, 1046], untilMiss = false, onBeat, onTick, onServe }, script) { // onServe(k, c, dur): a round begins; onTick(t, c, k): every frame of it (c is where the green is) // untilMiss: a streak, over at the first miss
     hold(); el('game-title').textContent = title; el('game-hint').textContent = hint; el('game').hidden = false; let hits = 0;
     try {
       for (let k = 0; k < rounds; k++) {
@@ -89,7 +89,7 @@ export function createRooms({ interior, people, player, origin, audio, toast, ba
         el('game-zone').style.left = `${(c - w / 2) * 100}%`; el('game-zone').style.width = `${w * 100}%`; el('game-dot').className = ''; el('game-dot').style.left = '0%';
         await new Promise(res => { // the round ends the moment you press, or when the dot runs out of bar
           press = () => { if (at === null) { at = pos; res(); } };
-          tween(dur, t => { if (at !== null) return; pos = t; el('game-dot').style.left = `${t * 100}%`; if (script && script[k] && t >= c) { at = c; res(); } }, false).then(res);
+          onServe?.(k, c, dur); tween(dur, t => { if (at !== null) return; pos = t; el('game-dot').style.left = `${t * 100}%`; onTick?.(t, c, k); if (script && script[k] && t >= c) { at = c; res(); } }, false).then(res);
         });
         press = null; const ok = at !== null && Math.abs(at - c) <= w / 2; if (ok) { hits++; audio.tick(tones[k % tones.length]); } else audio.tick(180);
         el('game-dot').className = ok ? 'hit' : 'miss'; onBeat?.(ok, k); await tween(0.34, () => {}); if (untilMiss && !ok) break;
@@ -145,9 +145,32 @@ export function createRooms({ interior, people, player, origin, audio, toast, ba
   // ping-pong. On your own: pick up a paddle and keep the ball up for as long as you can. With someone: ask them
   // (it is a line in the conversation when you are both in this room) and main.js calls match().
   const paddle = new THREE.Group(); { const red = new THREE.MeshBasicMaterial({ color: '#c0392b' }), wood = new THREE.MeshBasicMaterial({ color: '#b79d77' }), face = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.085, 0.014, 14).rotateZ(Math.PI / 2), red), grip = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.1, 0.026), wood); face.position.set(0, -0.13, 0); grip.position.set(0, -0.02, 0); paddle.add(face, grip); paddle.traverse(o => o.layers.set(NO_CAST)); }
+  // The table is real: x -0.76..0.76, z 3.6..6.34, top at 0.76, the net across the middle. In a match you stand at one end
+  // and they at the other, a paddle each, and the ball does what a ball does: off their paddle, over the net, one bounce
+  // on your side, and it reaches you exactly as the dot reaches the green. Hit it and it goes back the same way.
+  const TB = { y: 0.775, z0: 3.6, z1: 6.34, net: 4.97, me: [0, 7.0], them: [0, 2.94] }, ballMat = new THREE.MeshBasicMaterial({ color: '#f6f1e3' }), ball = new THREE.Mesh(new THREE.SphereGeometry(0.03, 12, 9), ballMat); ball.layers.set(NO_CAST);
+  const paddle2 = paddle.clone(); paddle2.traverse(o => { if (o.material) { o.material = o.material.clone(); if (o.geometry.type === 'CylinderGeometry') o.material.color.set('#23323f'); } });
+  // one shot: from a (x, y, z) to b, bouncing once on the table at `bz` (or not at all, for a ball knocked up off a paddle)
+  const flight = (a, b, bz, u) => { const ub = bz == null ? 1 : (bz - a[2]) / (b[2] - a[2]), x = a[0] + (b[0] - a[0]) * u, z = a[2] + (b[2] - a[2]) * u;
+    if (u < ub) { const q = u / ub; return [x, a[1] + (TB.y - a[1]) * q + 0.3 * 4 * q * (1 - q) * (bz == null ? 0 : 1) + (bz == null ? 0 : 0), z]; } const q = (u - ub) / (1 - ub || 1); return [x, TB.y + (b[1] - TB.y) * q + 0.16 * 4 * q * (1 - q), z]; };
+  const putBall = p => ball.position.set(p[0], interior.Y(-3) + p[1], p[2]);
+  async function rally(p, title, script) {
+    const L3 = interior.levels[-3].group, was = { x: p.g.position.x, z: p.g.position.z, ry: p.g.rotation.y, talking: p.talking }, Y3 = interior.Y(-3);
+    player.go(ox + TB.me[0], oz + TB.me[1], Y3 + 0.1); player.state.yaw = 0; player.look?.(0.5, -0.42); // you at the near end, seen from over your right shoulder and a little above, so the whole table is in the picture
+    p.playing = true; p.talking = true; p.g.position.set(TB.them[0], p.g.position.y, TB.them[1]); people.face(p, player.pos); p.fig.handR.add(paddle2); L3.add(ball);
+    let shot = null, lastX = 0; const mine = () => [0.22 + lastX * 0.5, 1.0, TB.z1 + 0.28], theirs = x => [x, 1.02, TB.z0 - 0.26];
+    try {
+      const n = await timing({ title, hint: 'Hit it as it reaches you: stop the ball in the green',
+        onServe: (k) => { people.face(p, player.pos); p.swing = 1; audio.tick(1250); lastX = (Math.random() - 0.5) * 0.7; shot = { a: theirs(-lastX * 0.6), b: mine(), bz: TB.net + 0.75 + Math.random() * 0.35 }; }, // they hit: it is on its way
+        onTick: (t, c) => { if (!shot) return; const u = t / c; if (u <= 1) { putBall(flight(shot.a, shot.b, shot.bz, u)); if (u > 0.999 - 0.02 && !shot.tocked) shot.tocked = true; } else { const q = Math.min(1, (u - 1) * c / (1 - c || 1)); putBall([shot.b[0], Math.max(0.02, shot.b[1] - 1.6 * q * q - 0.3 * q), shot.b[2] + 1.6 * q]); } }, // and if you let it go by, it goes by, and down
+        onBeat: ok => { player.state.punch = 0.7; if (!ok) { const from = [ball.position.x, ball.position.y - Y3, ball.position.z]; tween(0.34, q => putBall([from[0] + 0.5 * q, Math.max(0.02, from[1] + 0.5 * q - 3.2 * q * q), from[2] + 1.2 * q]), false); return; } // a miss: off the edge of the paddle and away
+          const a = [ball.position.x, ball.position.y - Y3, ball.position.z], b = theirs((Math.random() - 0.5) * 0.7), bz = TB.net - 0.7 - Math.random() * 0.4; tween(0.34, q => putBall(flight(a, b, bz, q)), false); } }, script); // a hit: back over the net, one bounce on their side
+      return n;
+    } finally { paddle2.removeFromParent(); L3.remove(ball); p.playing = false; p.talking = was.talking; p.swing = 0; p.g.position.x = was.x; p.g.position.z = was.z; p.g.rotation.y = was.ry; }
+  }
   const withPaddle = async fn => { player.limbs.hand.add(paddle); try { return await fn(); } finally { paddle.removeFromParent(); } }, swing = () => { player.state.punch = 0.7; };
   S('pingpong', -3, 1.5, 5.0, 1.3, 'Entertainment room', 'Pick up', 'Pick up a paddle', script => withPaddle(async () => {
-    const best = opts.keepup || 0, n = await timing({ title: 'Ping-pong, on your own', hint: 'Stop on the green to keep the ball in the air', rounds: 40, untilMiss: true, onBeat: swing }, script);
+    const best = opts.keepup || 0, n = await timing({ title: 'Ping-pong, on your own', hint: 'Stop on the green to keep the ball in the air', rounds: 40, untilMiss: true, onServe: () => { if (!ball.parent) interior.levels[-3].group.add(ball); }, onTick: (t, c) => { const u = t / c, f = feet(), fx = f.x - Math.sin(player.state.yaw) * 0.38 + 0.2 * Math.cos(player.state.yaw), fz = f.z - Math.cos(player.state.yaw) * 0.38 - 0.2 * Math.sin(player.state.yaw); putBall([fx, Math.max(0.02, 1.02 + 0.75 * 4 * u * (1 - u)), fz]); }, onBeat: ok => { swing(); if (ok) audio.tick(1250); } }, script); ball.removeFromParent();
     if (n > best) { opts.keepup = n; save(); }
     toast(n === 0 ? 'The ball goes under the couch. It lives there now.' : `${n} in a row${n > best && best ? ', a personal best' : ''}. ${n >= 8 ? 'People have gone pro with less.' : n >= 4 ? 'The ball is under the couch now.' : 'It is harder than it looks.'}`);
     react(n >= 6 ? ['Okay, show-off.', 'Play someone real!'] : ['Nice try.', 'The wall is undefeated.'], 9); return n;
@@ -427,7 +450,7 @@ export function createRooms({ interior, people, player, origin, audio, toast, ba
     addSpot: (...a) => S(...a), // other parts of the game (the pranks in life.js) put their own rows in the table
     // a game of ping-pong against someone who has just said yes
     match: (p, script) => withPaddle(async () => {
-      const n = await timing({ title: `Ping-pong · you against ${p.name}`, hint: 'Stop the ball in the green', onBeat: () => { player.state.punch = 0.7; } }, script);
+      const n = await rally(p, `Ping-pong · you against ${p.name}`, script);
       toast(n >= 3 ? `You win, ${n} to ${5 - n}. They want a rematch.` : `You lose, ${n} to ${5 - n}. They were barely trying.`);
       tween(0.6, () => {}).then(() => bark(p.name, n >= 3 ? pick(['Okay, okay. Again.', 'Lucky. Best of three.', 'I let you have that.']) : pick(['Too easy.', 'Go back to Antiquity.', 'Do you want me to play left-handed?']), p.voice)); return n;
     }),

@@ -307,7 +307,18 @@ async function main() {
   const card = $('score'), SAY_GOOD = ['Stuck it. The mattress did all the work.', 'A clean dismount. Housing would like its mattress back.', 'Textbook. Do not put this on your résumé.', 'The mattress tradition finally makes sense.'], SAY_BAD = ['Technically a dismount.', 'The pavement wins on points.', 'Brave. Wrong, but brave.', 'Next time, send a mattress down first.', 'L Street is undefeated.'];
   const pileUnder = () => (held ? 1 : 0) + loose.children.filter(m => m.userData.mattress && Math.hypot(m.position.x - player.pos.x, m.position.z - player.pos.z) < 1.25 && m.position.y < player.pos.y + 0.6).length, onMattress = () => pileUnder() > 0;
   // a pile on the street is something to stand on if you come down onto it, and something in the way if you walk into it
-  world.pile = (x, z, y) => { let top = -1e9; for (const m of loose.children) if (m.userData.mattress && Math.abs(m.position.x - x) < 0.7 && Math.abs(m.position.z - z) < 0.7 && m.position.y + 0.1 <= y + 0.55) top = Math.max(top, m.position.y + 0.1); return top; };
+  // Mattresses lying flat, wherever they are (dropped by you, or in the piles on the 9th floor), are things: you can step
+  // up onto one, climb a stack that has steps, jump onto a pile, and you cannot walk through the side of one.
+  const flats = []; let flatsAt = -1, frameNo = 0;
+  const flatList = () => { if (flatsAt === frameNo) return flats; flatsAt = frameNo; flats.length = 0;
+    for (const m of loose.children) if (m.userData.mattress) flats.push([m.position.x, m.position.y, m.position.z, m.rotation.y]);
+    for (const r of interior.mattresses) { const m = r.mesh; if (r.held || r.slot || r.on || m.parent === loose || Math.abs(m.rotation.x) > 0.2 || !m.parent || Math.abs(m.parent.position.y + m.position.y - player.pos.y) > 6) continue; flats.push([m.position.x + nyu.centre[0], m.position.y, m.position.z + nyu.centre[1], m.rotation.y]); }
+    return flats; };
+  const inFlat = (f, x, z, pad) => { const c = Math.cos(f[3]), s = Math.sin(f[3]), dx = x - f[0], dz = z - f[2], lx = dx * c - dz * s, lz = dx * s + dz * c; return Math.abs(lx) < 0.475 + pad && Math.abs(lz) < 1.0 + pad ? [lx, lz, c, s] : null; };
+  const roomOn = (f, x, z) => f[1] + 0.1 + 1.86 <= interior.ceilingAt(x, z, f[1] - 0.3); // is there headroom to stand on this one (the top of a tall pile is too near the ceiling: that one is a wall, not a floor)
+  world.pile = (x, z, y) => { let top = -1e9; for (const f of flatList()) if (f[1] + 0.1 <= y + 0.55 && f[1] + 0.1 > top && inFlat(f, x, z, 0) && roomOn(f, x, z)) top = f[1] + 0.1; return top; };
+  world.soft = (pos, R) => { for (let pass = 0; pass < 2; pass++) for (const f of flatList()) { if (f[1] - 0.1 >= pos.y + 1.7 || f[1] + 0.1 <= pos.y + 0.02) continue; const h = inFlat(f, pos.x, pos.z, R * 0.8); if (!h || (f[1] + 0.1 <= pos.y + 0.5 && roomOn(f, pos.x, pos.z))) continue; // (one you can step onto, or one over your head, is not in your way)
+    const [lx, lz, c, s] = h, px = 0.475 + R * 0.8 - Math.abs(lx), pz = 1.0 + R * 0.8 - Math.abs(lz); let ox2 = 0, oz2 = 0; if (px < pz) ox2 = Math.sign(lx || 1) * px; else oz2 = Math.sign(lz || 1) * pz; pos.x += ox2 * c + oz2 * s; pos.z += -ox2 * s + oz2 * c; } };
   const dropTick = dt => { // called every frame, before anything moves
     const st = player.state;
     sinceInside = where.inside ? 0 : sinceInside + dt;
@@ -525,7 +536,7 @@ async function main() {
     let dx = hx - ex, dz = hz - ez; const d = Math.hypot(dx, dz) || 1; dx /= d; dz /= d; const rx = -dz, rz = dx; tcB.set(hx, hy, hz);
     if (!talkSpot) { // chosen once, when the conversation starts, so the picture does not jump about while you talk
       for (const [back, side, up] of camera.aspect > 1.1 ? [[1.25, 0.8, 0.28], [1.25, -0.8, 0.28], [0.75, 0.62, 0.2], [0.75, -0.62, 0.2], [0.4, 0.42, 0.12], [0.4, -0.42, 0.12]] : [[0.55, 0.95, 0.2], [0.55, -0.95, 0.2], [0.95, 1.0, 0.28], [0.95, -1.0, 0.28], [0.3, 0.6, 0.12], [0.3, -0.6, 0.12], [0.4, 0.42, 0.12], [0.4, -0.42, 0.12]]) { /* (on a tall screen there is no room for your whole back: the camera stands further out to the side) */ tcA.set(ex - dx * back + rx * side, ey + up, ez - dz * back + rz * side); if (!world.solid(tcA.x, tcA.y, tcA.z) && clearLine(tcA, tcB)) { talkSpot = [back, side, up]; break; } }
-      talkSpot ||= [-0.12, 0, 0.1]; }
+      if (!talkSpot) { let back = Math.max(-0.12, 1.15 - d); while (back > -0.1 && world.solid(ex - dx * back, ey + 0.1, ez - dz * back)) back -= 0.15; talkSpot = [Math.max(-0.12, back), 0, 0.1]; } } // your own eyes: but never so close that a face fills the screen
     const [back, side, up] = talkSpot, wide = camera.aspect > 1.1; tcP.set(ex - dx * back + rx * side, ey + up, ez - dz * back + rz * side);
     const far = tcP.distanceTo(tcB), off = wide ? 0.16 * far : 0; tcL.set(hx + rx * off, hy - (wide ? 0.08 : 0.2) * far, hz + rz * off); // look a little to their right (wide) or below them (tall): that is what moves them left, or up, in the picture
     tcM.lookAt(tcP, tcL, tcUp); tcQ.setFromRotationMatrix(tcM); return true;
@@ -664,6 +675,7 @@ async function main() {
     if (camera.fov !== 50) { camera.fov = 50; camera.updateProjectionMatrix(); }
   };
   const frame = dt => {
+    frameNo++;
     if (drop && !drop.done) dt *= 0.42; // the fall, in slow motion
     if (banLeft > 0) banLeft = Math.max(0, banLeft - dt);
     if (mode === 'play') { doorsTick(Math.min(dt, 0.05)); innerTick(Math.min(dt, 0.05)); }

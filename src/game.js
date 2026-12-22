@@ -50,6 +50,7 @@ export function createWorld({ heightAt, buildings, blockers = [], interior, skip
       }
       interior.collide(pos, R);
       if (shop && inShop(pos)) shopCollide(pos, R);
+      if (self.soft) self.soft(pos, R);
     },
     inShop: p => inShop(p) && p.z > shop.zf,
     noRide: p => interior.isInside(p) || (inShop(p) && p.z > shop.zf - 0.3),
