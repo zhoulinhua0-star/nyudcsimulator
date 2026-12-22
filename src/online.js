@@ -34,7 +34,7 @@ export async function createOnline({ scene, interior, me, onCount, onChat, toast
   // take something out of the scene and give back what it held on the graphics card: a figure's own shapes, a tag's
   // or a bubble's picture. (Figures share one material, so that stays.) Without this every message and every change
   // of clothes would stay in memory for good.
-  const drop = (parent, o) => { parent.remove(o); o.traverse(n => { if (n.isMesh) n.geometry.dispose(); else if (n.isSprite) { n.material.map?.dispose(); n.material.dispose(); } }); };
+  const drop = (parent, o) => { parent.remove(o); o.traverse(n => { if (n.isMesh) { if (!n.geometry.userData.shared) n.geometry.dispose(); } else if (n.isSprite) { n.material.map?.dispose(); n.material.dispose(); } }); };
   const bubble = (p, text) => { if (p.bubble) drop(p.g, p.bubble); p.bubble = speechTag(text); p.g.add(p.bubble); p.bubbleUntil = performance.now() + 5000; };
   getChat((t, id) => { // at most two lines a second from anyone: a peer is a stranger's browser, and can send as fast as it likes
     const p = peers.get(id), text = tidy(t), now = performance.now(); if (!p || !text || now - p.heard < 500) return;

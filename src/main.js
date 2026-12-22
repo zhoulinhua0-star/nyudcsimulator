@@ -38,7 +38,8 @@ const coarse = matchMedia('(pointer: coarse)').matches;
 if (coarse) document.body.classList.add('touch'); // the phone layout hangs off this class, so it can be checked on a desktop too
 
 const saved = (() => { try { return JSON.parse(localStorage.getItem('nyudc') || '{}'); } catch { return {}; } })();
-const opts = { camera: 'auto', shadows: !coarse, sound: true, street: true, flow: true, real: true, mini: true, ...saved };
+const opts = { camera: 'auto', shadows: true, sound: true, street: true, flow: true, real: true, mini: true, ...saved };
+if (coarse && saved.shadows === false && !saved.shadowsSet && !saved.shadowsAuto) opts.shadows = true; /* phones used to start without the sun's shadows; nobody who has that saved chose it */
 if (opts.real) setTime(dcHour()); /* the day outside is the real one in Washington, from the first frame of the title screen */
 opts.keys = { fwd: 'KeyW', back: 'KeyS', left: 'KeyA', right: 'KeyD', run: 'ShiftLeft', jump: 'Space', use: 'KeyE', hit: 'KeyF', alt: 'KeyG', phone: 'KeyX', drink: 'KeyQ', drop: 'KeyR', cam: 'KeyV', map: 'KeyM', chat: 'Enter', ...(saved.keys || {}) };
 if (saved.keys && !saved.keys.alt) opts.keys.alt = ['KeyG', 'KeyB', 'KeyH', 'KeyT', 'KeyY'].find(c => !Object.values(saved.keys).includes(c)) || 'KeyG';
@@ -76,6 +77,7 @@ async function main() {
   renderer.setPixelRatio(dpr);
   const pace = ms => { // called once a real frame with how long it took; changes resolution only after a steady run either way
     if (ms > 26) { slowFor += ms; fastFor = 0; } else if (ms < 14) { fastFor += ms; slowFor = 0; } else { slowFor = Math.max(0, slowFor - ms); fastFor = Math.max(0, fastFor - ms); }
+    if (slowFor > 1500 && coarse && shadows.on && !opts.shadowsSet) { shadows.on = opts.shadows = false; opts.shadowsAuto = 'off'; save(); $('m-shadows').checked = false; slowFor = 0; return; } // a phone that cannot keep up gives the sun's shadows back first, once and for good, and only then any sharpness
     const to = slowFor > 1500 ? Math.max(dprMin, dpr - 0.25) : fastFor > 6000 ? Math.min(dprMax, dpr + 0.25) : dpr;
     if (to !== dpr || slowFor > 1500 || fastFor > 6000) { slowFor = fastFor = 0; if (to !== dpr) { dpr = to; renderer.setPixelRatio(dpr); renderer.setSize(canvas.clientWidth || innerWidth || 1280, canvas.clientHeight || innerHeight || 800, false); } }
   };
@@ -794,7 +796,7 @@ async function main() {
   menu.addEventListener('toggle', realRows);
   const toggle = (id, key, apply) => { const el = $(id); el.checked = opts[key]; el.addEventListener('change', () => { opts[key] = el.checked; apply?.(el.checked); save(); audio.tick(); }); };
   toggle('m-real', 'real', v => { if (v) { setTime(dcHour()); life.sync(); } realRows(); }); realRows();
-  toggle('m-flow', 'flow'); toggle('m-shadows', 'shadows', v => { shadows.on = v; }); toggle('m-sound', 'sound', v => { audio.on = v; }); toggle('m-street', 'street', v => { audio.street = v; }); toggle('m-mini', 'mini', v => $('minimap').classList.toggle('off', !v)); $('minimap').classList.toggle('off', !opts.mini);
+  toggle('m-flow', 'flow'); toggle('m-shadows', 'shadows', v => { shadows.on = v; opts.shadowsSet = true; }); toggle('m-sound', 'sound', v => { audio.on = v; }); toggle('m-street', 'street', v => { audio.street = v; }); toggle('m-mini', 'mini', v => $('minimap').classList.toggle('off', !v)); $('minimap').classList.toggle('off', !opts.mini);
 
   const info = { traffic: traffic.count, cars: cars.count, buildings: buildings.stats, trees: trees.stats, lamps: ground.lamps.length, panes: panes.length };
   installDebug({ renderer, frame, player, heightAt, info });

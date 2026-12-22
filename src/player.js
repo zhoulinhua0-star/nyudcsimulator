@@ -134,7 +134,7 @@ export function createPlayer({ camera, dom, world, look, keymap = () => ({ fwd: 
     if (first) st.yaw = st.camYaw;
     else if (!st.ride && speed > 0.3 && vel.lengthSq() > 0.09) { const a = Math.atan2(-vel.x, -vel.z); st.yaw += Math.atan2(Math.sin(a - st.yaw), Math.cos(a - st.yaw)) * Math.min(1, dt * 11); }
     st.runK = (st.runK || 0) + ((speed > WALK * 1.2 && !st.ride ? 1 : 0) - (st.runK || 0)) * Math.min(1, dt * 7); /* a walk becomes a run over a few steps */
-    st.phase = (st.phase + moved / (STRIDE * (1 + 0.55 * st.runK) * 2)) % 1;
+    st.phase = (st.phase + moved / (STRIDE * (1 + 0.7 * st.runK) * 2)) % 1;
     st.amp += (Math.min(1, speed / WALK) - st.amp) * Math.min(1, dt * 10);
     st.punch = Math.max(0, st.punch - dt * 3.2); st.tuck = Math.max(0, st.tuck - dt * 2.4); st.greet = Math.max(0, st.greet - dt * 1.3); st.dip = Math.max(0, st.dip - dt * 1.5);
     const t = performance.now() / 1000;
@@ -143,6 +143,7 @@ export function createPlayer({ camera, dom, world, look, keymap = () => ({ fwd: 
 
     // camera
     person.body.position.y -= st.dip * 0.24; person.limbs.shinL.rotation.x -= st.dip * 0.7; person.limbs.shinR.rotation.x -= st.dip * 0.7; person.limbs.legL.rotation.x += st.dip * 0.5; person.limbs.legR.rotation.x += st.dip * 0.5; // knees take the landing
+    { const up = st.ground || st.ride ? 0 : Math.max(0, pos.y - world.groundAt(pos.x, pos.z, pos.y + 0.1)), k = 1 / (1 + up * 0.5); person.shadow.visible = !st.lying && !st.tumble && !st.flat; if (st.hop > 0) { st.hop = Math.max(0, st.hop - dt * 2.8); const k = Math.sin(st.hop * Math.PI); person.body.position.y += 0.26 * k; person.limbs.legL.rotation.x += 0.5 * k; person.limbs.shinL.rotation.x -= 0.9 * k; person.limbs.legR.rotation.x += 0.3 * k; person.limbs.shinR.rotation.x -= 0.7 * k; } /* a hop on the spot, for when you are held in place (hopscotch) */ person.shadow.position.y = 0.02 - up; person.shadow.scale.setScalar(k); } // in a jump the shadow stays on the floor and draws in
     person.group.rotation.x = st.lying ? -Math.PI / 2 * st.lying : st.tumble; person.group.position.y = st.lying ? 0.14 * st.lying : st.tumble ? 0.5 : 0; // head over heels in the air, flat on the pavement after
     if (st.flat) { person.group.rotation.x = -Math.PI / 2 * st.flat; person.group.position.y = 0.3 * st.flat; } person.group.position.z = 0.9 * st.flat; // a dive: flat, head first, the body centred on where you are
     pivot.set(pos.x, pos.y + EYE - st.dip * 0.3 - st.lying * 1.0 - st.flat * 1.1, pos.z);
@@ -166,7 +167,7 @@ export function createPlayer({ camera, dom, world, look, keymap = () => ({ fwd: 
 
   return {
     rig, pos, vel, state: st, update, jump, jumpEnd, fwd, get limbs() { return { ...person.limbs, hand: person.handR }; },
-    setLook(o) { rig.remove(person.group); person.group.traverse(n => n.geometry?.dispose()); person = makePerson(o); rig.add(person.group); }, // the old figure's shapes go back to the graphics card
+    setLook(o) { rig.remove(person.group); person.group.traverse(n => { if (n.geometry && !n.geometry.userData.shared) n.geometry.dispose(); }); person = makePerson(o); rig.add(person.group); }, // the old figure's shapes go back to the graphics card
     go(x, z, y = 0.6) { pos.set(x, world.groundAt(x, z, y), z); vel.set(0, 0, 0); st.vy = 0; st.ground = true; },
     look(yaw, pitch = st.camPitch) { st.camYaw = yaw; st.camPitch = pitch; },
   };

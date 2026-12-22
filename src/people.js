@@ -323,7 +323,7 @@ export function createPeople({ interior, origin }) {
   const called = p => { const b = p.busy; if (!b) return; p.busy = null; b.res(b.kind === 'approach' ? false : 'lost'); };
   const settle = (p, how) => { // 'asleep' in their bed, 'home' on their feet in their room, 'out' and not in the building at all
     if (p.bed.sleeper === p) p.bed.sleeper = null; called(p);
-    p.out = how === 'out'; p.asleep = how === 'asleep'; p.level = p.out ? -99 : p.floor; p.g.visible = !p.out; p.blanket.visible = p.asleep; p.shove = null; p.off = false;
+    p.out = how === 'out'; p.asleep = how === 'asleep'; p.level = p.out ? -99 : p.floor; p.g.visible = !p.out; p.blanket.visible = p.asleep; p.fig.shadow.visible = !p.asleep; p.shove = null; p.off = false;
     if (p.asleep) { const north = Math.abs(p.bed.ry) < 1; p.bed.sleeper = p; p.g.position.set(p.bed.x, interior.Y(p.floor) + 0.7 + 0.2 * (p.bed.stack ? p.bed.stack.length : 0), p.bed.z + (north ? 0.88 : -0.88)); p.g.rotation.y = p.faceYaw = north ? 0 : Math.PI; p.fig.group.rotation.x = -Math.PI / 2; if (p.tag) p.tag.position.set(0, 0.75, -0.9); }
     else { p.g.position.set(p.home[0], interior.Y(p.floor), p.home[1]); p.fig.group.rotation.x = 0; p.g.rotation.y = p.faceYaw = p.yaw; if (p.tag) p.tag.position.set(0, 2.02, 0); }
   };

@@ -20,7 +20,7 @@ export const settle = async (frames = 2) => { await sleep(270); T().step(frames)
 export const shown = id => { const s = getComputedStyle($(id)); return s.display !== 'none' && s.visibility !== 'hidden' && +s.opacity > 0.05; };
 export const street = () => { const [x, z] = T().nyu.front; T().go(x + 9, z + 7, 0.6); T().look(0, -0.1); };
 export const fresh = async () => {
-  document.body.classList.add('touch'); T().real(false); T().setTime(17.6); /* the checks move the clock themselves, and each starts after the last class of the day, so no school bell or missed-class message lands in the middle of one */
+  document.body.classList.add('touch'); if (T().rooms) T().rooms.happenings = false; T().real(false); T().setTime(17.6); /* nothing turns up by chance in the middle of a check; the checks move the clock themselves, and each starts after the last class of the day, so no school bell or missed-class message lands in the middle of one */
   if (T().state() !== 'play') { T().play(); T().step(70); } // and let the camera finish coming down from the title flyover
   if (T().heat) { T().heat.muted = true; T().heat.reset(); }
   if (T().life) { T().life.reset(); T().life.auto = false; if (T().player.state.ride) T().street.dismount(T().player); } // nobody's opinion of you, no jobs, and no being hunted, left over from another check
@@ -1081,6 +1081,39 @@ check('hud', 'the map is the city outdoors and a floor plan indoors, and the ful
   const [ox, oz] = T().nyu.centre; T().player.go(ox - 1, oz + 2, 0.1); T().step(20); await sleep(120); T().step(3); const inn = lit(); T().openMap(); await sleep(60); const title1 = $('map-h').textContent; d.close(); street();
   return (out > 1000 && inn > 1000 && /downtown/i.test(title0) && /1st floor/i.test(title1) && $('map-floors').children.length === 13 && !bad.length) || `outdoor ${out}, indoor ${inn}, "${title0}", "${title1}", ${bad.slice(0, 4).join('; ')}`;
 });
+check('happen', 'on every floor two things to do turn up by themselves, on open floor, in reach, and Use names them', async () => {
+  await quiet(); const I = T().interior, [ox, oz] = T().nyu.centre, bad = []; R_().happenings = true;
+  for (let i = -3; i <= 8; i++) {
+    const L = I.levels[i], r = [...L.rooms].sort((p, q) => (q.x1 - q.x0) * (q.z1 - q.z0) - (p.x1 - p.x0) * (p.z1 - p.z0))[0]; let stood = false;
+    for (let n = 0; n < 60 && !stood; n++) { const x = r.x0 + 1 + Math.random() * (r.x1 - r.x0 - 2), z = r.z0 + 1 + Math.random() * (r.z1 - r.z0 - 2); if (!I.solid(ox + x, I.Y(i) + 1, oz + z, I.Y(i)) && Math.hypot(x - I.plan.WELL.x, z - I.plan.WELL.z) > 3.6 /* not over the hole the stair comes up through */) { T().player.go(ox + x, oz + z, I.Y(i) + 0.1); stood = true; } }
+    T().step(4); /* (arriving on a floor puts the last floor's away) */
+    for (let k = 0; k < 150 && R_().live.length < 2; k++) { T().step(10); if (k % 10 === 0) await sleep(0); }
+    if (R_().live.length < 2) { bad.push(`floor ${i}: only ${R_().live.length} turned up`); continue; }
+    for (const h of [...R_().live]) { const s = h.spot, y = I.Y(i); if (h.level !== i) bad.push(`floor ${i}: one is on floor ${h.level}`); if (I.solid(ox + s.x, y + 0.9, oz + s.z, y)) bad.push(`floor ${i}: ${h.kind.id} is inside something`);
+      if (Math.abs(s.x) > I.plan.XI || Math.abs(s.z) > I.plan.ZN) bad.push(`floor ${i}: ${h.kind.id} is outside the building`); if (I.plan.welled(i) && Math.hypot(s.x - I.plan.WELL.x, s.z - I.plan.WELL.z) < 2.5) bad.push(`floor ${i}: ${h.kind.id} is in the stairwell`);
+      T().player.go(ox + s.x, oz + s.z, y + 0.1); T().step(4); const a = T().action(); if (!a || a[0] !== h.kind.label) bad.push(`floor ${i}: at the ${h.kind.id}, Use says "${a && a[0]}"`); }
+  }
+  R_().happenings = false; street();
+  return !bad.length || bad.slice(0, 5).join('; ');
+});
+check('happen', 'each of them can be done, ends, tidies itself away, and leaves you free to move; walking off a floor clears it', async () => {
+  await quiet(); const [ox, oz] = T().nyu.centre, bad = [], n0 = R_().spots.length; T().player.go(ox - 1, oz + 2, 0.1); T().step(6);
+  for (const k of R_().kinds) { const h = R_().happen(0, k.id, [-1, 2]); if (!h) { bad.push(`${k.id} would not appear`); continue; } T().step(3); const a = T().action(); if (!a || a[0] !== k.label) bad.push(`${k.id}: Use says "${a && a[0]}"`);
+    const t = R_().run(h.spot, [0, 1, 1, 1, 1, 1, 1, 1, 1]); for (let f = 0; f < 900 && R_().live.includes(h); f++) { T().step(5); if (f % 8 === 0) await sleep(0); } await drain(t, 3000); await settleDown(40);
+    if (R_().live.includes(h)) bad.push(`${k.id} is still there`); if (document.body.classList.contains('busy') || document.body.classList.contains('talking')) bad.push(`${k.id} left you held`); if (R_().spots.length !== n0) bad.push(`${k.id} left a row in the table`); }
+  R_().happenings = true; for (let k2 = 0; k2 < 150 && R_().live.length < 2; k2++) T().step(10); const had = R_().live.length; street(); T().step(5); const left = R_().live.length; R_().happenings = false;
+  return (!bad.length && R_().kinds.length >= 12 && had === 2 && left === 0) || `${bad.slice(0, 5).join('; ')}; kinds ${R_().kinds.length}, out before leaving ${had}, after ${left}`;
+});
+check('gait', 'walking and running: no joint snaps, the hips move smoothly, and shoes stay on the floor, at every pace', async () => {
+  const { makePerson, pose } = await import('/src/figure.js'), THREE = T().THREE, f = makePerson({}), sc = new THREE.Scene(), v = new THREE.Vector3(), bad = []; sc.add(f.group);
+  for (const [run, amp] of [[1, 1], [0, 1], [0.5, 1], [1, 0.6], [0, 0.4], [0.3, 0.8], [0, 0]]) { let lo = 9, snap = 0, prev = null, ys = []; const N = 1000;
+    for (let i = 0; i <= N; i++) { pose(f, { phase: (i % N) / N, amp, run, t: 0 }); const cur = [f.limbs.legL.rotation.x, f.limbs.shinL.rotation.x, f.limbs.legR.rotation.x, f.limbs.shinR.rotation.x]; if (cur.some(x => !Number.isFinite(x))) { bad.push(`run ${run} amp ${amp}: not a number`); break; }
+      if (prev) for (let k = 0; k < 4; k++) snap = Math.max(snap, Math.abs(cur[k] - prev[k])); prev = cur; ys.push(f.body.position.y);
+      if (i % 5 === 0) { f.group.updateMatrixWorld(true); for (const sh of [f.limbs.shinL, f.limbs.shinR]) for (const z of [-0.17, 0.08]) { v.set(0, -0.4675, z); sh.localToWorld(v); lo = Math.min(lo, v.y); } } }
+    const range = Math.max(...ys) - Math.min(...ys); if (snap > 0.05) bad.push(`run ${run} amp ${amp}: a joint jumps ${snap.toFixed(3)} rad`); if (lo < -0.02) bad.push(`run ${run} amp ${amp}: a shoe sinks ${(-lo * 100).toFixed(1)} cm`); if (range > 0.07) bad.push(`run ${run} amp ${amp}: the hips travel ${(range * 100).toFixed(1)} cm`); }
+  f.group.traverse(n => { if (n.geometry && !n.geometry.userData.shared) n.geometry.dispose(); });
+  return !bad.length || bad.slice(0, 4).join('; ');
+});
 export async function run(group) {
   const out = [], renderer = T().renderer, draw = renderer.render; const wasReal = T().isReal(); if (wasReal) { T().real(false); T().setTime(17.6); T().life?.sync(); } /* the checks start from the same afternoon every time, whatever the real hour in Washington is */
   renderer.render = () => {}; // nothing here looks at pixels, and thousands of frames are stepped: skip the drawing
@@ -1093,7 +1126,7 @@ export async function run(group) {
       out.push({ group: g, name: c.name, ok: got === true, got: got === true ? '' : String(got) });
     }
   }
-  } finally { renderer.render = draw; T().real(wasReal); if (T().heat) { T().heat.reset(); T().heat.muted = false; } // write-ups back on for whoever plays in this tab next
+  } finally { renderer.render = draw; T().real(wasReal); if (T().rooms) T().rooms.happenings = true; if (T().heat) { T().heat.reset(); T().heat.muted = false; } // write-ups back on for whoever plays in this tab next
     document.body.classList.toggle('touch', matchMedia('(pointer: coarse)').matches); }
   return out;
 }

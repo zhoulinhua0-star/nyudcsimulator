@@ -12,6 +12,14 @@ const ball = (r, sx, sy, sz, x, y, z, col, seg = 12) => prep(new THREE.SphereGeo
 const boxy = (w, h, d, x, y, z, col) => prep(new THREE.BoxGeometry(w, h, d, 1, 1, 1).translate(x, y, z), col);
 const merge = list => mergeGeometries(list.map(g => (g.index ? g.toNonIndexed() : g)));
 
+// the soft dark patch under everyone's feet: it is what makes a figure stand on the floor instead of hovering over it,
+// and it works indoors and on phones, where the sun's own shadows may be off. One texture and one material for all.
+let shadeMat = null, shadeGeo = null;
+const contactShadow = () => {
+  if (!shadeMat) { const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'), g = x.createRadialGradient(32, 32, 2, 32, 32, 32); g.addColorStop(0, 'rgba(0,0,0,0.62)'); g.addColorStop(0.45, 'rgba(0,0,0,0.3)'); g.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 64);
+    shadeMat = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }); shadeGeo = new THREE.PlaneGeometry(1.05, 0.82).rotateX(-Math.PI / 2); shadeGeo.userData.shared = true; } // (shared: whoever throws a figure away must leave this one alone)
+  const m = new THREE.Mesh(shadeGeo, shadeMat); m.position.y = 0.02; m.layers.set(1); m.renderOrder = 1; return m; // layer 1: seen, but casts nothing into the sun's shadow map
+};
 export function makePerson({ top = palette.nyu, legs = '#23252c', skin = '#d9a784', hair = '#2a2220', pack = '#1c1d22', shoes = '#e9e9ea', style = 'short', build = 1, hood = true } = {}) {
   const mat = solidMaterial(), group = new THREE.Group(), body = new THREE.Group();
   const mesh = (list, parent = body) => { const m = new THREE.Mesh(merge(list), mat); parent.add(m); return m; };
@@ -52,8 +60,8 @@ export function makePerson({ top = palette.nyu, legs = '#23252c', skin = '#d9a78
   const [armL, foreL] = limb(-0.222 * w, 1.4, up(0.054, 0.046, 0.28, top), armLow()), [armR, foreR] = limb(0.222 * w, 1.4, up(0.054, 0.046, 0.28, top), armLow());
   const [legL, shinL] = limb(-0.09 * w, 0.9, up(0.078, 0.06, 0.43, legs), legLow()), [legR, shinR] = limb(0.09 * w, 0.9, up(0.078, 0.06, 0.43, legs), legLow());
   const handR = new THREE.Group(); handR.position.set(0, -0.3, -0.03); foreR.add(handR);
-  group.add(body);
-  return { group, body, head, pack: packMesh, handR, limbs: { armL, armR, legL, legR, foreL, foreR, shinL, shinR } };
+  group.add(body); const shadow = contactShadow(); group.add(shadow);
+  return { group, body, head, shadow, pack: packMesh, handR, limbs: { armL, armR, legL, legR, foreL, foreR, shinL, shinR } };
 }
 
 // A looping curve through [time 0..1, value] keys (Catmull-Rom, so it passes through every key without stopping at it).
@@ -69,9 +77,20 @@ const HIP_R = loop([[0, 0.66], [OFF, -0.36], [0.62, 0.6], [0.82, 1.3]]), KNEE_R 
 let _h = 0, _k = 0;
 // one leg at u in its cycle: _h the hip swing (forward positive), _k how far the knee is folded
 const stride = (u, r, amp) => { const hw = HIP_W(u), kw = KNEE_W(u); _h = (r ? hw + (HIP_R(u) - hw) * r : hw) * amp; _k = Math.max(0, r ? kw + (KNEE_R(u) - kw) * r : kw) * Math.min(1, amp * 1.4); };
-// how high the lowest point of a shoe is (toe or heel) when the body has not moved up or down, for a leg at these angles
-const sole = (h, k, lean) => { const at = h + lean, as = at - k, c = Math.cos(as), sn = Math.sin(as); return 0.9 * Math.cos(lean) - 0.43 * Math.cos(at) - 0.4675 * c + Math.min(0.17 * sn, -0.08 * sn); };
-const lowAt = (u, r, amp, lean) => { stride(u, r, amp); const a = sole(_h, _k, lean); stride((u + 0.5) % 1, r, amp); return Math.min(a, sole(_h, _k, lean)); };
+// If the leg in _h, _k would put its shoe through the floor with the hips at height y, fold it (hip and knee together,
+// the foot staying where it is over the ground) until the shoe rests on the floor. A few rounds, because folding tilts the shoe.
+const THIGH = 0.43, SHIN = 0.4675;
+const plant = (lean, y) => {
+  const H = 0.9 * Math.cos(lean) + y;
+  for (let n = 0; n < 3; n++) {
+    const at = _h + lean, as = at - _k, sn = Math.sin(as), f = THIGH * Math.sin(at) + SHIN * sn, sy = H - THIGH * Math.cos(at) - SHIN * Math.cos(as), low = sy + Math.min(0.17 * sn, -0.08 * sn);
+    if (low >= 0) return;
+    const h0 = _h, k0 = _k, w = Math.min(1, -low / 0.015), ease = w * w * (3 - 2 * w); // it takes hold gradually over the first centimetre and a half, so a knee never jumps as a foot lands or leaves
+    const ty = sy - low - H, d = Math.min(THIGH + SHIN - 0.002, Math.max(0.25, Math.hypot(f, ty))); // where the sole's middle should be, from the hip
+    const A = Math.acos(Math.max(-1, Math.min(1, (THIGH * THIGH + d * d - SHIN * SHIN) / (2 * THIGH * d)))), K = Math.acos(Math.max(-1, Math.min(1, (THIGH * THIGH + SHIN * SHIN - d * d) / (2 * THIGH * SHIN))));
+    _h = h0 + (Math.atan2(f, -ty) + A - lean - h0) * ease; _k = k0 + (Math.PI - K - k0) * ease;
+  }
+};
 
 // Put a figure in a pose. s: { phase 0..1 of the stride, amp 0..1 how much it is moving, run, air, sit, ride (crank
 // angle or null), carry, punch 0..1, sip 0..1, talk, t seconds }
@@ -95,12 +114,11 @@ export function pose(fig, s) {
   // u is each leg's place in its own cycle, 0 at foot strike; r is how much of a run it is, 0 to 1.
   const r = Math.min(1, +s.run || 0), a = s.amp, uL = s.phase % 1, uR = (s.phase + 0.5) % 1;
   const lean = -(0.05 + 0.22 * r) * a; // the trunk tips into the run
-  stride(uL, r, a); const hL = _h, kL = _k; stride(uR, r, a); const hR = _h, kR = _k;
+  // the hips ride a small smooth wave: highest in the float between steps when running, highest over the standing leg when walking.
+  // Each leg then bends just as much as it must for its shoe to stay on the floor, so nothing pounds and nothing sinks in.
+  const y = (-(0.018 - 0.014 * Math.cos((uL - 0.3) * Math.PI * 4)) * (1 - r) - (0.034 - 0.024 * Math.cos((uL - 0.44) * Math.PI * 4)) * r) * a;
+  stride(uL, r, a); plant(lean, y); const hL = _h, kL = _k; stride(uR, r, a); plant(lean, y); const hR = _h, kR = _k;
   L.legL.rotation.set(hL, 0, 0); L.shinL.rotation.x = -kL; L.legR.rotation.set(hR, 0, 0); L.shinR.rotation.x = -kR;
-  // the lower foot is what stands on the floor, so the body rides up and down on the legs with no sliding through it;
-  // in a run, between one foot leaving and the other landing, nothing is on the floor and the body floats
-  let y = -Math.min(sole(hL, kL, lean), sole(hR, kR, lean));
-  const w = uL % 0.5; if (r > 0 && w > OFF) { const x = (w - OFF) / (0.5 - OFF), y0 = -lowAt(OFF, r, a, lean), y1 = -lowAt(0, r, a, lean); y += (y0 + (y1 - y0) * x + 0.075 * a * Math.sin(Math.PI * x) - y) * r; }
   const side = Math.cos((uL - 0.2) * Math.PI * 2) * a; // +1 with the weight on the left foot
   B.position.set(-side * 0.018, y + Math.sin(t * 1.6) * 0.004 * (1 - a), 0); B.rotation.set(lean, -sw * (0.06 + 0.05 * r), -side * 0.025); fig.head.rotation.set(-lean * 0.75, sw * (0.05 + 0.04 * r), side * 0.02); // the hips turn with the leading leg; the head stays level and looks where it is going
   // arms opposite the legs: loose and long in a walk; in a run, elbows near a right angle, driving back harder than forward, hands coming a little across the chest
