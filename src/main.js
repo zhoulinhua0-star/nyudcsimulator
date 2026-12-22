@@ -516,9 +516,12 @@ async function main() {
   // keeping the first with a clear line to it; if there is none, your own eyes, looking straight at them. They sit a little
   // to the left on a wide screen (the choices are on the right) and in the upper half on a tall one (the choices are below).
   let talkWho = null, talkSpot = null; const tcP = new THREE.Vector3(), tcL = new THREE.Vector3(), tcQ = new THREE.Quaternion(), tcM = new THREE.Matrix4(), tcUp = new THREE.Vector3(0, 1, 0), tcA = new THREE.Vector3(), tcB = new THREE.Vector3();
-  const clearLine = (a, b) => { for (let k = 0; k <= 8; k++) { const t = k / 8; if (world.solid(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, a.z + (b.z - a.z) * t)) return false; } return true; };
+  const clearLine = (a, b) => { for (let k = 0; k <= 8; k++) { const t = k / 8; if (world.solid(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, a.z + (b.z - a.z) * t)) return false; }
+    const ux = b.x - a.x, uz = b.z - a.z, L2 = ux * ux + uz * uz || 1; // and nobody else standing in the way
+    for (const q of people.people) { if (q === talkWho || q.level !== where.level || q.out) continue; const qx = q.g.position.x + nyu.centre[0] - a.x, qz = q.g.position.z + nyu.centre[1] - a.z, t = (qx * ux + qz * uz) / L2; if (t > 0.05 && t < 0.92 && Math.hypot(qx - ux * t, qz - uz * t) < 0.42) return false; }
+    return true; };
   const talkFrame = () => {
-    const p = talkWho; if (!p) return false; const hx = p.g.position.x + nyu.centre[0], hz = p.g.position.z + nyu.centre[1], hy = p.g.position.y + (p.seated || p.wheelchair ? 1.2 : p.asleep ? 0.5 : 1.56), ex = player.pos.x, ez = player.pos.z, ey = player.pos.y + 1.5;
+    const p = talkWho; if (!p) return false; const hx = p.g.position.x + nyu.centre[0], hz = p.g.position.z + nyu.centre[1], hy = p.g.position.y + (p.eye ?? (p.seated || p.wheelchair ? 1.2 : p.asleep ? 0.5 : 1.56)), ex = player.pos.x, ez = player.pos.z, ey = player.pos.y + 1.5;
     let dx = hx - ex, dz = hz - ez; const d = Math.hypot(dx, dz) || 1; dx /= d; dz /= d; const rx = -dz, rz = dx; tcB.set(hx, hy, hz);
     if (!talkSpot) { // chosen once, when the conversation starts, so the picture does not jump about while you talk
       for (const [back, side, up] of camera.aspect > 1.1 ? [[1.25, 0.8, 0.28], [1.25, -0.8, 0.28], [0.75, 0.62, 0.2], [0.75, -0.62, 0.2], [0.4, 0.42, 0.12], [0.4, -0.42, 0.12]] : [[0.55, 0.95, 0.2], [0.55, -0.95, 0.2], [0.95, 1.0, 0.28], [0.95, -1.0, 0.28], [0.3, 0.6, 0.12], [0.3, -0.6, 0.12], [0.4, 0.42, 0.12], [0.4, -0.42, 0.12]]) { /* (on a tall screen there is no room for your whole back: the camera stands further out to the side) */ tcA.set(ex - dx * back + rx * side, ey + up, ez - dz * back + rz * side); if (!world.solid(tcA.x, tcA.y, tcA.z) && clearLine(tcA, tcB)) { talkSpot = [back, side, up]; break; } }
@@ -866,7 +869,7 @@ async function main() {
   // ---- the delivery table in the vestibule, and the cars at the kerb
   const delivery = createDelivery({ scene, interior, nyu, rooms, people, player, vend, audio, toast, bark, tween, hold, release, choose, staged, heat, emit, where: { get inside() { return where.inside; }, get level() { return where.level; } }, groundAt: (x, z) => world.groundAt(x, z, 1.2), openDoor });
   delivery.reset();
-  const honey = createHoney({ interior, rooms, player, people, vend, audio, toast, bark, tween, hold, release, choose, staged, where: { get inside() { return where.inside; }, get level() { return where.level; } }, opts, save, emit, origin: nyu.centre, camera, dom: canvas, isBusy: () => busy || talking || mode !== 'play' || menu.open }); // the one thing in the building that is not on any map
+  const honey = createHoney({ interior, rooms, player, people, vend, audio, toast, bark, tween, hold, release, choose, staged, where: { get inside() { return where.inside; }, get level() { return where.level; } }, opts, save, emit, origin: nyu.centre, camera, dom: canvas, isBusy: () => busy || talking || mode !== 'play' || menu.open, lookAt: target => { talkWho = target; talkSpot = null; } }); // the one thing in the building that is not on any map
   const driveUi = which => { body.classList.toggle('driving', which === 'sit'); $('drive').hidden = which !== 'sit'; }; // the two buttons, only while you sit in it
   const wreckCard = (on, n) => { const el = $('wreck'); if (on) $('wreck-n').textContent = n > 1 ? `Car number ${n}. The lobby remembers all of them.` : 'You drove a stolen car through the front of 1307 L Street.'; el.classList.toggle('on', on); };
   const carjack = createCarjack({ cars, traffic, data, nyu, player, world, glass, panes, people, audio, toast, tween, hold, release, heat, ui: driveUi, card: wreckCard, repair, save, opts });

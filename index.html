@@ -66,6 +66,8 @@
   .tag { margin: 0; font-size: clamp(10px, 1.25vw, 13px); letter-spacing: .5em; margin-right: -.5em; text-transform: uppercase; opacity: .72; }
   .menu { display: grid; gap: 12px; width: min(340px, 78vw); opacity: 0; transform: translateY(10px); transition: opacity .7s var(--ease) .15s, transform .7s var(--ease) .15s; pointer-events: none; }
   .ready .menu { opacity: 1; transform: none; pointer-events: auto; }
+  /* a phone held sideways: the four buttons go two by two, everything draws in, and the line at the bottom stays on the screen */
+  @media (max-height: 480px) { #title { padding: 12px max(20px, env(safe-area-inset-left)) max(10px, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-right)); } .mast { gap: 12px; } .menu { grid-template-columns: 1fr 1fr; gap: 10px; width: min(560px, 82vw); } .pill { height: 48px; } #title h1 { font-size: clamp(26px, 6.2vw, 46px); } .foot { font-size: 10.5px; letter-spacing: .16em; gap: 8px; flex-wrap: nowrap; align-items: end; } #cap-wrap { max-width: 56%; } #cap-by { font-size: 10px; } .foot span:last-child { text-align: right; max-width: 42%; } }
   .pill { height: 54px; border-radius: 27px; border: 1px solid var(--line); background: rgb(255 255 255 / .07); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
     letter-spacing: .34em; text-indent: .34em; text-transform: uppercase; font-size: 13px;
     transition: background-color .22s var(--ease), border-color .22s var(--ease), transform .22s var(--ease), box-shadow .22s var(--ease); }

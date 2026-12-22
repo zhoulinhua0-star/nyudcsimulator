@@ -59,7 +59,7 @@ function poseDog(d, s, t) {
   for (const [k, sg] of [['hl', -1], ['hr', 1]]) { const g = d.legs[k]; g.position.set(sg * 0.068, 0.31 - 0.17 * sit - 0.2 * lie, 0.2 - 0.05 * sit); g.rotation.x = sg * sw * 0.9 * (1 - sit) - 1.35 * sit + 1.3 * lie + 0.5 * hop - 0.3 * crouch; g.scale.y = 1 - 0.25 * sit; } // a trot: each front leg moves with the hind leg on the other side
 }
 
-export function createHoney({ interior, rooms, player, people, vend, audio, toast, bark, tween, hold, release, choose, staged, where, opts, save, emit, origin, camera, dom, isBusy = () => false }) {
+export function createHoney({ interior, rooms, player, people, vend, audio, toast, bark, tween, hold, release, choose, staged, where, opts, save, emit, origin, camera, dom, isBusy = () => false, lookAt = () => {} }) {
   const [ox, oz] = origin, FLOOR = 6, L = interior.levels[FLOOR], Y = interior.Y(FLOOR), ZN = interior.plan.ZN, XI = interior.plan.XI, dog = makeDog();
   L.group.add(dog.root);
   // where she hides: [her x, z, which way she faces, how she lies, where you stand to look, what you are looking at]
@@ -138,10 +138,8 @@ export function createHoney({ interior, rooms, player, people, vend, audio, toas
     const list = [...SAY].sort(() => Math.random() - 0.5).slice(0, 4), o = script ? SAY[Math.min(script[0] || 0, SAY.length - 1)] : await staged(null, () => choose(list), list.length); if (!o) return;
     hold(); st.busy = true; try { await o.act(); } finally { st.busy = false; st.tilt = 0; st.rear = 0; st.paw = 0; st.earsBack = 0; st.run = 0; release(); }
   }
-  // before anything is said, you turn to her and the camera comes round to one side, so she is in the picture and not behind your own back
-  const frame = async () => { const f = feet(), d = Math.hypot(st.x - f.x, st.z - f.z), a = Math.atan2(-(st.x - f.x), -(st.z - f.z)), close = !(player.state.boom > 1); let c0 = player.state.camYaw, dc = a + (close ? 0 : 0.32) - c0; dc = Math.atan2(Math.sin(dc), Math.cos(dc)); const p0 = player.state.camPitch, p1 = close ? -(Math.atan2(1.3, Math.max(0.6, d)) + 0.14) : -0.5; player.state.yaw = a; await tween(0.35, t => { const e = t * t * (3 - 2 * t); player.state.camYaw = c0 + dc * e; player.state.camPitch = p0 + (p1 - p0) * e; }); }; // (seen through your own eyes she is dead ahead and a little above the middle, clear of the choices; from behind your shoulder she is just to one side of you)
   async function menu(script) {
-    if (!script) { hold(); try { await frame(); } finally { release(); } }
+    lookAt({ g: dog.root, eye: 0.42 }); // the game's conversation camera, pointed at her: it finds a view of her that nothing and nobody is standing in
     const list = [{ v: 'pet', label: 'Pet her', text: 'Who is a good girl? It is you. It was always you.' }, { v: 'fetch', label: 'Throw the ball', text: 'Ready? Ready? Go get it!' }, { v: 'trick', label: 'Ask for a trick', text: 'Honey. Show me what you can do.' },
       { v: 'talk', label: 'Talk to her', text: 'Honey. Can I tell you something?' }, st.follow ? { v: 'stay', label: 'Tell her to stay', text: 'Stay. Staaay. Good.' } : { v: 'come', label: 'Come on, Honey', text: 'Come on. Quietly. We were never here.' }, { v: 'bye', label: 'Say goodbye', text: 'Go on. Go and hide. I never saw you.', topic: 'bye' }];
     const o = script ? list[Math.min(script[0] || 0, list.length - 1)] : await staged(null, () => choose(list), list.length); if (!o) return;
