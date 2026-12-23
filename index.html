@@ -182,13 +182,43 @@
   #online { top: max(16px, env(safe-area-inset-top)); right: 108px; transform: translateY(-8px); }
   /* the character editor: a panel on the left, the character on the right */
   dialog.left { margin-left: max(4vw, 16px); margin-right: auto; width: min(380px, 92vw); }
-  dialog#custom:not([open]) { display: none; } dialog#custom { position: fixed; top: 50%; translate: 0 -50%; z-index: 5; }
-  .field { display: grid; gap: 8px; margin-bottom: 14px; } .field > span { font-size: 12px; letter-spacing: .26em; text-transform: uppercase; opacity: .66; }
-  .field input { height: 46px; padding: 0 16px; border-radius: 12px; border: 1px solid rgb(255 255 255 / .2); background: rgb(255 255 255 / .07); color: inherit; font: inherit; font-size: 15px; outline-offset: 2px; transition: border-color .2s var(--ease), background-color .2s var(--ease); }
+  /* ---- the character editor. The title and its photographs step aside so that the person you are dressing is in view.
+     Three tabs, one at a time, so nothing is crowded: a panel on the left of a wide screen; on a phone a sheet along the
+     bottom when it is held upright and a narrow panel when it is held sideways, with Reset and Done floating just off it */
+  dialog#custom:not([open]) { display: none; } dialog#custom { position: fixed; top: 50%; translate: 0 -50%; z-index: 5; width: min(380px, 92vw); }
+  body.custom #photos { opacity: 0 !important; visibility: hidden !important; transition: opacity .5s var(--ease), visibility 0s .5s !important; }
+  body.custom #title { background: linear-gradient(rgb(20 9 31 / .12), rgb(20 9 31 / 0) 40%, rgb(20 9 31 / .34)); pointer-events: none; }
+  .mast { transition: opacity .35s var(--ease), visibility 0s; } body.custom .mast { opacity: 0; visibility: hidden; transition: opacity .25s var(--ease), visibility 0s .25s; } body.custom #cap-wrap { visibility: hidden; }
+  body.custom #view { cursor: grab; } body.custom.turning #view { cursor: grabbing; }
+  .field { display: grid; gap: 8px; margin-bottom: 16px; } .field > span { font-size: 12px; letter-spacing: .26em; text-transform: uppercase; opacity: .66; }
+  .field input { height: 46px; padding: 0 16px; border-radius: 12px; border: 1px solid rgb(255 255 255 / .2); background: rgb(255 255 255 / .07); color: inherit; font: inherit; font-size: 16px; outline-offset: 2px; transition: border-color .2s var(--ease), background-color .2s var(--ease); min-width: 0; }
   .field input:focus-visible { border-color: #d9b8ff; background: rgb(255 255 255 / .11); }
-  .field .seg { flex-wrap: wrap; border-radius: 18px; } .field .seg button { flex: 1; padding: 0 10px; }
-  .sw { display: flex; flex-wrap: wrap; gap: 9px; } .sw button { width: 34px; height: 34px; border-radius: 50%; border: 2px solid rgb(255 255 255 / .14); transition: transform .18s var(--ease), box-shadow .18s var(--ease), border-color .18s var(--ease); }
-  .sw button[aria-pressed="true"] { border-color: #fff; box-shadow: 0 0 0 3px rgb(255 255 255 / .22); transform: scale(1.08); } .sw button:active { transform: scale(.94); }
+  .field .seg button, .ctabs button { flex: 1 1 0; min-width: 0; height: 40px; padding: 0 4px; letter-spacing: .1em; }
+  .sw { --s: 40px; display: grid; grid-template-columns: repeat(7, var(--s)); justify-content: space-between; row-gap: 9px; } .sw button { width: var(--s); height: var(--s); padding: 0; border-radius: 50%; border: 2px solid rgb(255 255 255 / .14); transition: transform .18s var(--ease), box-shadow .18s var(--ease), border-color .18s var(--ease); }
+  .sw button[aria-pressed="true"] { border-color: #fff; box-shadow: 0 0 0 3px rgb(255 255 255 / .22); transform: scale(1.06); } .sw button:active { transform: scale(.94); }
+  dialog#custom { overflow: visible; } #custom h2 { margin-bottom: 16px; }
+  #custom .ctabs { margin-bottom: 18px; } #custom .ctabs button { height: 44px; }
+  .cgroups { display: grid; } .cgroups > section { grid-area: 1 / 1; min-width: 0; max-height: none; overflow: visible; margin: 0; padding: 0; visibility: hidden; opacity: 0; transition: opacity .2s var(--ease), visibility 0s .2s; } .cgroups .field:last-child { margin-bottom: 0; }
+  #custom[data-tab="you"] section[data-tab="you"], #custom[data-tab="hair"] section[data-tab="hair"], #custom[data-tab="outfit"] section[data-tab="outfit"] { visibility: visible; opacity: 1; transition: opacity .2s var(--ease); }
+  #custom .field .seg button { height: 44px; } #custom .actions { margin-top: 22px; }
+  @media (max-width: 819px) and (orientation: portrait) {
+    #custom h2, #custom label.field > span { display: none; }
+    dialog#custom { inset: auto 0 0 0; translate: none; margin: 0; width: 100%; max-width: none; border-radius: 24px 24px 0 0; border-width: 1px 0 0; padding: 18px max(20px, env(safe-area-inset-right)) calc(24px + env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left)); background: rgb(24 13 40 / .86); transform: translateY(48px); }
+    dialog#custom[open] { transform: none; } @starting-style { dialog#custom[open] { transform: translateY(48px); } }
+    #custom .actions { position: absolute; left: 16px; right: 16px; bottom: calc(100% + 14px); margin: 0; display: flex; justify-content: space-between; }
+    #custom .actions .pill { width: auto; min-width: 104px; padding: 0 22px; background: rgb(24 13 40 / .62); } #custom .actions .pill.main { background: rgb(118 52 184 / .86); }
+    #custom .sw { --s: min(42px, calc((100vw - 76px) / 7)); }
+    body.custom .foot { visibility: hidden; }
+  }
+  @media (max-height: 480px) and (orientation: landscape) {
+    #custom h2, #custom label.field > span { display: none; }
+    dialog#custom { margin-left: max(14px, env(safe-area-inset-left)); width: min(364px, 46vw); padding: 14px 16px 16px; max-height: none; }
+    #custom .ctabs { margin-bottom: 12px; } #custom .field { margin-bottom: 10px; gap: 6px; } #custom .field input { height: 44px; }
+    #custom .sw { --s: 38px; row-gap: 7px; }
+    #custom .actions { position: absolute; left: calc(100% + 12px); bottom: 0; width: 108px; margin: 0; grid-template-columns: 1fr; }
+    #custom .actions .pill { height: 46px; letter-spacing: .2em; text-indent: .2em; background: rgb(24 13 40 / .62); } #custom .actions .pill.main { background: rgb(118 52 184 / .86); }
+    body.custom .foot { visibility: hidden; }
+  }
   .actions.two { grid-template-columns: 1fr 1fr; margin-top: 6px; }
   /* ---- minimap, the gear, and chat */
   #minimap { top: max(16px, env(safe-area-inset-top)); left: 16px; width: 168px; height: 168px; border-radius: 50%; overflow: hidden; border: 1px solid rgb(255 255 255 / .22); box-shadow: 0 6px 24px rgb(0 0 0 / .35); }
@@ -426,15 +456,24 @@
   <h2 id="l-h">Elevator <b id="l-now"></b></h2>
   <div id="lift-list" class="pick"></div>
 </dialog>
-<dialog id="custom" class="side left" aria-labelledby="c-h">
+<dialog id="custom" class="side left" aria-labelledby="c-h" data-tab="you">
   <h2 id="c-h">Character</h2>
-  <label class="field"><span>Name</span><input id="c-name" maxlength="20" placeholder="Your name" autocomplete="off" spellcheck="false"></label>
-  <div class="field"><span>Body</span><div class="seg" id="c-build"><button data-v="1.06">Broad</button><button data-v="1">Medium</button><button data-v="0.92">Slim</button></div></div>
-  <div class="field"><span>Top</span><div class="seg" id="c-hood"><button data-v="1">Hoodie</button><button data-v="0">Shirt</button></div></div>
-  <div class="field"><span>Hair</span><div class="seg" id="c-style"><button data-v="short">Short</button><button data-v="long">Long</button><button data-v="bun">Bun</button><button data-v="afro">Afro</button><button data-v="bald">None</button></div></div>
-  <div class="field"><span>Hair colour</span><div class="sw" id="c-hair"></div></div>
-  <div class="field"><span>Skin</span><div class="sw" id="c-skin"></div></div>
-  <div class="field"><span>Clothing</span><div class="sw" id="c-top"></div></div>
+  <div class="seg ctabs" id="c-tabs"><button data-tab="you" aria-pressed="true">You</button><button data-tab="hair" aria-pressed="false">Hair</button><button data-tab="outfit" aria-pressed="false">Outfit</button></div>
+  <div class="cgroups">
+    <section data-tab="you">
+      <label class="field"><span>Name</span><input id="c-name" maxlength="20" placeholder="Your name" aria-label="Name" autocomplete="off" autocapitalize="words" enterkeyhint="done" spellcheck="false"></label>
+      <div class="field"><span>Body</span><div class="seg" id="c-build"><button data-v="1.06">Broad</button><button data-v="1">Medium</button><button data-v="0.92">Slim</button></div></div>
+      <div class="field"><span>Skin</span><div class="sw" id="c-skin"></div></div>
+    </section>
+    <section data-tab="hair">
+      <div class="field"><span>Hair</span><div class="seg" id="c-style"><button data-v="short">Short</button><button data-v="long">Long</button><button data-v="bun">Bun</button><button data-v="afro">Afro</button><button data-v="bald">None</button></div></div>
+      <div class="field"><span>Hair colour</span><div class="sw" id="c-hair"></div></div>
+    </section>
+    <section data-tab="outfit">
+      <div class="field"><span>Top</span><div class="seg" id="c-hood"><button data-v="1">Hoodie</button><button data-v="0">Shirt</button></div></div>
+      <div class="field"><span>Clothing</span><div class="sw" id="c-top"></div></div>
+    </section>
+  </div>
   <div class="actions two"><button class="pill" id="c-reset">Reset</button><button class="pill main" id="c-done">Done</button></div>
 </dialog>
 <dialog id="vend" class="side" aria-labelledby="v-h">

@@ -683,7 +683,7 @@ async function main() {
     if (opts.real) { const h = dcHour(), gap = Math.abs(h - clock.hour); if (gap > 1 / 7200) { setTime(h); if (gap > 0.05 && gap < 23.95) life?.sync(); } } /* real Washington time, moved on twice a second; a jump (the tab was asleep, the switch was just turned on) is not hours you lived through */
     else if (opts.flow) setTime(clock.hour + dt * 24 / 1200); // a full day in 20 minutes
     tickLook();
-    if (mode === 'title') { player.update(0.0001); if (customizing) { const p = player.pos; camera.position.set(p.x + 1.15, p.y + 1.35, p.z + 3.1); camera.lookAt(p.x - 0.55, p.y + 1.0, p.z); if (camera.fov !== 42) { camera.fov = 42; camera.updateProjectionMatrix(); } } else fly(dt); }
+    if (mode === 'title') { player.update(0.0001); if (customizing) frameLook(dt); else fly(dt); }
     else {
       { const px = player.pos.x, pz = player.pos.z, py = player.pos.y + 1; people.collide(player.pos, where.level); if (world.solid(player.pos.x, py, player.pos.z) && !world.solid(px, py, pz)) { player.pos.x = px; player.pos.z = pz; } } // people make room for themselves, but nobody shoulders you into a wall
       player.update(dt);
@@ -783,8 +783,28 @@ async function main() {
   $('c-name').addEventListener('change', () => online?.relook());
   $('c-reset').addEventListener('click', () => { audio.tick(440); opts.look = { ...DEF }; applyLook(); });
   $('c-done').addEventListener('click', () => { audio.tick(660); custom.close(); });
-  custom.addEventListener('close', () => { customizing = false; online?.relook(); });
-  $('b-custom').addEventListener('click', () => { audio.unlock(); audio.tick(); spawn(); player.state.yaw = Math.PI; customizing = true; showLook(); custom.show(); });
+  // ---- the character editor's camera. The person stands in whatever part of the screen the panel leaves free (to its right
+  // on a wide screen, above it on a phone held upright), as large as fits there, and can be turned round by dragging.
+  let lookKey = '', turned = false, turnId = null, turnX = 0;
+  const FACE = Math.PI + 0.3;
+  function frameLook(dt) {
+    const W = canvas.clientWidth || innerWidth, H = canvas.clientHeight || innerHeight, R = custom.getBoundingClientRect(), A = $('c-done').parentElement.getBoundingClientRect();
+    const sheet = R.width > W * 0.9, x0 = sheet ? 0 : Math.min(W * 0.7, Math.max(R.right, A.right)), y0 = sheet ? Math.min(H * 0.1, 24) : 0, y1 = sheet ? Math.max(H * 0.25, R.top) : H; // (above the sheet, Reset and Done sit in the two corners and the person stands between them)
+    const fw = W - x0, fh = y1 - y0, k = 2 * Math.tan(21 * Math.PI / 180), d = Math.max(2.2, 1.9 * H / (k * 0.9 * fh), 0.95 * H / (k * 0.86 * fw));
+    const p = player.pos; camera.position.set(p.x, p.y + 1.12, p.z + d); camera.lookAt(p.x, p.y + 0.9, p.z);
+    const key = [W, H, Math.round(x0 + fw / 2), Math.round(y0 + fh / 2)].join();
+    if (key !== lookKey || camera.fov !== 42) { lookKey = key; camera.fov = 42; camera.setViewOffset(W, H, W / 2 - (x0 + fw / 2), H / 2 - (y0 + fh / 2), W, H); } // (the picture is slid across, not the camera turned: the person stays square-on)
+    if (!turned) player.state.yaw += (FACE - player.state.yaw) * Math.min(1, dt * 3.5); // they turn to face you as the panel opens, which also says that they can be turned
+  }
+  addEventListener('pointerdown', e => { if (!customizing || turnId !== null || e.target.closest?.('dialog')) return; turnId = e.pointerId; turnX = e.clientX; turned = true; body.classList.add('turning'); $('c-name').blur(); });
+  addEventListener('pointermove', e => { if (e.pointerId !== turnId) return; player.state.yaw += (e.clientX - turnX) * 0.011; turnX = e.clientX; });
+  for (const type of ['pointerup', 'pointercancel']) addEventListener(type, e => { if (e.pointerId !== turnId) return; turnId = null; body.classList.remove('turning'); });
+  const setTab = t => { custom.dataset.tab = t; for (const b of $('c-tabs').children) b.setAttribute('aria-pressed', b.dataset.tab === t); };
+  $('c-tabs').addEventListener('click', e => { const b = e.target.closest('button[data-tab]'); if (!b) return; audio.tick(); setTab(b.dataset.tab); });
+  $('c-name').addEventListener('keydown', e => { if (e.key === 'Enter') $('c-name').blur(); }); // Done on the phone's keyboard puts the keyboard away
+  addEventListener('keydown', e => { if (customizing && e.key === 'Escape') { e.preventDefault(); custom.close(); } });
+  custom.addEventListener('close', () => { customizing = false; turnId = null; lookKey = ''; body.classList.remove('custom', 'turning'); camera.clearViewOffset(); online?.relook(); });
+  $('b-custom').addEventListener('click', () => { audio.unlock(); audio.tick(); spawn(); player.state.yaw = Math.PI + 1.5; turned = false; customizing = true; body.classList.add('custom'); setTab('you'); showLook(); custom.show(); document.activeElement?.blur?.(); }); // (nothing takes the focus: on a phone the name field would bring the keyboard up over everything)
   applyLook();
   let joining = null; // the connection being made, so a second press joins that one and not the room twice
   const goOnline = () => (online ? Promise.resolve() : joining ||= createOnline({ scene, interior, toast, onChat: chatLine, onCount: n => { $('online').textContent = `${n} on campus`; $('online').classList.add('on'); $('chat-n').textContent = n; },
