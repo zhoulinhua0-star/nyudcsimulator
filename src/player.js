@@ -88,8 +88,11 @@ export function createPlayer({ camera, dom, world, look, keymap = () => ({ fwd: 
       if (d.t >= 1) st.dive = null;
     } else {
       if (st.auto) { // walking itself somewhere (into an elevator, say): straight to the spot, then report back
-        const dx = st.auto.x - pos.x, dz = st.auto.z - pos.z, d = Math.hypot(dx, dz);
-        if (d < 0.07) { pos.x = st.auto.x; pos.z = st.auto.z; vel.set(0, 0, 0); want.set(0, 0, 0); const done = st.auto.done; st.auto = null; done?.(); }
+        const dx = st.auto.x - pos.x, dz = st.auto.z - pos.z, d = Math.hypot(dx, dz), a = st.auto;
+        // It always arrives. Whatever the game is waiting on this walk for (an elevator's doors, a card reader), it must not wait
+        // for ever because something stood in the way: no nearer for most of a second, or too long altogether, and you are simply there.
+        a.t = (a.t || 0) + dt; if (a.best === undefined || d < a.best - 0.015) { a.best = d; a.stall = 0; } else a.stall = (a.stall || 0) + dt;
+        if (d < 0.07 || a.stall > 0.7 || a.t > 7) { pos.x = st.auto.x; pos.z = st.auto.z; vel.set(0, 0, 0); want.set(0, 0, 0); const done = st.auto.done; st.auto = null; done?.(); }
         else { want.set(dx / d, 0, dz / d).multiplyScalar(Math.min(WALK * 0.75, d / dt)); vel.copy(want); }
       }
       if (st.ride && !st.auto) { // on the bike. Real numbers: about 2 m/s2 of push from the legs, brakes near 6 m/s2, a slow coast
@@ -105,7 +108,7 @@ export function createPlayer({ camera, dom, world, look, keymap = () => ({ fwd: 
         want.set(-Math.sin(st.yaw), 0, -Math.cos(st.yaw)).multiplyScalar(st.speed); vel.copy(want);
         st.crank += st.speed * dt * (goal > 0.1 ? 2.4 : 0.3); for (const w of b.wheels) w.rotation.x -= st.speed * dt / 0.34;
       } else
-      vel.lerp(want, 1 - Math.exp(-dt * (!st.ground ? 0.9 : want.lengthSq() ? 9 : 12))); // ease in, ease out a little quicker; in the air you keep the momentum you left the ground with
+      vel.lerp(want, 1 - Math.exp(-dt * (!st.ground ? (st.glide ? 2.4 : 0.9) : want.lengthSq() ? 9 : 12))); // ease in, ease out a little quicker; in the air you keep the momentum you left the ground with
       pos.x += vel.x * dt; pos.z += vel.z * dt;
       if (!st.ground && !st.ride && !st.noclip && world.crash && Math.hypot(vel.x, vel.z) >= CRASH) world.crash(pos, z0); // through the glass, action-film style
       if (!st.noclip) world.collide(pos, st.ride ? 0.5 : R);
@@ -126,7 +129,8 @@ export function createPlayer({ camera, dom, world, look, keymap = () => ({ fwd: 
         else if (st.jumps < 1 && !st.noAir) launch(AIR_JUMP, true);
       }
       const feet = pos.y;
-      st.vy -= G * dt; pos.y += st.vy * dt;
+      if (st.glide && st.vy < 0) st.vy += (-st.glide - st.vy) * Math.min(1, dt * 4.2); else st.vy -= G * dt; // under a canopy you sink at its speed, eased into: the jolt of it opening, not a wall
+      pos.y += st.vy * dt;
       if (st.vy <= 0) st.rising = false;
       const c = st.noclip ? Infinity : world.ceilingAt(pos.x, pos.z, feet);
       if (pos.y + head > c) { pos.y = Math.max(g, c - head); if (st.vy > 0) st.vy = 0; } // a ceiling stops a jump the way the ground stops a fall; under something as low as your head there is no jumping at all
@@ -147,15 +151,15 @@ export function createPlayer({ camera, dom, world, look, keymap = () => ({ fwd: 
     if (st.hurt > 0) st.hurt = Math.max(0, st.hurt - dt);
     st.punch = Math.max(0, st.punch - dt * 3.2); st.tuck = Math.max(0, st.tuck - dt * 2.4); st.greet = Math.max(0, st.greet - dt * 1.3); st.dip = Math.max(0, st.dip - dt * 1.5);
     const t = performance.now() / 1000;
-    rig.position.copy(pos); rig.rotation.set(0, st.yaw, st.ride ? st.lean : 0, 'YXZ');
-    pose(person, { phase: st.phase, amp: st.ride ? 0 : st.amp /* on a scooter you stand still while the street goes by: no stride */, run: st.runK, air: !st.ground && !st.ride, tuck: st.tuck, flat: st.flat, greet: st.greet, wave: st.wave, reach: st.reach, ride: st.ride && !st.ride.stand ? st.crank : null, scoot: st.ride && st.ride.stand ? { v: st.speed, bar: st.ride.fork ? st.ride.fork.rotation.y : 0, push: st.pushing ? 1 : 0, lean: st.lean } : null, carry: st.carry, punch: st.punch, sip: st.sip, t });
+    rig.position.copy(pos); rig.rotation.set(0, st.yaw + (st.twirl || 0), st.ride ? st.lean : 0, 'YXZ');
+    pose(person, { phase: st.phase, amp: st.ride ? 0 : st.amp /* on a scooter you stand still while the street goes by: no stride */, run: st.runK, air: !st.ground && !st.ride, hang: st.glide && !st.ground ? 1 : 0, tuck: st.tuck, flat: st.flat, greet: st.greet, wave: st.wave, reach: st.reach, ride: st.ride && !st.ride.stand ? st.crank : null, scoot: st.ride && st.ride.stand ? { v: st.speed, bar: st.ride.fork ? st.ride.fork.rotation.y : 0, push: st.pushing ? 1 : 0, lean: st.lean } : null, carry: st.carry, punch: st.punch, sip: st.sip, t });
 
     // camera
     person.body.position.y -= st.dip * 0.24; person.limbs.shinL.rotation.x -= st.dip * 0.7; person.limbs.shinR.rotation.x -= st.dip * 0.7; person.limbs.legL.rotation.x += st.dip * 0.5; person.limbs.legR.rotation.x += st.dip * 0.5; // knees take the landing
     { const up = st.ground || st.ride ? 0 : Math.max(0, pos.y - world.groundAt(pos.x, pos.z, pos.y + 0.1)), k = 1 / (1 + up * 0.5); person.shadow.visible = !st.lying && !st.tumble && !st.flat; if (st.hop > 0) { st.hop = Math.max(0, st.hop - dt * 2.8); const k = Math.sin(st.hop * Math.PI); person.body.position.y += 0.26 * k; person.limbs.legL.rotation.x += 0.5 * k; person.limbs.shinL.rotation.x -= 0.9 * k; person.limbs.legR.rotation.x += 0.3 * k; person.limbs.shinR.rotation.x -= 0.7 * k; } /* a hop on the spot, for when you are held in place (hopscotch) */ person.shadow.position.y = 0.02 - up; person.shadow.scale.setScalar(k); } // in a jump the shadow stays on the floor and draws in
     person.group.rotation.x = st.lying ? -Math.PI / 2 * st.lying : st.tumble; person.group.position.y = st.lying ? 0.14 * st.lying : st.tumble ? 0.5 : 0; // head over heels in the air, flat on the pavement after
     if (st.flat) { person.group.rotation.x = -Math.PI / 2 * st.flat; person.group.position.y = 0.3 * st.flat; } person.group.position.z = 0.9 * st.flat; // a dive: flat, head first, the body centred on where you are
-    pivot.set(pos.x, pos.y + EYE - st.dip * 0.3 - st.lying * 1.0 - st.flat * 1.1, pos.z);
+    pivot.set(pos.x, pos.y + EYE - st.dip * 0.3 - st.lying * 1.0 - st.flat * 1.1 + (st.lift || 0), pos.z); // (lift: under a parachute the camera looks at the middle of the whole thing, person and cloth)
     dir.set(Math.sin(st.camYaw) * Math.cos(st.camPitch), -Math.sin(st.camPitch), Math.cos(st.camYaw) * Math.cos(st.camPitch));
     // jumping under a ceiling: the camera stays below it and lets the figure rise in the frame, instead of following it up into the plaster
     const cap = world.ceilingAt(pos.x, pos.z, pos.y) - 0.34 - Math.max(0, dir.y) * st.boom, over = !st.ground && Number.isFinite(cap) ? Math.max(0, pivot.y - cap) : 0;

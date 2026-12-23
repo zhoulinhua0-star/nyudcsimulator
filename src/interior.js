@@ -37,7 +37,7 @@ export function buildInterior({ nyu, panes }) {
   }
   const pending = {};
   function makeLevel(i, floorCol) {
-    const L = { i, y: Y(i), P: new Parts(), walls: [], rooms: [], tiers: [], lows: [], posters: [], group: new THREE.Group(), bag: null }; pending[i] = L.group;
+    const L = { i, y: Y(i), P: new Parts(), walls: [], rooms: [], tiers: [], lows: [], posters: [], portraits: [], group: new THREE.Group(), bag: null }; pending[i] = L.group;
     const b = (x0, y0, z0, x1, y1, z1, col, k = 1) => {
       const lo = Math.min(y0, y1); if (lo >= 1.85 && lo < CH - 0.25) L.lows.push([Math.min(x0, x1), Math.min(z0, z1), Math.max(x0, x1), Math.max(z0, z1), lo]); // anything you can walk under is a ceiling to someone jumping: door headers, above all
       return L.P.box(Math.min(x0, x1), L.y + y0, Math.min(z0, z1), Math.max(x0, x1), L.y + y1, Math.max(z0, z1), col, k);
@@ -75,9 +75,9 @@ export function buildInterior({ nyu, panes }) {
       const r = face === 'n' || face === 's' ? [x - 0.48, z - 0.02, x + 0.48, z + 0.02] : [x - 0.02, z - 0.48, x + 0.02, z + 0.48];
       b(r[0], 0, r[1], r[2], 2.12, r[3], C.door);
     };
-    const photos = (x0, z0, x1, z1, n) => { // framed alumni portraits along a wall face
-      for (let k = 0; k < n; k++) { const t = (k + 0.5) / n, x = x0 + (x1 - x0) * t, z = z0 + (z1 - z0) * t, h = x0 === x1 ? [0.02, 0.24] : [0.24, 0.02];
-        b(x - h[0], 1.35, z - h[1], x + h[0], 1.95, z + h[1], C.dark); b(x - h[0] * 1.2, 1.41, z - h[1] * 0.8, x + h[0] * 1.2, 1.89, z + h[1] * 0.8, ['#c9b79c', '#a7b3bf', '#b9a6a0', '#9fae9a'][k % 4]); }
+    const photos = (x0, z0, x1, z1, n, face) => { // framed alumni portraits along a wall face; face: the way the wall looks ('e', 'w', 's', 'n'). The frames are here; rooms.js puts a real photograph and a name in each
+      for (let k = 0; k < n; k++) { const t = (k + 0.5) / n, x = x0 + (x1 - x0) * t, z = z0 + (z1 - z0) * t, h = x0 === x1 ? [0.02, 0.35] : [0.35, 0.02];
+        b(x - h[0], 1.16, z - h[1], x + h[0], 2.1, z + h[1], C.dark); L.portraits.push({ x, z, face }); }
     };
     const whiteboard = (lines, x, z, ry) => sign(lines.map((t, k) => ({ text: t, fg: k ? '#2a4d8f' : '#1c1c1c', font: `${k ? 500 : 700} ${k ? 60 : 78}px "Marker Felt", "Bradley Hand", "Comic Sans MS", cursive` })), 3.4, 1.3, x, 1.65, z, ry, { bg: '#fbfbf8' });
     // rows of tables facing a front wall. front: the side the teacher stands on
@@ -250,7 +250,7 @@ export function buildInterior({ nyu, panes }) {
     room('Hallway', 4.2, -9, CORE, 10.4); room('Piano hall', -4.9, 3.8, 4.2, 10.4);
     furn(-2.7, 0, 3.92, -0.9, 1.02, 4.62, '#cfc5ae'); b(-2.8, 0.96, 3.9, -0.8, 1.06, 4.7, '#d9d0ba'); b(-2.2, 0, 4.8, -1.4, 0.48, 5.15, '#cfc5ae'); L.walls.push([-2.2, 4.8, -1.4, 5.15]);
     furn(XI - 0.42, 0.72, 4.5, XI - 0.03, 1.02, 5.3, '#b8bcc0'); b(XI - 0.3, 1.02, 4.86, XI - 0.2, 1.12, 4.94, C.steel); room('Water fountain', CORE, 3.6, XI, 6.2);
-    photos(CORE - 0.012, -8.6, CORE - 0.012, -4.0, 6);
+    photos(CORE - 0.012, -8.6, CORE - 0.012, -4.0, 5, 'w');
     levels[-2] = L;
   }
   // ================================================================================================ B1
@@ -307,7 +307,7 @@ export function buildInterior({ nyu, panes }) {
     for (const z of [-7, -3.5, 0, 3.5]) { fakeDoor(-3.03, z, 'w'); fakeDoor(-4.77, z - 1.6, 'e'); }
     for (const x of [-1.5, 1.5]) { fakeDoor(x, -9.03, 'n'); fakeDoor(x, 6.03, 's'); fakeDoor(x - 1, -10.77, 's'); }
     for (const z of [-7.5, -5]) fakeDoor(3.23, z, 'e'); fakeDoor(4.97, -8, 'w');
-    photos(3.212, -3.2, 3.212, 5.4, 7); photos(-3.012, -8.2, -3.012, 5.2, 4); photos(-2.4, 6.012, 2.6, 6.012, 5);
+    photos(3.212, -3.2, 3.212, 5.4, 7, 'e'); photos(-3.012, -8.2, -3.012, 5.2, 4, 'w'); photos(-2.4, 6.012, 2.6, 6.012, 5, 's');
     room('Staff offices', -XI, -ZN, XI, 10.4); room('Meeting room', -XI, 10.4, XI, ZN);
     furn(-3.4, 0, 9.55, -0.8, 1.05, 10.25, '#c9c2b2');
     table(-3.2, 12.1, 3.2, 13.9, '#8a6f4d'); for (let x = -2.6; x < 3; x += 1.05) { chair(x, 11.65, 'n'); chair(x, 14.35, 's'); } chair(-3.7, 13, 'w'); chair(3.7, 13, 'e');

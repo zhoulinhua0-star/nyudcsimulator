@@ -29,6 +29,7 @@ import { createHoney } from './honey.js';
 import { createCarjack } from './carjack.js';
 import { createRooms } from './rooms.js';
 import { createLife } from './life.js';
+import { makeCanopy } from './chute.js';
 import { clock, setTime, tickLook, interiorMaterial } from './look.js';
 import { dcHour } from './clocks.js';
 import { toPts, inside, area } from './geom.js';
@@ -324,9 +325,50 @@ async function main() {
     sinceInside = where.inside ? 0 : sinceInside + dt;
     // a Drop is a fall out of the building (you were inside a moment ago), or a fall from really high. A jump off the entrance canopy is neither, energy drink or no.
     const ground = world.groundAt(player.pos.x, player.pos.z, player.pos.y), top = player.pos.y + st.vy * st.vy / 19.62;
-    if (!drop && !st.ground && st.vy < -4.5 && !where.inside && !busy && !st.ride && player.pos.y - ground > 3.5 && (sinceInside < 3 || top - ground > 6)) drop = { top, t: 0, spin: 0, bounced: false };
-    if (drop && !drop.done) { drop.t += dt; drop.spin += dt * 6.2; st.tumble = drop.spin; }
+    if (!drop && !st.ground && st.vy < -4.5 && !where.inside && !busy && !st.ride && player.pos.y - ground > 3.5 && (sinceInside < 3 || top - ground > 6)) { drop = { top, t: 0, spin: 0, bounced: false }; card.classList.remove('on'); } // (the last fall's card is not left up over this one)
+    if (drop && !drop.done && !drop.chute) { drop.t += dt; drop.spin += dt * 6.2; st.tumble = drop.spin; }
+    if (drop && !drop.done && !drop.chute && drop.top - streetY() > CHUTE_FROM && drop.t > 0.4 && st.vy < 0 && player.pos.y - ground > 4.5) openChute();
   };
+  // ---- the parachute. Leave from the fourth floor or higher and, a moment into the tumble, a bedsheet off the ninth-floor
+  // pile opens over you in your own colours. Under it you sink slowly, steer with the stick, and can spin for the judges
+  // (Jump). You land on your feet wherever you put yourself: the street, a roof, the balcony, or best of all a mattress.
+  const CHUTE_FROM = 11.2, SINK = 3.3; let street0 = null;
+  { const boom0 = world.boom; world.boom = () => (drop && drop.chute && !drop.done ? 4.6 + 4.4 * ease(drop.chute.k) : boom0()); } // under the canopy the camera backs off, so the whole of it is in the picture
+  const streetY = () => (street0 ??= world.groundAt(nyu.front[0], nyu.front[1] + 5.5, 0.6));
+  const SAY_CHUTE = ['Housing would like its bedsheet back.', 'A fitted sheet and eight shoelaces. Certified by nobody.', 'Soft as syllabus week.', 'The RLA on 5 saw everything and has chosen peace.', 'Textbook. The textbook is about laundry.'], SAY_BULL = ['Bedsheet AND mattress. You have reinvented the bed.', 'Dead centre of the mattress. The judges are standing.'], SAY_ROOF = ['You have landed on a roof. Getting down is a separate event.', 'Off course, on purpose, with style.'];
+  function openChute() {
+    const st = player.state, c = makeCanopy(opts.look.top, opts.look.top.toLowerCase() === '#f1eee6' ? '#57068c' : '#f1eee6');
+    scene.add(c.group); c.group.position.copy(player.pos); c.set(0);
+    drop.chute = { c, k: 0, tricks: 0, turn: 0, lx: 0, lz: 0, settle: Math.round(drop.spin / (Math.PI * 2)) * Math.PI * 2, t: 0 };
+    st.glide = SINK; audio.fwump(); body.classList.add('gliding');
+    toast(coarse || body.classList.contains('touch') ? 'Bedsheet open. Steer with your left thumb · Jump to spin' : `Bedsheet open. Steer with the move keys · ${keyName(opts.keys.jump)} to spin`);
+    const p0 = st.camPitch; if (p0 > -0.34) tween(0.9, t => { st.camPitch = p0 + (-0.34 - p0) * t; }); // the view tips down a little, to see where you are going to land
+  }
+  function chuteTick(dt) { // every frame after the player has moved, so the cloth never trails a frame behind
+    const d = drop, ch = d && d.chute; if (!ch) return; const st = player.state;
+    if (d.done) return;
+    ch.t += dt; ch.k = Math.min(1, ch.k + dt / 0.6); st.lift = 1.5 * ease(ch.k);
+    d.spin += (ch.settle - d.spin) * Math.min(1, dt * 7); st.tumble = Math.abs(d.spin - ch.settle) < 0.01 ? 0 : d.spin - ch.settle; // the tumble comes upright as the lines go tight
+    if (st.buffer > 0) { st.buffer = 0; if (ch.turn <= 0) { ch.turn = 1; ch.tricks++; audio.tick(740 + ch.tricks * 60); } } // Jump, under a canopy, is a spin
+    if (ch.turn > 0) { ch.turn = Math.max(0, ch.turn - dt / 0.7); st.twirl = ease(1 - ch.turn) * Math.PI * 2; if (!ch.turn) st.twirl = 0; }
+    const c0 = Math.cos(st.yaw), s0 = Math.sin(st.yaw), vf = -player.vel.x * s0 - player.vel.z * c0, vs = player.vel.x * c0 - player.vel.z * s0, e = Math.min(1, dt * 3);
+    ch.lx += (-vf * 0.035 + Math.sin(ch.t * 1.7) * 0.035 - ch.lx) * e; ch.lz += (-vs * 0.05 + Math.sin(ch.t * 1.3 + 1) * 0.03 - ch.lz) * e; // it leans into the way you are going, and rocks a little on its own
+    ch.c.group.position.copy(player.pos); ch.c.group.rotation.y = st.yaw; ch.c.set(ch.k, ch.lx, ch.lz, ch.t);
+    if (st.ground) chuteLand();
+  }
+  async function chuteLand() {
+    const st = player.state, d = drop, ch = d.chute, n = pileUnder(), roof = player.pos.y - streetY() > 2.2;
+    d.done = true; st.glide = 0; st.tumble = 0; st.twirl = 0; st.impact = 0; st.dip = 0.75; body.classList.remove('gliding'); tween(0.8, t => { st.lift = 1.5 * (1 - t); }); if (n) audio.boing(); else audio.thud();
+    const yaw = st.yaw; tween(1.5, t => ch.c.collapse(t, -Math.sin(yaw), -Math.cos(yaw)), false).then(() => ch.c.dispose()); // the cloth goes on ahead of you, settles, and is gone
+    const height = Math.max(0, d.top - player.pos.y), floor = label(interior.levelOf(d.top)), spins = d.settle / (Math.PI * 2);
+    const H = Math.min(10, 2 + height / 3.4), S = Math.min(10, 3.5 + Math.abs(ch.settle / (Math.PI * 2)) * 1.1 + ch.tricks * 1.3 + (held ? 1.5 : 0)), L = n ? 10 : roof ? 9.3 + Math.random() * 0.4 : 8.1 + Math.random() * 0.9, total = H + S + L;
+    opts.best = Math.max(opts.best || 0, total); save();
+    $('sc-sub').textContent = `${floor}${/^\d/.test(floor) ? ordinal(+floor) : ''} floor · ${height.toFixed(1)} m · by bedsheet${ch.tricks ? ` · ${ch.tricks} spin${ch.tricks > 1 ? 's' : ''}` : ''}${n ? ' · on a mattress' : ''}`;
+    [['sc-h', H], ['sc-s', S], ['sc-l', L]].forEach(([id, v]) => { $(id).textContent = v.toFixed(1); });
+    $('sc-total').textContent = total.toFixed(1); $('sc-best').textContent = `Personal best ${opts.best.toFixed(1)}`; $('sc-say').textContent = any(n ? SAY_BULL : roof ? SAY_ROOF : SAY_CHUTE);
+    card.classList.remove('on'); void card.offsetWidth; card.classList.add('on'); audio.ding();
+    const mine = ++cardNo; drop = null; await tween(6, () => {}); if (mine === cardNo && !drop) card.classList.remove('on');
+  }
   async function dropLand(v) {
     const st = player.state, d = drop;
     const n = pileUnder(); if (n && !d.bounced) { d.bounced = true; d.n = n; st.vy = Math.min(11, v * Math.min(0.78, 0.4 + n * 0.045)); st.ground = false; audio.boing(); return; } // up you go again, higher off a bigger pile
@@ -344,7 +386,7 @@ async function main() {
     card.classList.remove('on'); void card.offsetWidth; card.classList.add('on'); audio.ding();
     const mine = ++cardNo; drop = null; await tween(7, () => {}); if (mine === cardNo && !drop) card.classList.remove('on'); // a later drop's card is not this one's to take away
   }
-  const endDrop = () => { drop = null; cardNo++; player.state.tumble = player.state.lying = 0; card.classList.remove('on'); }; // leaving mid-fall: no landing will come to finish it
+  const endDrop = () => { if (drop && drop.chute && !drop.done) drop.chute.c.dispose(); drop = null; cardNo++; player.state.tumble = player.state.lying = 0; player.state.glide = 0; player.state.twirl = 0; player.state.lift = 0; document.body.classList.remove('gliding'); card.classList.remove('on'); }; // leaving mid-fall: no landing will come to finish it
   const ordinal = n => (n === 1 ? 'st' : n === 2 ? 'nd' : n === 3 ? 'rd' : 'th');
 
   const vend = createVending({ group: interior.levels[0].group, floorY: interior.Y(0), frontZ: interior.vendZ, origin: nyu.centre, player, audio, toast, tween, ask });
@@ -565,6 +607,7 @@ async function main() {
     if (busy || talking || mode !== 'play' || player.state.ride) return null;
     const who = where.inside && people.near(player.pos, where.level);
     if (who && who.asleep) return null; // let them sleep
+    if (who && who === kannon && where.level === 8 && !held) return ['Push Kannon out of the window', pushKannon, 'Push'];
     if (who) { const bump = who.role === 'peer' || who.role === 'maker'; return [bump ? `Fist bump ${who.name}` : `Wave to ${who.name}`, () => {
       const g = people.greet(who, ctx(), player.pos); player.state.greet = 1; player.state.wave = !bump; emit('greet', who, g.kind);
       player.state.yaw = Math.atan2(-(who.g.position.x + nyu.centre[0] - player.pos.x), -(who.g.position.z + nyu.centre[1] - player.pos.z));
@@ -573,6 +616,71 @@ async function main() {
     return rooms?.alt(player.pos, where) || life?.alt(player.pos, where) || null;
   };
   const doAlt = () => { altAction()?.[1](); };
+  // ---- Kannon Air. On the ninth floor the second thing you can do to Kannon is push him out of the window. The glass
+  // goes, he goes, and the view goes with him: a tumble, a duvet cover opening, a slow ride down to L Street. He lands
+  // on his feet, says what he thinks of you, and takes the elevator back up. Then everything is as it was.
+  const kannon = people.people.find(p => p.id === 'ninth'), kP = new THREE.Vector3(), kL = new THREE.Vector3(), kM = new THREE.Matrix4(), kQ = new THREE.Quaternion(), kT = new THREE.Vector3();
+  const K_PUSH = ['Wait. Wait wait wai—', 'Hey, what are you— NO—', 'This is not the rule of ni—'], K_OPEN = ['Oh. OH. It opened.', 'Is that my duvet cover?!', 'Okay. Okay okay okay. I am floating.'], K_DOWN = ['I am fine! Do NOT tell my RLA.', 'Ten out of ten. Never again.', 'I can see my room from here! ...It is that one. Up there.', 'That was kind of amazing. I hate that.'], K_BACK = ['I took the elevator. Like a person.', 'We are not talking about it. ...Again?', 'Next time, I push you.', 'My duvet cover is on L Street now. Thanks.'];
+  let kfly = null, flights = 0;
+  async function pushKannon() {
+    const p = kannon; if (busy || talking || kfly || !p || p.flying) return;
+    hold(); endBark(); document.exitPointerLock?.(); body.classList.add('watching');
+    const g = p.g, home = { parent: g.parent, pos: g.position.clone(), rotY: g.rotation.y, level: p.level, faceYaw: p.faceYaw };
+    const wx = g.position.x + nyu.centre[0], gap = q => Math.abs(Math.min(Math.max(wx, q.x0), q.x1) - wx);
+    const pane = panes.filter(q => q.level === 8).sort((a, b) => gap(a) - gap(b))[0], x1 = Math.min(Math.max(wx, pane.x0 + 0.5), pane.x1 - 0.5);
+    player.state.yaw = Math.atan2(-(wx - player.pos.x), -(g.position.z + nyu.centre[1] - player.pos.z)); player.state.punch = 1; audio.thud();
+    bark(p.name, any(K_PUSH), p.voice);
+    p.flying = true; p.level = -77; p.talking = false; p.shove = null; if (p.tag) p.tag.visible = false; p.fig.shadow.visible = false;
+    scene.attach(g); // out of his floor and into the world, exactly where he stands
+    const from = g.position.clone(), k = kfly = { p, phase: 'shove', t: 0, T: 0, mix: 0, vy: 0, vz: 0, spin: 0, settle: 0, open: 0, c: null, lx: 0, wave: 0, done: null, cam: new THREE.Vector3().copy(camera.position), at: new THREE.Vector3(from.x, from.y + 1.2, from.z), landZ: nyu.front[1] + 4.4, side: player.pos.x > from.x ? -1 : 1 };
+    g.rotation.set(0, 0, 0); // facing back into the room, at whoever did this
+    const far = Math.hypot(x1 - from.x, pane.z - 0.3 - from.z); // he is not standing at the window. It is that kind of push.
+    await tween(0.28 + far * 0.065, t => { g.position.x = from.x + (x1 - from.x) * t; g.position.z = from.z + (pane.z - 0.3 - from.z) * t; g.position.y = from.y + (0.5 + far * 0.1) * Math.sin(t * Math.PI * 0.82); }, false);
+    if (!pane.broken) glass.smash(pane);
+    k.phase = 'fall'; k.vy = 2.4; k.vz = 3.6;
+    await new Promise(res => { k.done = res; });
+    bark(p.name, any(K_DOWN), p.voice); k.wave = 1;
+    await tween(2.7, () => {});
+    body.classList.add('ko'); await tween(0.6, () => {});
+    home.parent.add(g); g.position.copy(home.pos); g.rotation.set(0, home.rotY, 0); p.level = home.level; p.faceYaw = home.faceYaw; p.flying = false; p.fig.shadow.visible = true; p.fig.group.rotation.x = 0; p.fig.group.position.y = 0;
+    k.c?.dispose(); kfly = null; flights++;
+    body.classList.remove('watching'); await tween(0.35, () => {}); body.classList.remove('ko'); release();
+    bark(p.name, any(K_BACK), p.voice); if (flights === 1) toast('Kannon Air: one flight, zero injuries. He is back on nine.'); else toast(`Kannon Air: ${flights} flights, zero injuries.`);
+  }
+  function kTick(dt) { // his fall, on its own clock: half speed until the cloth opens
+    const k = kfly; if (!k) return; const p = k.p, g = p.g, fig = p.fig, t = performance.now() / 1000; k.T += dt;
+    if (k.phase === 'shove') { pose(fig, { phase: 0, amp: 0, flinch: 1, t }); return; }
+    if (k.phase === 'down') { k.wave = Math.max(0, k.wave - dt * 0.42); g.rotation.y += Math.atan2(Math.sin(k.faceCam - g.rotation.y), Math.cos(k.faceCam - g.rotation.y)) * Math.min(1, dt * 5); pose(fig, { phase: 0, amp: 0, greet: k.wave > 0 ? 0.5 : 0, wave: true, t }); fig.body.position.y -= k.dip * 0.24; k.dip = Math.max(0, k.dip - dt * 1.5); return; }
+    const d = dt * (k.phase === 'fall' ? 0.5 : 0.5 + 0.5 * ease(k.open)); k.t += d;
+    if (k.phase === 'fall') {
+      k.vy -= 9.81 * d; k.spin += d * 7.4;
+      if (k.t > 0.8) { k.phase = 'chute'; k.settle = Math.round(k.spin / (Math.PI * 2)) * Math.PI * 2; k.c = makeCanopy('#d6ab45', '#2b2d33'); scene.add(k.c.group); audio.fwump(); bark(p.name, any(K_OPEN), p.voice); }
+    } else {
+      k.vy += (-3.0 - k.vy) * Math.min(1, d * 4.2); k.open = Math.min(1, k.open + d / 0.6); k.spin += (k.settle - k.spin) * Math.min(1, d * 7);
+      k.vz += (Math.max(-1.4, Math.min(1.4, (k.landZ - g.position.z) * 0.7)) - k.vz) * Math.min(1, d * 2); g.position.x += Math.sin(k.t * 0.9) * 0.35 * d; g.rotation.y += d * 0.45; // he drifts to the pavement, turning slowly, as people under canopies do
+    }
+    g.position.y += k.vy * d; g.position.z += k.vz * d;
+    const tum = k.phase === 'fall' || Math.abs(k.spin - k.settle) > 0.01 ? k.spin - k.settle : 0;
+    pose(fig, { phase: 0, amp: 0, air: true, hang: k.phase === 'chute' ? 1 : 0, flinch: k.phase === 'fall' ? 1 : 0, t }); fig.group.rotation.x = tum; fig.group.position.y = tum ? 0.5 : 0;
+    if (k.c) { k.lx += (Math.sin(k.t * 1.6) * 0.05 - k.lx) * Math.min(1, d * 3); k.c.group.position.copy(g.position); k.c.group.rotation.y = g.rotation.y; k.c.set(k.open, k.lx, Math.sin(k.t * 1.25) * 0.04, k.t); }
+    const ground = world.groundAt(g.position.x, g.position.z, g.position.y + 0.3);
+    if ((k.vy < 0 && g.position.y <= ground) || k.T > 30) { // (or far too long in the air: nothing waits on him for ever) // down, on his feet
+      g.position.y = ground; fig.group.rotation.x = 0; fig.group.position.y = 0; fig.shadow.visible = true; k.phase = 'down'; k.dip = 0.8; audio.thud();
+      k.faceCam = Math.atan2(-(camera.position.x - g.position.x), -(camera.position.z - g.position.z));
+      const c = k.c, yaw = g.rotation.y; if (c) tween(1.5, u => c.collapse(u, Math.sin(yaw), Math.cos(yaw)), false);
+      k.done?.();
+    }
+  }
+  function kCam(dt) { // the view goes with him: out over the street, beside and a little above, eased all the way
+    const k = kfly; if (!k) return; const g = k.p.g.position, wide = camera.aspect > 1.1;
+    k.mix = Math.min(1, k.mix + dt / 1.1);
+    const out = k.phase === 'shove' ? 0 : k.phase === 'down' ? 0.45 : 1, canopy = k.phase === 'chute' || k.phase === 'down' ? 1 : 0;
+    kT.set(g.x + k.side * (wide ? 5.6 : 4.2), Math.max(g.y + 1.9, streetY() + 2.3), Math.max(g.z, nyu.front[1] + 1.5) + (wide ? 5.2 : 7.4) * out + 2);
+    k.cam.lerp(kT, 1 - Math.exp(-dt * (k.phase === 'fall' ? 3.2 : 2.2)));
+    kL.set(g.x, g.y + 1.1 + canopy * (k.phase === 'down' ? 0.2 : 1.5), g.z); k.at.lerp(kL, 1 - Math.exp(-dt * 6));
+    kM.lookAt(k.cam, k.at, THREE.Object3D.DEFAULT_UP); kQ.setFromRotationMatrix(kM);
+    const e = ease(k.mix); camera.position.lerp(k.cam, e); camera.quaternion.slerp(kQ, e); player.rig.visible = true;
+  }
   let rooms = null;
   // time passing all at once (a nap, an hour of study): the sky moves, and so does everything that was counting: the Domino's ban, the wash
   const skip = hours => { if (!opts.real) setTime((clock.hour + hours) % 24); banLeft = Math.max(0, banLeft - hours * 50); rooms.update(hours * 50); };
@@ -676,7 +784,7 @@ async function main() {
   };
   const frame = dt => {
     frameNo++;
-    if (drop && !drop.done) dt *= 0.42; // the fall, in slow motion
+    if (drop && !drop.done) dt *= drop.chute ? 0.42 + 0.58 * ease(Math.min(1, drop.chute.k * 1.4)) : 0.42; // the fall, in slow motion; under a canopy the world comes back up to speed
     if (banLeft > 0) banLeft = Math.max(0, banLeft - dt);
     if (mode === 'play') { doorsTick(Math.min(dt, 0.05)); innerTick(Math.min(dt, 0.05)); }
     dropTick(dt); player.state.noAir = !!drop; // a scored fall is judged as it is: no second jump to soften it
@@ -685,25 +793,26 @@ async function main() {
     tickLook();
     if (mode === 'title') { player.update(0.0001); if (customizing) frameLook(dt); else fly(dt); }
     else {
-      { const px = player.pos.x, pz = player.pos.z, py = player.pos.y + 1; people.collide(player.pos, where.level); if (world.solid(player.pos.x, py, player.pos.z) && !world.solid(px, py, pz)) { player.pos.x = px; player.pos.z = pz; } } // people make room for themselves, but nobody shoulders you into a wall
-      player.update(dt);
-      liftCamera(dt); talkCamera(dt);
+      if (player.state.auto) people.makeWay(player.pos, player.state.auto, where.level); // walking itself somewhere (out of an elevator, up to the card reader): whoever is standing there steps aside, and is not a wall
+      else { const px = player.pos.x, pz = player.pos.z, py = player.pos.y + 1; people.collide(player.pos, where.level); if (world.solid(player.pos.x, py, player.pos.z) && !world.solid(px, py, pz)) { player.pos.x = px; player.pos.z = pz; } } // people make room for themselves, but nobody shoulders you into a wall
+      player.update(dt); chuteTick(dt);
+      liftCamera(dt); talkCamera(dt); kCam(dt);
       if (blend < 1) { blend = Math.min(1, blend + dt / 1.9); const e = ease(blend); camera.position.lerpVectors(flyPos, camera.position, e); camera.quaternion.slerpQuaternions(flyQuat, camera.quaternion, e); }
     }
     const fc = window.toolkit?.freeCam;
     if (fc) { camera.position.set(...fc.pos); camera.lookAt(...fc.at); }
     where = interior.update(player.pos, Math.min(dt, 0.05));
-    runTweens(Math.min(dt, 0.05)); vend.update(); people.update(Math.min(dt, 0.05), player.pos, where.inside ? where.level : -99, mode !== 'play' ? 'gone' : busy || talking || menu.open ? 'busy' : 'free'); if (mode === 'play') { heat.tick(dt); rooms.update(dt); life.update(dt); }
+    runTweens(Math.min(dt, 0.05)); vend.update(); people.update(Math.min(dt, 0.05), player.pos, where.inside ? where.level : -99, mode !== 'play' ? 'gone' : busy || talking || menu.open ? 'busy' : 'free'); kTick(Math.min(dt, 0.05)); if (mode === 'play') { heat.tick(dt); rooms.update(dt); life.update(dt); }
     // Three write-ups means the door, but only once you are free to be walked to it: never in the middle of a conversation, a panel, or an elevator ride.
     if (heat.n >= 3 && !escorting && !confronting && !busy && !talking && !player.state.auto && !menu.open && mode === 'play') escort();
-    street.update(Math.min(dt, 0.05), player.pos, !where.inside || where.level === 0 || where.level === 2, world, () => audio.clatter());
+    street.update(Math.min(dt, 0.05), player.pos, !where.inside || where.level === 0 || where.level === 2 || !!kfly, world, () => audio.clatter());
     if (player.state.impact) { // a landing. A hop is nothing; a storey hurts; several storeys and you wake up outside.
       const v = player.state.impact; player.state.impact = 0; audio.thud();
-      if (drop) dropLand(v); else if (v > 7.5) toast('That one went through your knees.');
+      if (drop && drop.chute) { /* the canopy's own landing has dealt with it */ } else if (drop) dropLand(v); else if (v > 7.5) toast('That one went through your knees.');
     }
     if (player.state.crash) { const v = player.state.crash; player.state.crash = 0; street.dismount(player); player.state.dip = 1; player.vel.multiplyScalar(0.3); audio.thud(); audio.clatter(); toast(`You hit that at ${Math.round(v * 3.6)} km/h. The bike is fine. You are mostly fine.`); }
     audio.city(dt, mode === 'title' ? 0.45 : where.inside ? 0 : world.inShop(player.pos) ? 0.08 : 1, clock.hour); // the city is loud; indoors it is silent
-    const policeAt = traffic.update(Math.min(dt, 0.05), player.pos, !where.inside || where.level === 0 || where.level === 2); world.dynamic = traffic.dynamic; traffic.call = !!audio.patrol(policeAt);
+    const policeAt = traffic.update(Math.min(dt, 0.05), player.pos, !where.inside || where.level === 0 || where.level === 2 || !!kfly); world.dynamic = traffic.dynamic; traffic.call = !!audio.patrol(policeAt);
     if (traffic.struck) { const h = traffic.struck; traffic.struck = null; if (!busy && mode === 'play' && !carjack.mode && !talking) knocked(h); }
     if (mode === 'play') { delivery.update(Math.min(dt, 0.05), performance.now() / 1000); carjack.update(Math.min(dt, 0.05)); honey.update(Math.min(dt, 0.05), performance.now() / 1000); }
     if (mode === 'title' && photosOn) $('photos').style.setProperty('--n', clock.night.toFixed(2)); // the photographs darken with the real hour
@@ -711,7 +820,7 @@ async function main() {
     online?.update(Math.min(dt, 0.05));
     glass.update(Math.min(dt, 0.05));
     sky.update(camera.position); trees.update(camera.position);
-    shadows.update(mode === 'title' ? look : player.pos);
+    shadows.update(mode === 'title' ? look : kfly && kfly.phase !== 'shove' ? kfly.p.g.position : player.pos);
     place(performance.now());
     if (mode === 'play' && opts.mini) minimap.draw(player.pos, player.state.camYaw, player.state.yaw, performance.now(), life.mark, where);
     renderer.render(scene, camera);
@@ -931,7 +1040,7 @@ async function main() {
 
   const info = { traffic: traffic.count, cars: cars.count, buildings: buildings.stats, trees: trees.stats, lamps: ground.lamps.length, panes: panes.length };
   installDebug({ renderer, frame, player, heightAt, info });
-  Object.assign(window.toolkit, { honey, photos: photoKit, landmarks, tourAt: (k, t) => { shot = k % TOUR.length; shotT = t; first = false; capEl.textContent = TOUR[shot].cap; }, tour: TOUR, delivery, carjack, traffic, cars, knocked, repair, innerK: () => inK, openMap: () => toggleMap(), real: v => { opts.real = v; }, isReal: () => opts.real, skip, dcHour, nyu, swipe, doorK: () => doorK, dpr: () => dpr, pace, life, audio, THREE, takeMattress, dropHeld: () => doDrop(), rooms, clock, gpa: () => rooms.gpa(), altAction, heat, confront, confronts: () => confronts, escorts: () => opts.escorts || 0, hitAnything, ban: () => banLeft, bark, nyuId: NYU_ID, camera, buildings, endDrop, toast, chatLine, fakeOnline: () => { online ||= { count: 1, say: t => chatLine(cleanLook(opts.look).name, t, true), update() {}, relook() {}, leave() {} }; $('chat-n').textContent = 1; }, press: id => ({ 't-use': doUse, 't-hit': doHit, 't-drop': doDrop, 't-jump': () => player.jump() })[id]?.(), glass, setTime, play, panes, interior, world, action, useLift, vend, people, talk, order, street, shop, drop: () => drop, state: () => mode });
+  Object.assign(window.toolkit, { glass, panes, pushKannon, kfly: () => kfly, drop: () => drop, honey, photos: photoKit, landmarks, tourAt: (k, t) => { shot = k % TOUR.length; shotT = t; first = false; capEl.textContent = TOUR[shot].cap; }, tour: TOUR, delivery, carjack, traffic, cars, knocked, repair, innerK: () => inK, openMap: () => toggleMap(), real: v => { opts.real = v; }, isReal: () => opts.real, skip, dcHour, nyu, swipe, doorK: () => doorK, dpr: () => dpr, pace, life, audio, THREE, takeMattress, dropHeld: () => doDrop(), rooms, clock, gpa: () => rooms.gpa(), altAction, heat, confront, confronts: () => confronts, escorts: () => opts.escorts || 0, hitAnything, ban: () => banLeft, bark, nyuId: NYU_ID, camera, buildings, endDrop, toast, chatLine, fakeOnline: () => { online ||= { count: 1, say: t => chatLine(cleanLook(opts.look).name, t, true), update() {}, relook() {}, leave() {} }; $('chat-n').textContent = 1; }, press: id => ({ 't-use': doUse, 't-hit': doHit, 't-drop': doDrop, 't-jump': () => player.jump() })[id]?.(), glass, setTime, play, panes, interior, world, action, useLift, vend, people, talk, order, street, shop, drop: () => drop, state: () => mode });
 
   let last = performance.now();
   renderer.setAnimationLoop(t => { const ms = t - last; frame(Math.min(0.1, ms / 1000)); last = t; if (mode === 'play' && ms < 250 && !document.hidden) pace(ms); }); // (a long gap is a tab coming back, not a slow frame)

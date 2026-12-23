@@ -14,6 +14,7 @@
 import * as THREE from 'three';
 import { paint, solidMaterial, clock } from './look.js';
 import { NO_CAST } from './shadows.js';
+import { ALUMNI } from './alumni.js';
 
 const pick = a => a[Math.floor(Math.random() * a.length)];
 const XI = 8.68, ZN = 15.48, CORE = 6.4;
@@ -127,7 +128,27 @@ export function createRooms({ interior, people, player, origin, audio, toast, ba
     loader.load(`assets/art/${work.file}.jpg`, tex => { tex.colorSpace = THREE.SRGBColorSpace; mesh.material.map = tex; mesh.material.color.set('#f2efe9'); mesh.material.needsUpdate = true; size(tex.image.width / tex.image.height); });
     art.push({ level: i, x: spot.x, z: spot.z, panelX: spot.x, work, mesh });
   });
-  let looking = null;
+  // ---- the alumni portraits in the corridors: a real photograph of a real NYU graduate in each frame, with their name
+  // and degree on a plate under it, drawn large enough to read from across the corridor on a phone
+  const faces = [], NORMAL = { e: [1, 0, Math.PI / 2], w: [-1, 0, -Math.PI / 2], s: [0, 1, 0], n: [0, -1, Math.PI] };
+  { let k = 0; const maxAniso = 8;
+    for (const i of [1, -2]) for (const spot of interior.levels[i]?.portraits || []) {
+      const who = ALUMNI[k++ % ALUMNI.length], [nx, nz, ry] = NORMAL[spot.face], cv = document.createElement('canvas'); cv.width = 384; cv.height = 512;
+      const x = cv.getContext('2d'), tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = maxAniso;
+      const draw = img => {
+        x.fillStyle = '#cfc8bb'; x.fillRect(0, 0, 384, 512);
+        if (img) { const s = Math.max(384 / img.width, 404 / img.height), w = 384 / s, h = 404 / s; x.drawImage(img, (img.width - w) / 2, (img.height - h) * 0.16, w, h, 0, 0, 384, 404); } // fill the frame, keeping the top of the picture: that is where the face is
+        x.fillStyle = '#f4f0e6'; x.fillRect(0, 404, 384, 108); x.fillStyle = '#57068c'; x.fillRect(0, 404, 384, 5);
+        x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = '#1d1a22'; let size = 40; do { x.font = `700 ${size}px "Avenir Next", "Helvetica Neue", Arial, sans-serif`; size -= 2; } while (x.measureText(who.name).width > 360 && size > 22);
+        x.fillText(who.name, 192, 447); x.fillStyle = '#57068c'; x.font = '600 25px "Avenir Next", "Helvetica Neue", Arial, sans-serif'; if ('letterSpacing' in x) x.letterSpacing = '3px'; x.fillText(`${who.degree} · NYU`, 192, 486); if ('letterSpacing' in x) x.letterSpacing = '0px';
+        tex.needsUpdate = true;
+      }; draw(null);
+      const im = new Image(); im.onload = () => draw(im); im.src = `assets/alumni/${who.file}.jpg`;
+      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(0.63, 0.84), new THREE.MeshBasicMaterial({ map: tex, color: '#f2efe9' }));
+      mesh.position.set(spot.x + nx * 0.024, interior.Y(i) + 1.63, spot.z + nz * 0.024); mesh.rotation.y = ry; mesh.layers.set(NO_CAST); interior.levels[i].group.add(mesh);
+      faces.push({ level: i, x: spot.x, z: spot.z, nx, nz, who, mesh });
+    } }
+  let looking = null, facing = null;
   const fort = new THREE.Group(); interior.levels[8].group.add(fort); fort.visible = false; // four mattresses on edge and one on top, by the pile
   { const add = (x0, y0, z0, x1, y1, z1) => { const m = box(8, x0, y0, z0, x1, y1, z1, '#2c3d63'); interior.levels[8].group.remove(m); fort.add(m); };
     add(-1.8, 0, 6.6, -1.6, 0.95, 8.6); add(0.0, 0, 6.6, 0.2, 0.95, 8.6); add(-1.8, 0, 6.6, 0.2, 0.95, 6.8); add(-1.8, 0.95, 6.6, 0.2, 1.15, 8.6); add(-1.8, 0, 8.4, -1.1, 0.95, 8.6); }
@@ -446,7 +467,7 @@ export function createRooms({ interior, people, player, origin, audio, toast, ba
   };
   let happenOn = true;
   return {
-    spots, state, gpa, reset, laundry, art, addGrade, happen, live, kinds: HAPPEN, set happenings(v) { happenOn = v; if (!v) for (const h of [...live]) clearOne(h); }, get happenings() { return happenOn; },
+    spots, state, gpa, reset, laundry, art, faces, addGrade, happen, live, kinds: HAPPEN, set happenings(v) { happenOn = v; if (!v) for (const h of [...live]) clearOne(h); }, get happenings() { return happenOn; },
     addSpot: (...a) => S(...a), // other parts of the game (the pranks in life.js) put their own rows in the table
     // a game of ping-pong against someone who has just said yes
     match: (p, script) => withPaddle(async () => {
@@ -472,6 +493,9 @@ export function createRooms({ interior, people, player, origin, audio, toast, ba
       // stand in front of a painting and look at it, and you are told what it is, once, as a label on the wall would
       const w = where(), f = feet(), seen = w.inside ? art.find(a => a.level === w.level && Math.hypot(a.x - f.x, a.z - f.z) < 2.3 && a.x - f.x > 0.4 && -Math.sin(player.state.camYaw) > 0.55) : null;
       if (seen !== looking) { looking = seen; if (seen) toast(`${seen.work.title} · ${seen.work.artist}, ${seen.work.when}. ${seen.work.what[0].toUpperCase() + seen.work.what.slice(1)}. The real one is in ${seen.work.where}. ${seen.work.quip}`); }
+      { let best = null, bd = 2.4; const vx = -Math.sin(player.state.camYaw), vz = -Math.cos(player.state.camYaw); // an alumni portrait you are standing in front of and looking at: who it is, and whose photograph
+        if (w.inside) for (const a of faces) { if (a.level !== w.level) continue; const dx = f.x - a.x, dz = f.z - a.z, d = Math.hypot(dx, dz); if (d < bd && dx * a.nx + dz * a.nz > 0.35 && -(vx * a.nx + vz * a.nz) > 0.5 && Math.abs(dx * a.nz - dz * a.nx) < 0.6) { bd = d; best = a; } }
+        if (best !== facing) { facing = best; if (best) toast(`${best.who.name} · ${best.who.degree}, New York University. ${best.who.what}. Photo: ${best.who.by}.`); } }
       if (state.wash > 0) { state.wash -= dt; if (state.wash <= 0) { state.late = -state.wash; state.wash = 0; state.washed = true; toast('Your wash is done. On B3. Go, before somebody moves it.'); } } else if (state.washed) state.late = (state.late || 0) + dt; },
   };
 }

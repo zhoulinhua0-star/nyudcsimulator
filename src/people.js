@@ -442,14 +442,30 @@ export function createPeople({ interior, origin }) {
     },
     face(p, pos) { p.faceYaw = Math.atan2(-(pos.x - ox - p.g.position.x), -(pos.z - oz - p.g.position.z)); },
     // keep the player from walking through anyone on this level
+    // People are in your way, never a wall. Lean on someone for most of a second (a corridor they have stopped in, a
+    // doorway, the only way out of a corner) and they step aside if there is room; and room or not, you get past them.
     collide(pos, level) {
-      for (const p of people) { if (p.level !== level || p.asleep) continue; const dx = pos.x - ox - p.g.position.x, dz = pos.z - oz - p.g.position.z, d = Math.hypot(dx, dz), r = p.wheelchair ? 0.75 : 0.62; if (d < r && d > 1e-4) { pos.x += dx / d * (r - d); pos.z += dz / d * (r - d); } }
+      const now = performance.now();
+      for (const p of people) { if (p.level !== level || p.asleep || p.flying || now < (p.ghost || 0)) continue; const dx = pos.x - ox - p.g.position.x, dz = pos.z - oz - p.g.position.z, d = Math.hypot(dx, dz), r = p.wheelchair ? 0.75 : 0.62;
+        if (d < r && d > 1e-4) {
+          pos.x += dx / d * (r - d); pos.z += dz / d * (r - d);
+          if (r - d > 0.004) { if (now - (p.pressAt || 0) > 300) p.press0 = now; p.pressAt = now; // (pushing, not just standing beside them)
+            if (now - p.press0 > 650) { p.ghost = now + 1800; p.press0 = now; if (!p.seated && !p.wheelchair && !p.busy && !p.talking) { const side = (p.sideFlip = !p.sideFlip) ? 1 : -1; p.shove = { x: -dx / d * 0.5 - dz / d * side * 0.85, z: -dz / d * 0.5 + dx / d * side * 0.85, left: 0.7 }; p.off = true; p.stuck = 0; p.away = 1.8; } } }
+        } }
+    },
+    // The player is being walked somewhere (see player.js, st.auto). Anyone standing on the way there, or on the spot itself, moves off it.
+    makeWay(pos, to, level) {
+      const ax = pos.x - ox, az = pos.z - oz, bx = to.x - ox - ax, bz = to.z - oz - az, len2 = bx * bx + bz * bz || 1e-6;
+      for (const p of people) { if (p.level !== level || p.asleep || p.flying || p.seated || p.wheelchair || p.busy || p.shove) continue;
+        const px = p.g.position.x - ax, pz = p.g.position.z - az, t = Math.max(0, Math.min(1, (px * bx + pz * bz) / len2)), qx = px - bx * t, qz = pz - bz * t, d = Math.hypot(qx, qz); if (d > 0.8) continue;
+        const L = Math.sqrt(len2), side = d > 0.05 ? 0 : (p.sideFlip = !p.sideFlip) ? 1 : -1, nx = side ? -bz / L * side : qx / d, nz = side ? bx / L * side : qz / d; // straight out of the line of the walk; dead on it, to one side
+        p.shove = { x: nx, z: nz, left: 0.95 - d }; p.off = true; p.stuck = 0; p.away = 2.2; }
     },
     update(dt, pos, level, state = 'free') { // state: is the player 'free', 'busy' (in a panel, a conversation, the elevator) or 'gone' (title screen)
       const t = performance.now() / 1000;
       if ((rollIn -= dt) <= 0) { rollIn = 40; roll(clock.hour, level); }
       for (const p of people) {
-        if (p.out) continue;
+        if (p.out || p.flying) continue; // (flying: out of a ninth-floor window, and for the moment not this module's to move)
         if (p.woken > 0) p.woken -= dt;
         if (p.asleep) { // in bed: breathing, and their name over the pillow when you are close
           if (!p.bed.m) { settle(p, 'home'); continue; }

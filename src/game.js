@@ -107,6 +107,13 @@ export function createAudio() {
       g.gain.setValueAtTime(0.6, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.2);
       o.connect(g).connect(c.destination); o.start(t); o.stop(t + 0.22);
     },
+    fwump() { // cloth catching air: a soft low thump with a breath after it
+      const c = ready(); if (!c) return;
+      const t = c.currentTime, o = c.createOscillator(), g = c.createGain();
+      o.type = 'sine'; o.frequency.setValueAtTime(96, t); o.frequency.exponentialRampToValueAtTime(58, t + 0.3);
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.5, t + 0.03); g.gain.exponentialRampToValueAtTime(0.001, t + 0.42);
+      o.connect(g).connect(c.destination); o.start(t); o.stop(t + 0.45);
+    },
     ding() { for (const [f, d] of [[1046, 0], [784, 0.16]]) { const c = ready(); if (!c) return; const t = c.currentTime + d, o = c.createOscillator(), g = c.createGain(); o.type = 'sine'; o.frequency.value = f; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.12, t + 0.015); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.7); o.connect(g).connect(c.destination); o.start(t); o.stop(t + 0.75); } },
     door() { // elevator doors: a soft rush of air
       const c = ready(); if (!c) return;

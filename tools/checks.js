@@ -1203,6 +1203,72 @@ check('jump', 'a pile of mattresses on the 9th floor is solid: you cannot walk i
   P.go(ox + mx, oz + mz, Y + topY + 0.6); for (let i = 0; i < 60; i++) T().step(1); const inside = flat.some(m => { const c = Math.cos(m.mesh.rotation.y), sn = Math.sin(m.mesh.rotation.y), dx = P.pos.x - ox - m.mesh.position.x, dz = P.pos.z - oz - m.mesh.position.z; return Math.abs(dx * c - dz * sn) < 0.35 && Math.abs(dx * sn + dz * c) < 0.85 && m.mesh.position.y + 0.08 > P.pos.y + 0.05 && m.mesh.position.y - 0.1 < P.pos.y + 1.7; }); if (inside) bad.push(`dropped onto the pile, you end up inside it at ${(P.pos.y - Y).toFixed(2)} m`); // (on it if there is headroom, beside it if it reaches too near the ceiling: never in it) if (P.pos.y + 1.8 > I.ceilingAt(P.pos.x, P.pos.z, P.pos.y) + 0.02) bad.push('standing on the pile, your head is in the ceiling');
   street(); return !bad.length || bad.join('; ');
 });
+// ---- nobody can brick the game by standing somewhere (a friend's report: IT support stopped at the B2 elevator doors, the walk out of the car never finished, and nothing could be pressed again)
+const stander = not => T().people.people.find(p => p !== not && !p.seated && !p.wheelchair && !p.asleep && !p.out && !p.resident && p.level !== 0 && p.level !== 8 && p.g.parent && p.g.parent.visible !== undefined); // someone on their feet on another floor (who is in the building changes from visit to visit)
+const parkAt = (p, wx, wz) => { const c = T().nyu.centre; p.g.position.x = wx - c[0]; p.g.position.z = wz - c[1]; p.home = [p.g.position.x, p.g.position.z]; p.wait = 999; p.off = false; p.shove = null; p.ghost = 0; };
+check('stuck', 'someone standing at the elevator doors, upstairs and down, does not stop the ride from finishing', async () => {
+  await fresh(); const P = T().player, I = T().interior, it = stander(), guard = T().people.people.find(p => p.level === 0 && !p.seated && !p.wheelchair && !p.asleep);
+  const spot = I.carSpots(0).front; P.go(spot[0] - 0.6, spot[1], I.Y(0) + 0.1); T().step(2);
+  if (guard) parkAt(guard, spot[0], spot[1]); parkAt(it, spot[0] - 0.35, spot[1]); // one on the spot you board from, one on the spot you step out onto
+  const out = await drain(T().useLift(it.level), 1500); await settle(4);
+  const busy = document.body.classList.contains('busy'), lvl = I.levelOf(P.pos.y + 0.3);
+  return (out !== 'drain: never settled' && !busy && lvl === it.level && !P.state.auto) || `ride: ${out}, busy ${busy}, level ${lvl}, auto ${!!P.state.auto}`;
+});
+check('stuck', 'a scripted walk arrives even when a wall is in the way', async () => {
+  await fresh(); const P = T().player, x0 = P.pos.x, z0 = P.pos.z; let done = false;
+  P.state.auto = { x: x0, z: z0 - 30, done: () => { done = true; } }; // straight at the building across the pavement
+  for (let i = 0; i < 400 && !done; i++) T().step(1);
+  return (done && !P.state.auto) || 'the walk never reported back';
+});
+check('stuck', 'lean on someone who is in the way and you get past them', async () => {
+  await fresh(); const P = T().player, I = T().interior, it = stander();
+  const spot = I.carSpots(0).front, x = spot[0] - 0.5, z = spot[1] - 6; P.go(x, z + 1.6, I.Y(it.level) + 0.1); P.pos.y = I.Y(it.level); T().step(3); parkAt(it, x, z);
+  const z0 = P.pos.z; P.state.active = true;
+  for (let i = 0; i < 240 && P.pos.z > z - 0.6; i++) { P.vel.set(0, 0, -3); T().step(1); if (i % 4 === 0) await sleep(40); } // walking straight at him down the corridor, in real time: the lean is timed by the clock
+  return P.pos.z < z - 0.5 || `still on the near side: started ${z0.toFixed(2)}, he is at ${z.toFixed(2)}, now ${P.pos.z.toFixed(2)}`;
+});
+
+// ---- the parachute, and Kannon Air
+const leap = (level, frames) => { // out of a window on that floor at a run, and then `frames` of whatever happens
+  const P = T().player, g = T().panes.find(q => q.level === level && !q.broken && !q.door); T().glass.smash(g); T().step(20);
+  P.pos.set((g.x0 + g.x1) / 2, g.y0 + 0.02, g.z - 1.2); P.state.ground = true; P.state.vy = 0; T().look(Math.PI, -0.1); T().step(2);
+  let opened = false, lay = false;
+  for (let i = 0; i < frames; i++) { if (i < 60) { P.vel.set(0, 0, 4); if (P.state.ground) P.pos.z += 4 / 30; } T().step(1); opened ||= !!T().drop()?.chute; lay ||= P.state.lying > 0.2; if (i > 70 && P.state.ground && !T().drop()) break; }
+  return { opened, lay, down: P.state.ground, y: P.pos.y };
+};
+check('chute', 'every pane of the street front, on every floor, can be broken from inside', async () => {
+  await fresh(); const P = T().player, miss = [];
+  for (const g of T().panes) { if (g.level === undefined || g.high) continue; P.pos.set((g.x0 + g.x1) / 2, g.y0 + 0.02, g.z - 0.75); P.vel.set(0, 0, 0); P.state.vy = 0; P.state.ground = true; P.state.yaw = Math.PI; T().look(Math.PI, -0.1); T().step(3); if (T().glass.target() !== g) miss.push(`${g.level}:${g.x0.toFixed(1)}`); }
+  const floors = new Set(T().panes.filter(g => g.level !== undefined).map(g => g.level));
+  return (!miss.length && floors.size === 9) || `floors ${floors.size}, unreachable ${miss.join(' ')}`;
+});
+check('chute', 'from the seventh floor a canopy opens, you sink slowly and land on your feet, and the card comes up', async () => {
+  await fresh(); T().repair(); const r = leap(6, 700); await sleep(0);
+  const st = T().player.state, ok = r.opened && !r.lay && r.down && r.y < 3 && !st.glide && !st.twirl && !st.tumble && $('score').classList.contains('on') && /bedsheet/.test($('sc-sub').textContent) && !document.body.classList.contains('gliding');
+  return ok || JSON.stringify({ ...r, glide: st.glide, sub: $('sc-sub').textContent });
+});
+check('chute', 'under the canopy the sink is gentle, the stick steers, and Jump is a spin', async () => {
+  await fresh(); T().repair(); const P = T().player; leap(8, 110); const z0 = P.pos.z, vy = P.state.vy;
+  P.state.buffer = 0.1; T().step(2); const tricks = T().drop()?.chute?.tricks;
+  for (let i = 0; i < 40; i++) { P.vel.x = 4; T().step(1); } const moved = Math.abs(P.vel.x) > 0.5;
+  for (let i = 0; i < 700 && T().drop(); i++) T().step(1); await sleep(0);
+  return (vy > -3.6 && vy < -3 && tricks === 1 && moved && P.state.ground) || `vy ${vy}, tricks ${tricks}, moved ${moved}, z0 ${z0}`;
+});
+check('chute', 'from the third floor there is no canopy: that is still the old Drop', async () => {
+  await fresh(); T().repair(); const r = leap(2, 400); await sleep(0); T().step(200); await sleep(0); T().player.state.lying = 0; T().player.state.slow = 1;
+  return !r.opened || 'a canopy opened below the fourth floor';
+});
+check('chute', 'Kannon can be pushed out of the ninth floor, comes down under his own canopy, and is back where he was', async () => {
+  await fresh(); T().repair(); const P = T().player, k = T().people.people.find(p => p.id === 'ninth'), c = T().nyu.centre, at = [k.g.position.x, k.g.position.z], parent = k.g.parent;
+  P.pos.set(at[0] + c[0] - 0.3, 8 * 3.8 + 0.06, at[1] + c[1] - 1.3); P.state.ground = true; P.state.vy = 0; P.vel.set(0, 0, 0); T().look(Math.PI, -0.1); await settle(6);
+  const a = T().altAction(); if (!a || a[2] !== 'Push') return `second action: ${a && a[0]}`;
+  let flew = false, chute = false, lowest = 99; const done = a[1]();
+  const end = drain((async () => { await done; })(), 1500); for (let i = 0; i < 400; i++) { await sleep(0); const f = T().kfly(); if (!f) { if (flew) break; continue; } flew = true; chute ||= !!f.c; lowest = Math.min(lowest, f.p.g.position.y); }
+  await end;
+  const ok = flew && chute && lowest < 1.5 && !T().kfly() && k.g.parent === parent && Math.abs(k.g.position.x - at[0]) < 0.01 && Math.abs(k.g.position.z - at[1]) < 0.01 && k.level === 8 && !k.flying && !document.body.classList.contains('busy') && !document.body.classList.contains('watching') && !document.body.classList.contains('ko');
+  return ok || JSON.stringify({ flew, chute, lowest, back: k.g.parent === parent, level: k.level, cls: document.body.className });
+});
+
 export async function run(group) {
   const out = [], renderer = T().renderer, draw = renderer.render; const wasReal = T().isReal(); if (T().traffic) T().traffic.hits = false; if (T().delivery) T().delivery.auto = false; if (T().rooms) T().rooms.happenings = false; /* (some checks carry on from the one before without starting afresh) */ if (wasReal) { T().real(false); T().setTime(17.6); T().life?.sync(); } /* the checks start from the same afternoon every time, whatever the real hour in Washington is */
   renderer.render = () => {}; // nothing here looks at pixels, and thousands of frames are stepped: skip the drawing
